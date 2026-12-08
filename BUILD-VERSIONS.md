@@ -1,0 +1,29 @@
+# N64ever-LNR build history
+
+LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
+
+## Baselines and experimental builds
+
+| LNR version | Variant | Source commit | CI build | Hardware status |
+|---|---|---|---|---|
+| v0.1.0 | LITE | `ca63e0d` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48115093768) | Boot and menu operation confirmed by owner on original Japanese N64 / SummerCart64 |
+| v0.1.0 | FULL | `ca63e0d` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48119248882) | Failed on hardware with out-of-memory assertion while loading baked box art |
+| v0.1.1-alpha.1 | FULL | `198abdc` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48124095041) | CI successful; hardware test pending |
+
+The three existing artifacts predate this naming convention. Their LNR version assignments above are retrospective; the original binary and artifact names have not been changed.
+
+## Versioning convention
+
+- Use semantic versioning: `vMAJOR.MINOR.PATCH`. Before v1.0.0, incompatible changes may occur.
+- Use `-alpha.N`, `-beta.N`, and `-rc.N` for pre-releases. Increment the pre-release counter for each new experimental code revision; promote to a non-prerelease version only after validation on hardware.
+- Keep LITE (SD artwork) and FULL (baked artwork, SummerCart64) separate.
+- Set `LNR_VERSION` in the workflow when changing the version. Each artifact is named `N64ever-LNR-vX.Y.Z[-prerelease]-VARIANT-bRUN-aATTEMPT.zip`.
+- The build number and attempt distinguish rebuilds. The archive contains `VERSION.txt`, `SOURCE_COMMIT.txt`, `SHA256SUMS.txt` and the original software license and notices.
+- The menu's existing build field receives the LNR version, variant and run number through the Makefile's `MENU_VERSION` parameter, without changing source files.
+- Keep the executable name `sc64menu.n64` unchanged for SummerCart64 boot.
+- Baseline workflows are manual and pinned to upstream revision `ca63e0d67dfe321c69fb3119792436aa60420eed`; the experimental workflow compiles its branch revision.
+- CI artifacts have finite retention (90 days for new builds, subject to repository policy). This history does not create permanent Git tags or releases. Artwork rights must be checked before public redistribution.
+
+## Current development
+
+`experimental/full-memory-fix` contains an experimental correction for integrated sprite allocation failures and multiple synchronous cover loads per frame. The main branch retains the original application code.

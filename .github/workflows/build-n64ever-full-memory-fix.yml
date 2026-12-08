@@ -1,4 +1,4 @@
-name: Build N64ever FULL memory-fix test
+name: N64ever-LNR v0.1.1-alpha.1 FULL memory fix
 
 on:
   workflow_dispatch:
@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
+      LNR_VERSION: 'v0.1.1-alpha.1'
+      LNR_VARIANT: 'FULL'
       BAKE_BOXART: '1'
       ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
       ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
@@ -53,7 +55,7 @@ jobs:
         run: docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
 
       - name: Compile FULL ROM with integrated artwork
-        run: ./build-rom.sh sc64
+        run: ./build-rom.sh sc64 "MENU_VERSION=$LNR_VERSION-$LNR_VARIANT-b$GITHUB_RUN_NUMBER"
 
       - name: Verify all sprites and package SummerCart64 ROM
         run: |
@@ -62,6 +64,7 @@ jobs:
           test "$count" -eq 3160
           test -s output/sc64menu.n64
           mkdir -p dist
+          printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nWorkflow commit: %s\nSource commit: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$(git rev-parse HEAD)" > dist/VERSION.txt
           cp output/sc64menu.n64 dist/
           python3 - <<'PY'
           from pathlib import Path
@@ -83,7 +86,7 @@ jobs:
       - name: Upload FULL ROM
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-FULL-SC64-MEMORY-FIX
+          name: N64ever-LNR-${{ env.LNR_VERSION }}-${{ env.LNR_VARIANT }}-b${{ github.run_number }}-a${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
