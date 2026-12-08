@@ -1,0 +1,87 @@
+name: Build N64ever FULL for SummerCart64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-n64ever-full.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BAKE_BOXART: '1'
+      ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
+      ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
+    steps:
+      - name: Checkout original code and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          ref: ca63e0d67dfe321c69fb3119792436aa60420eed
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify original source
+        run: |
+          test "$(git rev-parse HEAD)" = ca63e0d67dfe321c69fb3119792436aa60420eed
+          test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
+          git submodule status --recursive
+          test -z "$(git status --porcelain)"
+
+      - name: Import only the original v2.0 box art
+        run: |
+          art="$RUNNER_TEMP/n64ever-boxart"
+          git init -q "$art"
+          git -C "$art" fetch --no-tags --depth=1 "$ART_REPO" "$ART_COMMIT"
+          test "$(git -C "$art" rev-parse FETCH_HEAD)" = "$ART_COMMIT"
+          git -C "$art" archive FETCH_HEAD assets/images/boxart | tar -xf -
+          count="$(find assets/images/boxart -type f -name '*.png' | wc -l)"
+          echo "Imported $count PNG images"
+          test "$count" -eq 3160
+          git diff --exit-code HEAD
+          git diff --cached --exit-code
+
+      - name: Build original Docker environment
+        run: docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
+
+      - name: Compile FULL ROM with integrated artwork
+        run: ./build-rom.sh sc64
+
+      - name: Verify all sprites and package SummerCart64 ROM
+        run: |
+          count="$(find filesystem/boxart -type f -name '*.sprite' | wc -l)"
+          echo "Compiled $count box art sprites"
+          test "$count" -eq 3160
+          test -s output/sc64menu.n64
+          mkdir -p dist
+          cp output/sc64menu.n64 dist/
+          python3 - <<'PY'
+          from pathlib import Path
+          rom = Path('dist/sc64menu.n64').read_bytes()
+          assert rom[:4] == bytes.fromhex('80371240'), 'Invalid N64 ROM header'
+          assert 20 * 1024 * 1024 <= len(rom) <= 64 * 1024 * 1024, 'ROM size outside expected FULL/SC64 range'
+          print(f'Valid N64 FULL ROM: {len(rom)} bytes ({len(rom)/1024**2:.2f} MiB)')
+          PY
+          git diff --exit-code HEAD
+          git rev-parse HEAD > dist/SOURCE_COMMIT.txt
+          git submodule status --recursive >> dist/SOURCE_COMMIT.txt
+          printf 'Artwork source: %s\nArtwork commit: %s\nArtwork PNGs: 3160\n' "$ART_REPO" "$ART_COMMIT" >> dist/SOURCE_COMMIT.txt
+          cp LICENSE.md NOTICE dist/
+          git -C "$RUNNER_TEMP/n64ever-boxart" show FETCH_HEAD:NOTICE > dist/ART_SOURCE_NOTICE.txt
+          printf '%s\n' 'FULL test build for SummerCart64 only. Back up your existing sc64menu.n64 first.' 'Artwork retains its respective rights; software licensing does not establish artwork redistribution rights.' > dist/README.txt
+          (cd dist && sha256sum sc64menu.n64 > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload FULL ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: N64ever-LNR-FULL-SC64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
