@@ -1,11 +1,7 @@
-name: Build original N64ever ROMs
+name: N64ever-LNR v0.1.0 LITE baseline
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/build-n64ever.yml'
 
 permissions:
   contents: read
@@ -15,6 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      LNR_VERSION: 'v0.1.0'
+      LNR_VARIANT: 'LITE'
       BAKE_BOXART: '0'
     steps:
       - name: Checkout unmodified upstream revision and submodules
@@ -36,11 +34,12 @@ jobs:
         run: docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
 
       - name: Compile all ROM variants
-        run: ./build-rom.sh
+        run: ./build-rom.sh "MENU_VERSION=$LNR_VERSION-$LNR_VARIANT-b$GITHUB_RUN_NUMBER"
 
       - name: Validate and package fresh ROMs
         run: |
           mkdir -p dist
+          printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nWorkflow commit: %s\nSource commit: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$(git rev-parse HEAD)" > dist/VERSION.txt
           for file in sc64menu.n64 OS64.v64 OS64P.v64 menu.bin N64FlashcartMenu.n64; do
             test -s "output/$file"
             cmp "output/$file" output/N64FlashcartMenu.n64
@@ -62,7 +61,7 @@ jobs:
       - name: Upload compiled ROMs
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-Build
+          name: N64ever-LNR-${{ env.LNR_VERSION }}-${{ env.LNR_VARIANT }}-b${{ github.run_number }}-a${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
