@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
 
 #include "../bookkeeping.h"
 #include "../disclink.h"
@@ -1014,7 +1015,7 @@ static bool gm_load_boxart(menu_t *menu, int fav_i) {
    degrades to a placeholder this frame instead of crashing. */
 #define ART_FIT_PROBE  (128 * 1024)   /* biggest cover surface (RGBA32 cart3d ~80K) + decode headroom */
 static bool art_can_fit(void) {
-    void *p = malloc(ART_FIT_PROBE);
+    void *p = memalign(32, ART_FIT_PROBE);
     if (p) { free(p); return true; }
     return false;
 }
@@ -1119,7 +1120,10 @@ static void maybe_background_load(menu_t *menu) {
        retries on a later frame once eviction opens a block). */
     if (!art_can_fit()) return;
     if (sfi >= 0 && !boxart_cache_attempted[sfi] && fav_entry_cache[sfi].game_code[0]) {
-        if (gm_load_boxart(menu, sfi)) return;
+        /* A ROM sprite loads synchronously and returns false even on success.
+           Do not load a second sprite after consuming the checked RAM budget. */
+        gm_load_boxart(menu, sfi);
+        return;
     }
     {
         int near_i = -1, near_d = 1 << 30;   /* nearest tile still needing art */
