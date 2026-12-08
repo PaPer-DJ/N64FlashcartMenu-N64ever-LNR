@@ -8,7 +8,8 @@ LNR version numbers are independent of upstream N64ever's build number. LITE and
 |---|---|---|---|---|
 | v0.1.0 | LITE | `ca63e0d` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48115093768) | Boot and menu operation confirmed by owner on original Japanese N64 / SummerCart64 |
 | v0.1.0 | FULL | `ca63e0d` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48119248882) | Failed on hardware with out-of-memory assertion while loading baked box art |
-| v0.1.1-alpha.1 | FULL | `198abdc` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48124095041) | CI successful; hardware test pending |
+| v0.1.1-alpha.1 | FULL | `198abdc` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48124095041) | Boot confirmed without OOM assertion; persistent SD activity and slow Favorites navigation on 8 MiB N64 |
+| v0.1.1-alpha.2 | FULL | Experimental branch | [CI builds](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/build-n64ever-full-memory-fix.yml) | 32-cover limit, viewport-prioritized cache, strict-priority eviction, cached INI lookups; hardware test pending |
 
 The three existing artifacts predate this naming convention. Their LNR version assignments above are retrospective; the original binary and artifact names have not been changed.
 
@@ -26,4 +27,4 @@ The three existing artifacts predate this naming convention. Their LNR version a
 
 ## Current development
 
-`experimental/full-memory-fix` contains an experimental correction for integrated sprite allocation failures and multiple synchronous cover loads per frame. The main branch retains the original application code.
+`experimental/full-memory-fix` contains the allocation safety fixes and a bounded viewport-first cover scheduler, with a cached per-game grid override (including absent INI files). The alpha.2 build deliberately preserves all 3160 images, compression settings and display resolution. The main branch retains the original application code.
