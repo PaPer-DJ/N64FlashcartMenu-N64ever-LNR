@@ -1,0 +1,68 @@
+name: Build original N64ever ROMs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-n64ever.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BAKE_BOXART: '0'
+    steps:
+      - name: Checkout unmodified upstream revision and submodules
+        uses: actions/checkout@v4
+        with:
+          ref: ca63e0d67dfe321c69fb3119792436aa60420eed
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify source revision
+        run: |
+          test "$(git rev-parse HEAD)" = ca63e0d67dfe321c69fb3119792436aa60420eed
+          git submodule status --recursive
+          test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
+          test -z "$(git status --porcelain)"
+
+      - name: Build original Docker environment
+        run: docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
+
+      - name: Compile all ROM variants
+        run: ./build-rom.sh
+
+      - name: Validate and package fresh ROMs
+        run: |
+          mkdir -p dist
+          for file in sc64menu.n64 OS64.v64 OS64P.v64 menu.bin N64FlashcartMenu.n64; do
+            test -s "output/$file"
+            cmp "output/$file" output/N64FlashcartMenu.n64
+            cp "output/$file" dist/
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          rom = Path('dist/sc64menu.n64').read_bytes()
+          assert rom[:4] == bytes.fromhex('80371240'), 'Invalid N64 ROM header'
+          assert 4096 <= len(rom) <= 4 * 1024 * 1024, 'Unexpected size for SD-cover build'
+          print(f'Valid big-endian N64 ROM header; size: {len(rom)} bytes')
+          PY
+          git rev-parse HEAD > dist/SOURCE_COMMIT.txt
+          git submodule status --recursive >> dist/SOURCE_COMMIT.txt
+          cp LICENSE.md NOTICE dist/
+          (cd dist && sha256sum sc64menu.n64 OS64.v64 OS64P.v64 menu.bin N64FlashcartMenu.n64 > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload compiled ROMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: N64ever-Build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
