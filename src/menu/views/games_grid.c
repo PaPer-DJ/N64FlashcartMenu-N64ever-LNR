@@ -104,6 +104,7 @@ typedef struct {
     bool info_loaded;
     bool grid_view_cached;  /* includes missing/default INI result */
     int8_t grid_view_override;
+    uint32_t art_last_visible; /* gallery frame of most recent on-screen use */
     char game_code[5];
     char title[21];         /* ROM header title (fallback display) */
     char meta_name[64];     /* metadata name (nicer display name) shown on no-art tiles */
@@ -132,6 +133,15 @@ static int                 grid_items_cap = 0;
 
 /* 0 = Favorites, 1..library_count() = a pinned library (see grid_tab_count() above). */
 static int  grid_tab = 0;
+/* The empty + Library tab has no items of its own: park the Favorites cache
+   instead of discarding it. Real libraries still have distinct slot indices. */
+static bool favorites_cache_parked = false;
+static bool favorites_position_valid = false;
+static int favorites_saved_sel = 0, favorites_saved_scroll = 0;
+static uint32_t favorites_saved_sig = 0;
+static bool grid_sig_valid = false;
+static uint32_t last_grid_sig = 0;
+static uint32_t grid_art_clock = 0;
 
 /* "Working..." box shown for one frame before a first-visit library scan runs (the scan
    itself is a fast in-memory directory walk -- no per-ROM header reads -- but staging it
@@ -1044,6 +1054,15 @@ static int gm_grid_art_priority(int gi, int first, int last) {
     return 3;
 }
 
+/* Distance to the visible window, taking the wrapping grid into account. */
+static int gm_grid_art_distance(int gi, int first, int last) {
+    int row = row_of[gi];
+    if (row >= first && row <= last) return 0;
+    int direct = row < first ? first - row : row - last;
+    int wrap = row < first ? total_rows - (last - row) : total_rows - (row - first);
+    return direct < wrap ? direct : wrap;
+}
+
 static void maybe_background_load(menu_t *menu) {
     if (ss_active || lib_scan_working) return;
 
@@ -1051,11 +1070,13 @@ static void maybe_background_load(menu_t *menu) {
        generate new work. Never stream the entire library while idle. */
     const int first = scroll_row;
     const int last = visible_last_row();
-    const int art_cap = (get_memory_size() >= (8 << 20)) ? 32 : 8;
+    const int art_cap = (get_memory_size() >= (8 << 20)) ? 48 : 8;
+    const uint32_t frame = ++grid_art_clock;
 
     int near_i = -1, near_p = 3;
     int info_i = -1, info_p = 2;
-    int far_i = -1, far_p = -1;
+    int far_i = -1, far_p = -1, far_distance = -1;
+    uint32_t far_age = 0;
     int loaded = 0;
     bool png_busy = false;
 
@@ -1071,9 +1092,22 @@ static void maybe_background_load(menu_t *menu) {
             loaded++;
             if (b->loading) {
                 png_busy = true;
-            } else if (p > far_p && p != 0) {
-                far_i = fi;
-                far_p = p;
+            } else {
+                if (p <= 1 && b->image)
+                    fav_entry_cache[fi].art_last_visible = frame;
+                /* Choose the lowest-priority cover, then the most distant,
+                   then the least recently visible. Never evict the selection. */
+                int distance = gm_grid_art_distance(gi, first, last);
+                uint32_t seen = fav_entry_cache[fi].art_last_visible;
+                uint32_t age = seen ? frame - seen : UINT32_MAX;
+                if (p != 0 && (p > far_p ||
+                    (p == far_p && (distance > far_distance ||
+                     (distance == far_distance && age > far_age))))) {
+                    far_i = fi;
+                    far_p = p;
+                    far_distance = distance;
+                    far_age = age;
+                }
             }
         } else if (!boxart_cache_attempted[fi] && p < near_p) {
             near_i = fi;
@@ -1105,7 +1139,10 @@ static void maybe_background_load(menu_t *menu) {
            Strict priority improvement guarantees that a fixed viewport
            converges even when the real heap limit is below art_cap. */
         if (loaded >= art_cap || !art_can_fit()) {
-            if (far_i >= 0 && far_p > near_p) {
+            /* Optional prefetch may use spare slots, but must never evict a
+               useful resident cover. Only a selected/visible miss can evict,
+               and only a strictly lower-priority cover (alpha.2 invariant). */
+            if (near_p < 2 && far_i >= 0 && far_p > near_p) {
                 /* draw() has queued RDP texture reads for this frame.
                    Wait only on actual eviction, before freeing the pixels. */
                 rspq_wait();
@@ -1114,8 +1151,7 @@ static void maybe_background_load(menu_t *menu) {
                 boxart_cache_attempted[far_i] = false;
                 return;
             }
-            /* No safe, strictly less important victim: keep the current
-               cache and leave the unmet tile as a placeholder for now. */
+            /* No safe victim, or optional prefetch: keep the existing cache. */
         } else {
             bool started = gm_load_boxart(menu, near_i);
             /* Only NOW, if no cover resolved, resolve a display name for the
@@ -1294,43 +1330,119 @@ static void grid_repoint_items(menu_t *menu) {
     grid_items_cap = FAVORITES_COUNT;
 }
 
-/* Free every tile's cached info/art. The caches are keyed by position in whichever array
-   is active, so switching tabs must flush them -- a library's tile N would otherwise show
-   the previous tab's tile N stale art. */
+/* A cache identity must follow the actual games, not the current screen.
+   Hash the path/order, disk pairing and per-game region plus art settings.
+   Do not hash game_code: lazy discovery must not invalidate an otherwise
+   unchanged cache. All of these values are already in RAM. */
+static uint32_t grid_cache_signature(menu_t *menu, const bookkeeping_item_t *items, int cap) {
+    uint32_t sig = 2166136261u;
+    sig ^= (uint32_t)cap; sig *= 16777619u;
+    for (int k = 0; k < cap; k++) {
+        const bookkeeping_item_t *f = &items[k];
+        sig ^= (uint32_t)f->bookkeeping_type; sig *= 16777619u;
+        if (f->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
+        const path_t *paths[] = { f->primary_path, f->secondary_path };
+        for (int j = 0; j < 2; j++) {
+            if (paths[j]) {
+                for (const char *p = path_get((path_t *)paths[j]); *p; p++) {
+                    sig ^= (uint8_t)*p; sig *= 16777619u;
+                }
+            }
+            sig ^= 0xffu; sig *= 16777619u;
+        }
+        sig ^= (uint32_t)f->presents_as; sig *= 16777619u;
+    }
+    sig ^= (uint32_t)menu->settings.image_view_grid; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.grid_square_tiles; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.image_region_default; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.use_custom_files; sig *= 16777619u;
+    return sig;
+}
+
+static uint32_t grid_favorites_signature(menu_t *menu) {
+    return grid_cache_signature(menu, menu->bookkeeping.favorite_items, FAVORITES_COUNT);
+}
+
+static bool grid_is_placeholder(void) {
+    return grid_tab == 1 && library_count() == 0;
+}
+
+static void grid_note_signature(menu_t *menu) {
+    last_grid_sig = favorites_cache_parked && grid_is_placeholder()
+        ? grid_favorites_signature(menu)
+        : grid_cache_signature(menu, grid_items, grid_items_cap);
+    grid_sig_valid = true;
+}
+
+/* Real libraries use different slot indices, so a change of actual owner
+   still flushes the cache. Wait for queued texture reads before freeing RAM. */
 static void grid_flush_caches(void) {
+    for (int i = 0; i < FAVORITES_COUNT; i++) {
+        if (boxart_cache[i]) { rspq_wait(); break; }
+    }
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         ui_components_boxart_free(boxart_cache[i]);
         boxart_cache[i] = NULL;
-        fav_entry_cache[i].info_loaded = false;
-        fav_entry_cache[i].grid_view_cached = false;
     }
+    memset(fav_entry_cache, 0, sizeof(fav_entry_cache));
     memset(boxart_cache_attempted, 0, sizeof(boxart_cache_attempted));
+    favorites_cache_parked = false;
+    grid_sig_valid = false;
 }
 
-/* Switch tabs (dir = +1 for R/tab_next, -1 for L/tab_prev), wrapping around Favorites and the
-   pinned libraries (or the placeholder, when none are pinned). The file browser is no longer
-   part of this cycle -- it's reached via the grid's Z-menu "File Browser" row instead. */
+/* Switch tabs (dir = +1 for R/tab_next, -1 for L/tab_prev).
+   Preserve Favorites while the other tab is only the empty + Library page;
+   do not duplicate any buffers or share slot-indexed art with real libraries. */
 static void grid_switch_tab(menu_t *menu, int dir) {
     int lib_n = library_count();
     int count = lib_n > 0 ? lib_n + 1 : 2;
-    grid_tab  = ((grid_tab + dir) % count + count) % count;
+    bool was_favorites = (grid_tab == 0);
+    bool was_placeholder = grid_is_placeholder();
+
+    if (was_favorites) {
+        favorites_saved_sel = sel_fav;
+        favorites_saved_scroll = scroll_row;
+        favorites_saved_sig = grid_favorites_signature(menu);
+        favorites_position_valid = true;
+    }
+
+    grid_tab = ((grid_tab + dir) % count + count) % count;
+    bool to_placeholder = grid_is_placeholder();
+    bool restore_position = grid_tab == 0 && favorites_position_valid &&
+        favorites_saved_sig == grid_favorites_signature(menu);
+    bool resume_parked = was_placeholder && restore_position && favorites_cache_parked;
+
+    if (was_favorites && to_placeholder) {
+        /* Only cancel an in-progress SD PNG decode so another view can use
+           the shared decoder. All completed images and INI results survive. */
+        for (int i = 0; i < FAVORITES_COUNT; i++) {
+            if (boxart_cache[i] && boxart_cache[i]->loading) {
+                ui_components_boxart_free(boxart_cache[i]);
+                boxart_cache[i] = NULL;
+                boxart_cache_attempted[i] = false;
+            }
+        }
+        favorites_cache_parked = true;
+    } else if (resume_parked) {
+        favorites_cache_parked = false;
+    } else {
+        grid_flush_caches();
+    }
 
     if (grid_tab > 0 && lib_n > 0) {
         library_t *lib = library_get(grid_tab - 1);
         if (lib && !lib->scanned) {
-            /* Draw the "Working..." box this frame; the scan itself runs next frame
-               (see the lib_scan_working check near the top of process()). */
+            /* Draw the progress box first, then scan on the next frame. */
             lib_scan_working = true;
-            lib_scan_tab     = grid_tab;
+            lib_scan_tab = grid_tab;
             return;
         }
     }
 
-    grid_flush_caches();
-    grid_repoint_items(menu);
+    sel_fav = restore_position ? favorites_saved_sel : 0;
+    scroll_row = restore_position ? favorites_saved_scroll : 0;
     refresh_grid(menu);
-    sel_fav    = 0;
-    scroll_row = 0;
+    grid_note_signature(menu);
 }
 
 static void refresh_grid(menu_t *menu) {
@@ -2611,10 +2723,10 @@ static void gm_rescan_library(menu_t *menu, void *arg) {
     library_free_items(lib);
     library_scan(lib);
     grid_flush_caches();
-    grid_repoint_items(menu);
-    refresh_grid(menu);
-    sel_fav    = 0;
+    sel_fav = 0;
     scroll_row = 0;
+    refresh_grid(menu);
+    grid_note_signature(menu);
     gm_close();
     sound_play_effect(SFX_SETTING);
 }
@@ -3498,10 +3610,10 @@ static void process(menu_t *menu) {
         if (lib) library_scan(lib);
         lib_scan_working = false;
         grid_flush_caches();
-        grid_repoint_items(menu);
-        refresh_grid(menu);
-        sel_fav    = 0;
+        sel_fav = 0;
         scroll_row = 0;
+        refresh_grid(menu);
+        grid_note_signature(menu);
         return;
     }
 
@@ -4291,34 +4403,20 @@ void view_games_grid_init(menu_t *menu) {
        to scan, with a progress bar). Detection of an importable folder happens below,
        after refresh_grid, only when the grid is empty. */
 
-    /* Only wipe the whole boxart cache when the favorites set or the grid image
-       view actually changed (signature). Otherwise keep it — re-entering the grid
-       from a sub-view (Game settings, file browser, etc.) must NOT re-decode every
-       cover. The one game edited in Game settings is invalidated explicitly below. */
-    static uint32_t last_grid_sig = 0;
-    uint32_t sig = 2166136261u;  /* FNV-1a over fav paths + relevant settings */
-    for (int k = 0; k < grid_items_cap; k++) {
-        bookkeeping_item_t *f = &grid_items[k];
-        sig ^= (uint32_t)f->bookkeeping_type; sig *= 16777619u;
-        if (f->bookkeeping_type == BOOKKEEPING_TYPE_ROM && f->primary_path) {
-            for (const char *s = path_get(f->primary_path); *s; s++) { sig ^= (uint8_t)*s; sig *= 16777619u; }
-        }
-    }
-    sig ^= (uint32_t)menu->settings.image_view_grid;  sig *= 16777619u;
-    sig ^= (uint32_t)menu->settings.grid_square_tiles; sig *= 16777619u;
-
-    if (sig != last_grid_sig) {
-        for (int i = 0; i < FAVORITES_COUNT; i++) {
-            ui_components_boxart_free(boxart_cache[i]);
-            boxart_cache[i] = NULL;
-            fav_entry_cache[i].info_loaded = false;
-            fav_entry_cache[i].grid_view_cached = false;
-        }
-        memset(boxart_cache_attempted, 0, sizeof(boxart_cache_attempted));
-        last_grid_sig = sig;
-    } else if (menu->load.load_favorite_id >= 0 && menu->load.load_favorite_id < FAVORITES_COUNT) {
-        /* Returning from Game settings: refresh just that game's art (presents-as
-           etc. may have changed) without disturbing every other cover. */
+    /* Re-entry from a sub-view may have edited the favorites or art settings.
+       An empty placeholder can retain Favorites only while its identity is
+       unchanged; pinning a real library must never display parked slot art. */
+    if (favorites_cache_parked && !grid_is_placeholder())
+        grid_flush_caches();
+    uint32_t sig = favorites_cache_parked
+        ? grid_favorites_signature(menu)
+        : grid_cache_signature(menu, grid_items, grid_items_cap);
+    if (!grid_sig_valid || sig != last_grid_sig) {
+        grid_flush_caches();
+        grid_note_signature(menu);
+    } else if ((grid_tab == 0 || favorites_cache_parked) &&
+               menu->load.load_favorite_id >= 0 &&
+               menu->load.load_favorite_id < FAVORITES_COUNT) {
         gm_invalidate_one_art(menu->load.load_favorite_id, false);
     }
 

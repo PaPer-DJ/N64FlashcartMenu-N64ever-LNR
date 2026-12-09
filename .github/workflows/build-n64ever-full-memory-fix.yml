@@ -1,4 +1,4 @@
-name: N64ever-LNR v0.1.1-alpha.2 FULL cache stability
+name: N64ever-LNR v0.1.1-alpha.3 FULL retained cache
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      LNR_VERSION: 'v0.1.1-alpha.2'
+      LNR_VERSION: 'v0.1.1-alpha.3'
       LNR_VARIANT: 'FULL'
       BAKE_BOXART: '1'
       ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
@@ -79,7 +79,7 @@ jobs:
           printf 'Artwork source: %s\nArtwork commit: %s\nArtwork PNGs: 3160\n' "$ART_REPO" "$ART_COMMIT" >> dist/SOURCE_COMMIT.txt
           cp LICENSE.md NOTICE dist/
           git -C "$RUNNER_TEMP/n64ever-boxart" show FETCH_HEAD:NOTICE > dist/ART_SOURCE_NOTICE.txt
-          printf '%s\n' 'Experimental FULL cache-stability test for SummerCart64 only. Back up your existing sc64menu.n64 first.' 'Artwork retains its respective rights; software licensing does not establish artwork redistribution rights.' > dist/README.txt
+          printf '%s\n' 'Experimental FULL retained-cache test for SummerCart64 only. Back up your existing sc64menu.n64 first.' 'Artwork retains its respective rights; software licensing does not establish artwork redistribution rights.' > dist/README.txt
           (cd dist && sha256sum sc64menu.n64 > SHA256SUMS.txt)
           ls -lh dist/
 
