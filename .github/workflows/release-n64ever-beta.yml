@@ -1,4 +1,4 @@
-name: N64ever-LNR v0.1.1-beta.1 FULL public beta
+name: N64ever-LNR v0.1.1-beta.2 FULL 4 MiB cache
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: n64ever-lnr-v0.1.1-beta.1
+  group: n64ever-lnr-v0.1.1-beta.2
   cancel-in-progress: false
 
 jobs:
@@ -20,10 +20,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      LNR_VERSION: 'v0.1.1-beta.1'
+      LNR_VERSION: 'v0.1.1-beta.2'
       LNR_VARIANT: 'FULL'
       BAKE_BOXART: '1'
       TESTED_ALPHA: 'df013f6f00b889c75f84b99160278418fc30ece4'
+      BASE_BETA: '5f15812f0944de872e81f8e887f5ca78f9059f60'
+      EXPECTED_GRID_BLOB: '0674a372242b748c2fc9ec33459aa6015edd6304'
       ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
       ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
     steps:
@@ -34,12 +36,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify identical application code to tested alpha.3
+      - name: Verify only the approved gallery cache change from beta.1
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$TESTED_ALPHA" HEAD
-          git diff --exit-code "$TESTED_ALPHA" HEAD -- src assets libdragon filesystem tools .gitmodules Makefile build-rom.sh build-tools.sh .devcontainer
+          git merge-base --is-ancestor "$BASE_BETA" HEAD
+          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules Makefile build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c'
+          test "$(git rev-parse HEAD:src/menu/views/games_grid.c)" = "$EXPECTED_GRID_BLOB"
+          git diff --stat "$BASE_BETA" HEAD -- src
           test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
           git submodule status --recursive
           test -z "$(git status --porcelain)"
@@ -61,7 +66,7 @@ jobs:
       - name: Package complete corresponding source before build
         run: |
           set -euo pipefail
-          printf 'Release commit: %s\nValidated alpha application source: %s\nArtwork source: %s\nArtwork commit: %s\n' "$GITHUB_SHA" "$TESTED_ALPHA" "$ART_REPO" "$ART_COMMIT" > BUILD-SOURCE.txt
+          printf 'Release commit: %s\nHardware-tested alpha baseline: %s\nArtwork source: %s\nArtwork commit: %s\n' "$GITHUB_SHA" "$TESTED_ALPHA" "$ART_REPO" "$ART_COMMIT" > BUILD-SOURCE.txt
           git submodule status --recursive >> BUILD-SOURCE.txt
           tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./build' --exclude='./.hosttools' --exclude='./.n64inst' -czf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" .
           tar -tzf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" > "$RUNNER_TEMP/source-files.txt"
@@ -93,10 +98,10 @@ jobs:
           print(f'Valid N64 FULL ROM: {len(rom)} bytes ({len(rom)/1024**2:.2f} MiB)')
           PY
           git diff --exit-code HEAD
-          printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nSource commit: %s\nValidated alpha application source: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TESTED_ALPHA" > dist/VERSION.txt
+          printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nSource commit: %s\nHardware-tested alpha baseline: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TESTED_ALPHA" > dist/VERSION.txt
           cp BUILD-SOURCE.txt dist/SOURCE_COMMIT.txt
-          cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md RELEASE-NOTES.md README-upstream.md dist/
-          printf '%s\n' 'SummerCart64 FULL public beta. Back up your existing sc64menu.n64 and menu/ folder before replacing the ROM.' 'See RELEASE-NOTES.md and ARTWORK.md for installation, limitations and provenance.' > dist/README.txt
+          cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md RELEASE-NOTES.md README.md README-upstream.md dist/
+          printf '%s\n' 'SummerCart64 FULL beta. 4 MiB / Jumper Pak cache change remains untested on hardware.' 'Back up sc64menu.n64, menu/ and save files. Copy sc64menu.n64 to the root of the microSD.' '' 'Beta FULL para SummerCart64. Cambio de cache en 4 MiB pendiente de pruebas en hardware real.' 'Haz copia de seguridad de sc64menu.n64, menu/ y partidas. Copia sc64menu.n64 a la raiz de la microSD.' '' 'Complete installation / Instalacion completa: README.md and RELEASE-NOTES.md.' > dist/README.txt
           (cd dist && sha256sum sc64menu.n64 > SHA256SUMS.txt)
           (cd dist && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
           mv "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" release/
@@ -107,7 +112,7 @@ jobs:
       - name: Upload beta release assets
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.1-release
+          name: N64ever-LNR-v0.1.1-beta.2-release
           path: release/
           if-no-files-found: error
           retention-days: 90
@@ -121,13 +126,13 @@ jobs:
       - name: Retrieve verified assets from this build
         uses: actions/download-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.1-release
+          name: N64ever-LNR-v0.1.1-beta.2-release
           path: release
 
       - name: Publish permanent GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: 'v0.1.1-beta.1'
+          TAG: 'v0.1.1-beta.2'
         run: |
           set -euo pipefail
           cd release

@@ -1,5 +1,14 @@
 # Changelog — N64ever-LNR
 
+## v0.1.1-beta.2 — 4 MiB cache experiment
+
+- Raise the 4 MiB gallery cover-cache ceiling from 8 to 24. The 8 MiB Expansion Pak ceiling stays at 48.
+- Require a 256 KiB aligned contiguous-memory probe for a new 4 MiB gallery cover (128 KiB remains unchanged on 8 MiB). This is a conservative preflight, not a guaranteed post-load reserve. Actual integrated-sprite allocation is still checked.
+- Keep the strict-priority eviction rules, optional prefetch without eviction, Favorites cache retention and per-game INI cache from beta.1.
+- No changes to the renderer, original 3,160 artwork images, compression, or non-gallery cover-loading probes.
+- Provide complete Spanish and English installation instructions on the main README and in the release package.
+- **Validation:** 4 MiB / Jumper Pak hardware testing is still pending. Beta.1 remains available as a rollback option. The 8 MiB behavior is intentionally unchanged.
+
 ## v0.1.1-beta.1 — First public beta (2026-12-09)
 
 Promotes the hardware-tested alpha.3 application code to a public SummerCart64 FULL beta. No new runtime optimization or artwork change is included in this promotion; only release version metadata, documentation and distribution automation. The original source and notices remain available.

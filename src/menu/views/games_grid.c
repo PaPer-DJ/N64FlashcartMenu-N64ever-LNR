@@ -1034,11 +1034,16 @@ static bool gm_load_boxart(menu_t *menu, int fav_i) {
    (single-threaded, nothing allocates in between). Eviction and the load gate both use
    the probe, so the working set self-limits to what actually fits and a failed fit
    degrades to a placeholder this frame instead of crashing. */
-#define ART_FIT_PROBE  (128 * 1024)   /* biggest cover surface (RGBA32 cart3d ~80K) + decode headroom */
-static bool art_can_fit(void) {
-    void *p = memalign(32, ART_FIT_PROBE);
+#define ART_FIT_PROBE      (128 * 1024)   /* original cover-sized contiguous block */
+#define ART_FIT_PROBE_4MB  (256 * 1024)   /* extra headroom for the 4 MiB gallery */
+static bool art_can_fit_bytes(size_t required) {
+    void *p = memalign(32, required);
     if (p) { free(p); return true; }
     return false;
+}
+
+static bool art_can_fit(void) {
+    return art_can_fit_bytes(ART_FIT_PROBE);
 }
 
 /* Rank the desired working set. A stationary viewport never replaces a
@@ -1070,7 +1075,12 @@ static void maybe_background_load(menu_t *menu) {
        generate new work. Never stream the entire library while idle. */
     const int first = scroll_row;
     const int last = visible_last_row();
-    const int art_cap = (get_memory_size() >= (8 << 20)) ? 48 : 8;
+    const bool expanded = get_memory_size() >= (8 << 20);
+    const int art_cap = expanded ? 48 : 24;
+    /* A ceiling, not a target: on 4 MiB require a larger contiguous block
+       before attempting another gallery cover. Exact sprite allocation is
+       still checked by the loader. Keep the 8 MiB behavior unchanged. */
+    const size_t art_probe = expanded ? ART_FIT_PROBE : ART_FIT_PROBE_4MB;
     const uint32_t frame = ++grid_art_clock;
 
     int near_i = -1, near_p = 3;
@@ -1138,7 +1148,7 @@ static void maybe_background_load(menu_t *menu) {
            condition must not evict a cover merely to reload it again.
            Strict priority improvement guarantees that a fixed viewport
            converges even when the real heap limit is below art_cap. */
-        if (loaded >= art_cap || !art_can_fit()) {
+        if (loaded >= art_cap || !art_can_fit_bytes(art_probe)) {
             /* Optional prefetch may use spare slots, but must never evict a
                useful resident cover. Only a selected/visible miss can evict,
                and only a strictly lower-priority cover (alpha.2 invariant). */

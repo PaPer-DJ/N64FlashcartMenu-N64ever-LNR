@@ -25,7 +25,7 @@ git init /tmp/n64ever-boxart
 git -C /tmp/n64ever-boxart fetch --no-tags --depth=1 https://github.com/jsteez47/N64Ever-v2.git 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
 git -C /tmp/n64ever-boxart archive FETCH_HEAD assets/images/boxart | tar -xf -
 docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
-BAKE_BOXART=1 ./build-rom.sh sc64 MENU_VERSION=v0.1.1-beta.1-FULL MENU_BASE_VERSION=V0.3.2 LIBDRAGON_VERSION=5cb976a
+BAKE_BOXART=1 ./build-rom.sh sc64 MENU_VERSION=v0.1.1-beta.2-FULL MENU_BASE_VERSION=V0.3.2 LIBDRAGON_VERSION=5cb976a
 ```
 
 See the release workflow for the exact build, verification and source packaging process. Build timestamps may differ; this is a source-reproducible build process, not a promise of bit-for-bit reproducibility.
