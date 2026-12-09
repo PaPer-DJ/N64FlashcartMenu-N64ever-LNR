@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
 
 #include "../bookkeeping.h"
 #include "../disclink.h"
@@ -101,6 +102,9 @@ static int grid_y0(void) {
 typedef struct {
     int fav_index;
     bool info_loaded;
+    bool grid_view_cached;  /* includes missing/default INI result */
+    int8_t grid_view_override;
+    uint32_t art_last_visible; /* gallery frame of most recent on-screen use */
     char game_code[5];
     char title[21];         /* ROM header title (fallback display) */
     char meta_name[64];     /* metadata name (nicer display name) shown on no-art tiles */
@@ -129,6 +133,15 @@ static int                 grid_items_cap = 0;
 
 /* 0 = Favorites, 1..library_count() = a pinned library (see grid_tab_count() above). */
 static int  grid_tab = 0;
+/* The empty + Library tab has no items of its own: park the Favorites cache
+   instead of discarding it. Real libraries still have distinct slot indices. */
+static bool favorites_cache_parked = false;
+static bool favorites_position_valid = false;
+static int favorites_saved_sel = 0, favorites_saved_scroll = 0;
+static uint32_t favorites_saved_sig = 0;
+static bool grid_sig_valid = false;
+static uint32_t last_grid_sig = 0;
+static uint32_t grid_art_clock = 0;
 
 /* "Working..." box shown for one frame before a first-visit library scan runs (the scan
    itself is a fast in-memory directory walk -- no per-ROM header reads -- but staging it
@@ -877,6 +890,7 @@ static void grid_file_label(int fav_i, char *out, size_t outsz) {
 
 static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     bookkeeping_item_t *bk = &grid_items[fav_i];
+    e->grid_view_cached = false;
     e->is_disk = (bk->bookkeeping_type == BOOKKEEPING_TYPE_DISK);
     e->special = -1;
     path_t *p = bk->primary_path;
@@ -981,8 +995,16 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
    Returns true if a PNG decode was started (caller should yield this frame). */
 static bool gm_load_boxart(menu_t *menu, int fav_i) {
     boxart_cache_attempted[fav_i] = true;
-    /* Per-game override (gameconfigs .ini) takes precedence over the global. */
-    int gv_ovr = rom_config_get_image_view(grid_items[fav_i].primary_path, 0);
+    /* Cache both positive and negative per-game INI lookups. Evicting a texture
+       must not re-open the same SD file. Explicit edits invalidate this field. */
+    grid_entry_t *entry = &fav_entry_cache[fav_i];
+    if (!entry->grid_view_cached) {
+        int override = rom_config_get_image_view(grid_items[fav_i].primary_path, 0);
+        entry->grid_view_override =
+            (override >= 0 && override < GRID_IMAGE_COUNT) ? (int8_t)override : -1;
+        entry->grid_view_cached = true;
+    }
+    int gv_ovr = entry->grid_view_override;
     int gv = (gv_ovr >= 0 && gv_ovr < GRID_IMAGE_COUNT) ? gv_ovr : menu->settings.image_view_grid;
     file_image_type_t img_type = ui_components_boxart_view_to_type(gv);
     /* The presents_as region override only affects box front/back art; cart, 3D and
@@ -1014,194 +1036,169 @@ static bool gm_load_boxart(menu_t *menu, int fav_i) {
    degrades to a placeholder this frame instead of crashing. */
 #define ART_FIT_PROBE  (128 * 1024)   /* biggest cover surface (RGBA32 cart3d ~80K) + decode headroom */
 static bool art_can_fit(void) {
-    void *p = malloc(ART_FIT_PROBE);
+    void *p = memalign(32, ART_FIT_PROBE);
     if (p) { free(p); return true; }
     return false;
 }
 
+/* Rank the desired working set. A stationary viewport never replaces a
+   resident texture with another of equal or lower priority. The immediate
+   previous/next rows are optional prefetch; all other rows are eviction-only. */
+static int gm_grid_art_priority(int gi, int first, int last) {
+    if (gi == sel_fav) return 0;
+    int row = row_of[gi];
+    if (row >= first && row <= last) return 1;
+    if (row == first - 1 || row == last + 1 ||
+        (first == 0 && row == total_rows - 1) ||
+        (last == total_rows - 1 && row == 0)) return 2;
+    return 3;
+}
+
+/* Distance to the visible window, taking the wrapping grid into account. */
+static int gm_grid_art_distance(int gi, int first, int last) {
+    int row = row_of[gi];
+    if (row >= first && row <= last) return 0;
+    int direct = row < first ? first - row : row - last;
+    int wrap = row < first ? total_rows - (last - row) : total_rows - (row - first);
+    return direct < wrap ? direct : wrap;
+}
+
 static void maybe_background_load(menu_t *menu) {
-    /* While the screensaver runs it owns the cover memory (it freed the favorites
-       cache on entry to make room for its marquee). Reloading favorites covers here
-       would compete for that memory and risk OOM, so don't. They reload on wake. */
-    if (ss_active) return;
+    if (ss_active || lib_scan_working) return;
 
-    /* A PNG cover may be decoding asynchronously (SD art). That must gate only ART
-       loads (one decode at a time) — never the cheap ROM-info load, otherwise text
-       metadata stalls behind every cover and games linger as "Unknown". */
+    /* Only selected, visible and one neighbouring row on either side may
+       generate new work. Never stream the entire library while idle. */
+    const int first = scroll_row;
+    const int last = visible_last_row();
+    const int art_cap = (get_memory_size() >= (8 << 20)) ? 48 : 8;
+    const uint32_t frame = ++grid_art_clock;
+
+    int near_i = -1, near_p = 3;
+    int info_i = -1, info_p = 2;
+    int far_i = -1, far_p = -1, far_distance = -1;
+    uint32_t far_age = 0;
+    int loaded = 0;
     bool png_busy = false;
-    for (int i = 0; i < fav_count; i++) {
-        int fav_i = fav_indices[i];
-        if (boxart_cache[fav_i] && boxart_cache[fav_i]->loading) { png_busy = true; break; }
-    }
 
-    int vis_first_row = scroll_row - 1; if (vis_first_row < 0) vis_first_row = 0;
-    int vis_last_row  = visible_last_row() + 1;
-
-    int sfi = (fav_count > 0 && sel_fav >= 0 && sel_fav < fav_count) ? fav_indices[sel_fav] : -1;
-
-    /* Bound loaded covers so RAM can't be exhausted. CRITICAL: libdragon's
-       asset_load HARD-ASSERTS ("Out of memory") on a failed malloc — it never
-       returns NULL — so a cover load that runs the heap dry crashes the menu.
-       Each cover is an uncompressed RGBA16 surface (~35-50KB), but the splash and
-       background sprites, font atlas and framebuffers also live in RAM, so the
-       safe count is modest even with an Expansion Pak. Two guards: a conservative
-       per-RAM count cap, AND a live free-heap floor (evict here / gate loads
-       below) that protects against the assert regardless of the count estimate. */
-    static int art_cap = 0;
-    if (art_cap == 0) {
-        art_cap = (get_memory_size() >= (8 << 20)) ? 80 : 8;   /* deep preload buffer. The art_can_fit() probe -- not this cap -- prevents OOM, so the cap is generous: caches as many as actually fit (probe-bounded). 80 deepens the ahead-of-cursor buffer but stays short of the memory edge on a front-heavy grid (where filling right to the edge would churn evict/reload on every scroll). cart3d-heavy grids are probe-limited below this regardless. */
-    }
-    int sel_row = (sel_fav >= 0 && sel_fav < fav_count) ? row_of[sel_fav] : scroll_row;
-
-    /* Evict the farthest covers while over the count cap OR while free heap is
-       below the safety floor (but keep a few so we never blank everything). */
-    for (;;) {
-        int loaded = 0;
-        for (int i = 0; i < fav_count; i++) if (boxart_cache[fav_indices[i]]) loaded++;
-        bool over_cap = (loaded > art_cap);
-        /* Fragmentation guard: if no contiguous cover-sized block is available, evict the
-           farthest cover to coalesce free space (keep a few so we never blank everything). */
-        bool low_mem  = !art_can_fit() && (loaded > 3);
-        if (!over_cap && !low_mem) break;
-        int worst_i = -1, worst_dist = -1;
-        for (int i = 0; i < fav_count; i++) {
-            int fav_i = fav_indices[i];
-            /* Never evict the selected cover, an empty slot, or a cover that is
-               mid-decode — freeing the latter aborts the active PNG decode and
-               can use-after-free the decoder callback's data. */
-            if (fav_i == sfi || !boxart_cache[fav_i] || boxart_cache[fav_i]->loading) continue;
-            int d = row_of[i] - sel_row; if (d < 0) d = -d;
-            /* The grid wraps vertically, so the top and bottom rows are neighbours:
-               use circular distance so covers just past the wrap count as near. */
-            if (total_rows > 0 && (total_rows - d) < d) d = total_rows - d;
-            if (d > worst_dist) { worst_dist = d; worst_i = i; }
+    for (int gi = 0; gi < fav_count; gi++) {
+        int fi = fav_indices[gi];
+        int p = gm_grid_art_priority(gi, first, last);
+        if (!fav_entry_cache[fi].info_loaded && p < info_p) {
+            info_i = fi;
+            info_p = p;
         }
-        if (worst_i < 0) break;
-        int fav_i = fav_indices[worst_i];
-        ui_components_boxart_free(boxart_cache[fav_i]);
-        boxart_cache[fav_i] = NULL;
-        boxart_cache_attempted[fav_i] = false;
+        component_boxart_t *b = boxart_cache[fi];
+        if (b) {
+            loaded++;
+            if (b->loading) {
+                png_busy = true;
+            } else {
+                if (p <= 1 && b->image)
+                    fav_entry_cache[fi].art_last_visible = frame;
+                /* Choose the lowest-priority cover, then the most distant,
+                   then the least recently visible. Never evict the selection. */
+                int distance = gm_grid_art_distance(gi, first, last);
+                uint32_t seen = fav_entry_cache[fi].art_last_visible;
+                uint32_t age = seen ? frame - seen : UINT32_MAX;
+                if (p != 0 && (p > far_p ||
+                    (p == far_p && (distance > far_distance ||
+                     (distance == far_distance && age > far_age))))) {
+                    far_i = fi;
+                    far_p = p;
+                    far_distance = distance;
+                    far_age = age;
+                }
+            }
+        } else if (!boxart_cache_attempted[fi] && p < near_p) {
+            near_i = fi;
+            near_p = p;
+        }
     }
 
-    /* ---- ROM info: selected + visible only ----
-       Loading info reads metadata from SD (several file-opens per ROM), so doing
-       it for every favorite up front made boot take ~a minute on a 128-game grid.
-       Instead, load only the selected + visible tiles here; the rest load lazily,
-       paired with their art (below). The masonry layout defaults un-loaded tiles
-       to landscape and reflows as info arrives, so partial info is fine. */
-    if (sfi >= 0 && !fav_entry_cache[sfi].info_loaded) {
-        load_rom_info_into(&fav_entry_cache[sfi], sfi, menu);
-        fav_entry_cache[sfi].info_loaded = true;
+    /* Read the selected/visible ROM header at most once per slot. */
+    if (info_i >= 0) {
+        load_rom_info_into(&fav_entry_cache[info_i], info_i, menu);
+        fav_entry_cache[info_i].info_loaded = true;
         return;
     }
-    for (int i = 0; i < fav_count; i++) {
-        if (row_of[i] < vis_first_row || row_of[i] > vis_last_row) continue;
-        int fav_i = fav_indices[i];
-        if (!fav_entry_cache[fav_i].info_loaded) {
-            load_rom_info_into(&fav_entry_cache[fav_i], fav_i, menu);
-            fav_entry_cache[fav_i].info_loaded = true;
+    if (png_busy) return;
+
+    if (near_i >= 0) {
+        if (!fav_entry_cache[near_i].info_loaded) {
+            load_rom_info_into(&fav_entry_cache[near_i], near_i, menu);
+            fav_entry_cache[near_i].info_loaded = true;
+            return;
+        }
+        if (!fav_entry_cache[near_i].game_code[0]) {
+            boxart_cache_attempted[near_i] = true;
+            return;
+        }
+
+        /* Check capacity only when there is actual work. A low-memory
+           condition must not evict a cover merely to reload it again.
+           Strict priority improvement guarantees that a fixed viewport
+           converges even when the real heap limit is below art_cap. */
+        if (loaded >= art_cap || !art_can_fit()) {
+            /* Optional prefetch may use spare slots, but must never evict a
+               useful resident cover. Only a selected/visible miss can evict,
+               and only a strictly lower-priority cover (alpha.2 invariant). */
+            if (near_p < 2 && far_i >= 0 && far_p > near_p) {
+                /* draw() has queued RDP texture reads for this frame.
+                   Wait only on actual eviction, before freeing the pixels. */
+                rspq_wait();
+                ui_components_boxart_free(boxart_cache[far_i]);
+                boxart_cache[far_i] = NULL;
+                boxart_cache_attempted[far_i] = false;
+                return;
+            }
+            /* No safe victim, or optional prefetch: keep the existing cache. */
+        } else {
+            bool started = gm_load_boxart(menu, near_i);
+            /* Only NOW, if no cover resolved, resolve a display name for the
+               text fallback (we don't read text metadata for tiles with art).
+               Prefer the in-memory DB; if the game isn't in the DB, read the
+               ROM header once for its title so a no-art tile is never a
+               nameless "unknown" dummy. */
+            grid_entry_t *ne = &fav_entry_cache[near_i];
+            if (!started && !boxart_cache[near_i] && !ne->meta_name[0]) {
+                game_meta_t m;
+                if (gm_meta_lookup(menu, ne->game_code, ne->special, &m) &&
+                    m.title && m.title[0]) {
+                    strncpy(ne->meta_name, m.title, sizeof(ne->meta_name) - 1);
+                    ne->meta_name[sizeof(ne->meta_name) - 1] = '\0';
+                } else if (!ne->title[0] &&
+                           grid_items[near_i].bookkeeping_type
+                               != BOOKKEEPING_TYPE_DISK) {
+                    /* ROMs only -- reading a .ndd disk through the cartridge header
+                       path yields a garbage "title" (e.g. "(.480FL(4<"). Disks fall
+                       straight through to the filename fallback below. */
+                    rom_info_t hi;
+                    path_t *pp = grid_items[near_i].primary_path;
+                    if (pp && path_has_value(pp) && rom_info_load_quick(pp, &hi) == ROM_OK) {
+                        char t[21]; memcpy(t, hi.title, 20); t[20] = '\0';
+                        for (int k = 19; k >= 0 && t[k] == ' '; k--) t[k] = '\0';
+                        sanitize_display_name(t);
+                        if (t[0]) {
+                            strncpy(ne->meta_name, t, sizeof(ne->meta_name) - 1);
+                            ne->meta_name[sizeof(ne->meta_name) - 1] = '\0';
+                        }
+                        rom_info_free_meta(&hi);
+                    }
+                }
+                /* Last resort (no DB entry, no header title -- e.g. a 64DD ROM
+                   conversion): show the user's own filename rather than "Unknown". */
+                if (!ne->meta_name[0]) {
+                    fav_name_from_filename(
+                        grid_items[near_i].primary_path,
+                        ne->meta_name, sizeof(ne->meta_name));
+                }
+            }
             return;
         }
     }
 
-    /* ---- Boxart (+ lazy info) for tiles near the cursor ----
-       Work outward from the cursor by circular row distance (first page, then the
-       wrap-adjacent rows, then outward), bounded by art_cap. A tile's info is read
-       only when it's about to get art, so we never bulk-read all 128. When the
-       cache is full, swap the farthest loaded cover for a nearer one so the working
-       set follows the cursor. (png_busy is false here, so no loaded cover is
-       mid-decode and freeing one cannot abort an active decode.) */
-    if (png_busy) return;
-    /* Hard OOM guard: never START a cover load unless a real contiguous block exists --
-       asset_load asserts (crashes) on a failed malloc, and total-free is blind to
-       fragmentation. The eviction above already freed far covers to coalesce one if it
-       could; if even that can't make room, skip to a placeholder this frame (the tile
-       retries on a later frame once eviction opens a block). */
-    if (!art_can_fit()) return;
-    if (sfi >= 0 && !boxart_cache_attempted[sfi] && fav_entry_cache[sfi].game_code[0]) {
-        if (gm_load_boxart(menu, sfi)) return;
-    }
-    {
-        int near_i = -1, near_d = 1 << 30;   /* nearest tile still needing art */
-        int far_i  = -1, far_d  = -1;        /* farthest cover currently loaded */
-        int loaded2 = 0;
-        for (int i = 0; i < fav_count; i++) {
-            int fav_i = fav_indices[i];
-            int d = row_of[i] - sel_row; if (d < 0) d = -d;
-            if (total_rows > 0 && (total_rows - d) < d) d = total_rows - d;
-            if (boxart_cache[fav_i]) {
-                loaded2++;
-                if (fav_i != sfi && d > far_d) { far_d = d; far_i = fav_i; }
-            } else if (!boxart_cache_attempted[fav_i] && d < near_d) {
-                near_d = d; near_i = fav_i;
-            }
-        }
-        if (near_i >= 0) {
-            bool in_budget = (loaded2 < art_cap) || (far_i >= 0 && near_d < far_d);
-            if (in_budget) {
-                if (!fav_entry_cache[near_i].info_loaded) {
-                    /* Need the game code before we can choose art. */
-                    load_rom_info_into(&fav_entry_cache[near_i], near_i, menu);
-                    fav_entry_cache[near_i].info_loaded = true;
-                    return;
-                }
-                if (!fav_entry_cache[near_i].game_code[0]) {
-                    boxart_cache_attempted[near_i] = true;   /* no code → no art possible */
-                } else {
-                    if (loaded2 >= art_cap) {                /* at cap, but nearer → swap */
-                        ui_components_boxart_free(boxart_cache[far_i]);
-                        boxart_cache[far_i] = NULL;
-                        boxart_cache_attempted[far_i] = false;
-                    }
-                    bool started = gm_load_boxart(menu, near_i);
-                    /* Only NOW, if no cover resolved, resolve a display name for the
-                       text fallback (we don't read text metadata for tiles with art).
-                       Prefer the in-memory DB; if the game isn't in the DB, read the
-                       ROM header once for its title so a no-art tile is never a
-                       nameless "unknown" dummy. */
-                    grid_entry_t *ne = &fav_entry_cache[near_i];
-                    if (!started && !boxart_cache[near_i] && !ne->meta_name[0]) {
-                        game_meta_t m;
-                        if (gm_meta_lookup(menu, ne->game_code, ne->special, &m) &&
-                            m.title && m.title[0]) {
-                            strncpy(ne->meta_name, m.title, sizeof(ne->meta_name) - 1);
-                            ne->meta_name[sizeof(ne->meta_name) - 1] = '\0';
-                        } else if (!ne->title[0] &&
-                                   grid_items[near_i].bookkeeping_type
-                                       != BOOKKEEPING_TYPE_DISK) {
-                            /* ROMs only -- reading a .ndd disk through the cartridge header
-                               path yields a garbage "title" (e.g. "(.480FL(4<"). Disks fall
-                               straight through to the filename fallback below. */
-                            rom_info_t hi;
-                            path_t *pp = grid_items[near_i].primary_path;
-                            if (pp && path_has_value(pp) && rom_info_load_quick(pp, &hi) == ROM_OK) {
-                                char t[21]; memcpy(t, hi.title, 20); t[20] = '\0';
-                                for (int k = 19; k >= 0 && t[k] == ' '; k--) t[k] = '\0';
-                                sanitize_display_name(t);
-                                if (t[0]) {
-                                    strncpy(ne->meta_name, t, sizeof(ne->meta_name) - 1);
-                                    ne->meta_name[sizeof(ne->meta_name) - 1] = '\0';
-                                }
-                                rom_info_free_meta(&hi);
-                            }
-                        }
-                        /* Last resort (no DB entry, no header title -- e.g. a 64DD ROM
-                           conversion): show the user's own filename rather than "Unknown". */
-                        if (!ne->meta_name[0]) {
-                            fav_name_from_filename(
-                                grid_items[near_i].primary_path,
-                                ne->meta_name, sizeof(ne->meta_name));
-                        }
-                    }
-                    return;
-                }
-            }
-        }
-    }
-
-    /* Reaching here means nothing was loaded this frame (the window is settled).
-       If we cached any game codes during this pass, persist favorites.ini once now
-       so the next boot can take the no-header-read fast path. */
+    /* The window is settled (or cannot grow safely). Persist new ROM codes
+       even if the RAM budget prevented the optional prefetch. */
     if (fav_meta_dirty) {
         bookkeeping_save_favorites(&menu->bookkeeping);
         fav_meta_dirty = false;
@@ -1333,42 +1330,119 @@ static void grid_repoint_items(menu_t *menu) {
     grid_items_cap = FAVORITES_COUNT;
 }
 
-/* Free every tile's cached info/art. The caches are keyed by position in whichever array
-   is active, so switching tabs must flush them -- a library's tile N would otherwise show
-   the previous tab's tile N stale art. */
+/* A cache identity must follow the actual games, not the current screen.
+   Hash the path/order, disk pairing and per-game region plus art settings.
+   Do not hash game_code: lazy discovery must not invalidate an otherwise
+   unchanged cache. All of these values are already in RAM. */
+static uint32_t grid_cache_signature(menu_t *menu, const bookkeeping_item_t *items, int cap) {
+    uint32_t sig = 2166136261u;
+    sig ^= (uint32_t)cap; sig *= 16777619u;
+    for (int k = 0; k < cap; k++) {
+        const bookkeeping_item_t *f = &items[k];
+        sig ^= (uint32_t)f->bookkeeping_type; sig *= 16777619u;
+        if (f->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
+        const path_t *paths[] = { f->primary_path, f->secondary_path };
+        for (int j = 0; j < 2; j++) {
+            if (paths[j]) {
+                for (const char *p = path_get((path_t *)paths[j]); *p; p++) {
+                    sig ^= (uint8_t)*p; sig *= 16777619u;
+                }
+            }
+            sig ^= 0xffu; sig *= 16777619u;
+        }
+        sig ^= (uint32_t)f->presents_as; sig *= 16777619u;
+    }
+    sig ^= (uint32_t)menu->settings.image_view_grid; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.grid_square_tiles; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.image_region_default; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.use_custom_files; sig *= 16777619u;
+    return sig;
+}
+
+static uint32_t grid_favorites_signature(menu_t *menu) {
+    return grid_cache_signature(menu, menu->bookkeeping.favorite_items, FAVORITES_COUNT);
+}
+
+static bool grid_is_placeholder(void) {
+    return grid_tab == 1 && library_count() == 0;
+}
+
+static void grid_note_signature(menu_t *menu) {
+    last_grid_sig = favorites_cache_parked && grid_is_placeholder()
+        ? grid_favorites_signature(menu)
+        : grid_cache_signature(menu, grid_items, grid_items_cap);
+    grid_sig_valid = true;
+}
+
+/* Real libraries use different slot indices, so a change of actual owner
+   still flushes the cache. Wait for queued texture reads before freeing RAM. */
 static void grid_flush_caches(void) {
+    for (int i = 0; i < FAVORITES_COUNT; i++) {
+        if (boxart_cache[i]) { rspq_wait(); break; }
+    }
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         ui_components_boxart_free(boxart_cache[i]);
         boxart_cache[i] = NULL;
-        fav_entry_cache[i].info_loaded = false;
     }
+    memset(fav_entry_cache, 0, sizeof(fav_entry_cache));
     memset(boxart_cache_attempted, 0, sizeof(boxart_cache_attempted));
+    favorites_cache_parked = false;
+    grid_sig_valid = false;
 }
 
-/* Switch tabs (dir = +1 for R/tab_next, -1 for L/tab_prev), wrapping around Favorites and the
-   pinned libraries (or the placeholder, when none are pinned). The file browser is no longer
-   part of this cycle -- it's reached via the grid's Z-menu "File Browser" row instead. */
+/* Switch tabs (dir = +1 for R/tab_next, -1 for L/tab_prev).
+   Preserve Favorites while the other tab is only the empty + Library page;
+   do not duplicate any buffers or share slot-indexed art with real libraries. */
 static void grid_switch_tab(menu_t *menu, int dir) {
     int lib_n = library_count();
     int count = lib_n > 0 ? lib_n + 1 : 2;
-    grid_tab  = ((grid_tab + dir) % count + count) % count;
+    bool was_favorites = (grid_tab == 0);
+    bool was_placeholder = grid_is_placeholder();
+
+    if (was_favorites) {
+        favorites_saved_sel = sel_fav;
+        favorites_saved_scroll = scroll_row;
+        favorites_saved_sig = grid_favorites_signature(menu);
+        favorites_position_valid = true;
+    }
+
+    grid_tab = ((grid_tab + dir) % count + count) % count;
+    bool to_placeholder = grid_is_placeholder();
+    bool restore_position = grid_tab == 0 && favorites_position_valid &&
+        favorites_saved_sig == grid_favorites_signature(menu);
+    bool resume_parked = was_placeholder && restore_position && favorites_cache_parked;
+
+    if (was_favorites && to_placeholder) {
+        /* Only cancel an in-progress SD PNG decode so another view can use
+           the shared decoder. All completed images and INI results survive. */
+        for (int i = 0; i < FAVORITES_COUNT; i++) {
+            if (boxart_cache[i] && boxart_cache[i]->loading) {
+                ui_components_boxart_free(boxart_cache[i]);
+                boxart_cache[i] = NULL;
+                boxart_cache_attempted[i] = false;
+            }
+        }
+        favorites_cache_parked = true;
+    } else if (resume_parked) {
+        favorites_cache_parked = false;
+    } else {
+        grid_flush_caches();
+    }
 
     if (grid_tab > 0 && lib_n > 0) {
         library_t *lib = library_get(grid_tab - 1);
         if (lib && !lib->scanned) {
-            /* Draw the "Working..." box this frame; the scan itself runs next frame
-               (see the lib_scan_working check near the top of process()). */
+            /* Draw the progress box first, then scan on the next frame. */
             lib_scan_working = true;
-            lib_scan_tab     = grid_tab;
+            lib_scan_tab = grid_tab;
             return;
         }
     }
 
-    grid_flush_caches();
-    grid_repoint_items(menu);
+    sel_fav = restore_position ? favorites_saved_sel : 0;
+    scroll_row = restore_position ? favorites_saved_scroll : 0;
     refresh_grid(menu);
-    sel_fav    = 0;
-    scroll_row = 0;
+    grid_note_signature(menu);
 }
 
 static void refresh_grid(menu_t *menu) {
@@ -2179,6 +2253,7 @@ static void gm_invalidate_one_art(int fav_i, bool keep_info) {
     ui_components_boxart_free(boxart_cache[fav_i]);
     boxart_cache[fav_i] = NULL;
     boxart_cache_attempted[fav_i] = false;
+    fav_entry_cache[fav_i].grid_view_cached = false;
     /* keep_info: a Game-Look view-TYPE change doesn't alter the game code/metadata, so don't force
        a full reload -- that re-reads the disk (disk_info_load, slow SD I/O) for DD games on every
        cycle. Callers that DO change the code/region clear info_loaded themselves. */
@@ -2458,6 +2533,7 @@ static void gm_invalidate_all_art(void) {
         ui_components_boxart_free(boxart_cache[i]);
         boxart_cache[i] = NULL;
         boxart_cache_attempted[i] = false;
+        fav_entry_cache[i].grid_view_cached = false;
     }
 }
 
@@ -2647,10 +2723,10 @@ static void gm_rescan_library(menu_t *menu, void *arg) {
     library_free_items(lib);
     library_scan(lib);
     grid_flush_caches();
-    grid_repoint_items(menu);
-    refresh_grid(menu);
-    sel_fav    = 0;
+    sel_fav = 0;
     scroll_row = 0;
+    refresh_grid(menu);
+    grid_note_signature(menu);
     gm_close();
     sound_play_effect(SFX_SETTING);
 }
@@ -3534,10 +3610,10 @@ static void process(menu_t *menu) {
         if (lib) library_scan(lib);
         lib_scan_working = false;
         grid_flush_caches();
-        grid_repoint_items(menu);
-        refresh_grid(menu);
-        sel_fav    = 0;
+        sel_fav = 0;
         scroll_row = 0;
+        refresh_grid(menu);
+        grid_note_signature(menu);
         return;
     }
 
@@ -4327,33 +4403,20 @@ void view_games_grid_init(menu_t *menu) {
        to scan, with a progress bar). Detection of an importable folder happens below,
        after refresh_grid, only when the grid is empty. */
 
-    /* Only wipe the whole boxart cache when the favorites set or the grid image
-       view actually changed (signature). Otherwise keep it — re-entering the grid
-       from a sub-view (Game settings, file browser, etc.) must NOT re-decode every
-       cover. The one game edited in Game settings is invalidated explicitly below. */
-    static uint32_t last_grid_sig = 0;
-    uint32_t sig = 2166136261u;  /* FNV-1a over fav paths + relevant settings */
-    for (int k = 0; k < grid_items_cap; k++) {
-        bookkeeping_item_t *f = &grid_items[k];
-        sig ^= (uint32_t)f->bookkeeping_type; sig *= 16777619u;
-        if (f->bookkeeping_type == BOOKKEEPING_TYPE_ROM && f->primary_path) {
-            for (const char *s = path_get(f->primary_path); *s; s++) { sig ^= (uint8_t)*s; sig *= 16777619u; }
-        }
-    }
-    sig ^= (uint32_t)menu->settings.image_view_grid;  sig *= 16777619u;
-    sig ^= (uint32_t)menu->settings.grid_square_tiles; sig *= 16777619u;
-
-    if (sig != last_grid_sig) {
-        for (int i = 0; i < FAVORITES_COUNT; i++) {
-            ui_components_boxart_free(boxart_cache[i]);
-            boxart_cache[i] = NULL;
-            fav_entry_cache[i].info_loaded = false;
-        }
-        memset(boxart_cache_attempted, 0, sizeof(boxart_cache_attempted));
-        last_grid_sig = sig;
-    } else if (menu->load.load_favorite_id >= 0 && menu->load.load_favorite_id < FAVORITES_COUNT) {
-        /* Returning from Game settings: refresh just that game's art (presents-as
-           etc. may have changed) without disturbing every other cover. */
+    /* Re-entry from a sub-view may have edited the favorites or art settings.
+       An empty placeholder can retain Favorites only while its identity is
+       unchanged; pinning a real library must never display parked slot art. */
+    if (favorites_cache_parked && !grid_is_placeholder())
+        grid_flush_caches();
+    uint32_t sig = favorites_cache_parked
+        ? grid_favorites_signature(menu)
+        : grid_cache_signature(menu, grid_items, grid_items_cap);
+    if (!grid_sig_valid || sig != last_grid_sig) {
+        grid_flush_caches();
+        grid_note_signature(menu);
+    } else if ((grid_tab == 0 || favorites_cache_parked) &&
+               menu->load.load_favorite_id >= 0 &&
+               menu->load.load_favorite_id < FAVORITES_COUNT) {
         gm_invalidate_one_art(menu->load.load_favorite_id, false);
     }
 

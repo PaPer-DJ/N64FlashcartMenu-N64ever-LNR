@@ -1,0 +1,140 @@
+name: N64ever-LNR v0.1.1-beta.1 FULL public beta
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-n64ever-beta.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n64ever-lnr-v0.1.1-beta.1
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LNR_VERSION: 'v0.1.1-beta.1'
+      LNR_VARIANT: 'FULL'
+      BAKE_BOXART: '1'
+      TESTED_ALPHA: 'df013f6f00b889c75f84b99160278418fc30ece4'
+      ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
+      ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
+    steps:
+      - name: Checkout release revision and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify identical application code to tested alpha.3
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$TESTED_ALPHA" HEAD
+          git diff --exit-code "$TESTED_ALPHA" HEAD -- src assets libdragon filesystem tools .gitmodules Makefile build-rom.sh build-tools.sh .devcontainer
+          test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
+          git submodule status --recursive
+          test -z "$(git status --porcelain)"
+
+      - name: Import pinned artwork inputs
+        run: |
+          set -euo pipefail
+          art="$RUNNER_TEMP/n64ever-boxart"
+          git init -q "$art"
+          git -C "$art" fetch --no-tags --depth=1 "$ART_REPO" "$ART_COMMIT"
+          test "$(git -C "$art" rev-parse FETCH_HEAD)" = "$ART_COMMIT"
+          git -C "$art" archive FETCH_HEAD assets/images/boxart | tar -xf -
+          count="$(find assets/images/boxart -type f -name '*.png' | wc -l)"
+          echo "Imported $count PNG images"
+          test "$count" -eq 3160
+          git diff --exit-code HEAD
+          git -C "$art" show FETCH_HEAD:NOTICE > ART_SOURCE_NOTICE.txt
+
+      - name: Package complete corresponding source before build
+        run: |
+          set -euo pipefail
+          printf 'Release commit: %s\nValidated alpha application source: %s\nArtwork source: %s\nArtwork commit: %s\n' "$GITHUB_SHA" "$TESTED_ALPHA" "$ART_REPO" "$ART_COMMIT" > BUILD-SOURCE.txt
+          git submodule status --recursive >> BUILD-SOURCE.txt
+          tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./build' --exclude='./.hosttools' --exclude='./.n64inst' -czf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" .
+          tar -tzf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" > "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './src/menu/views/games_grid.c' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './libdragon/Makefile' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './LICENSE.md' "$RUNNER_TEMP/source-files.txt"
+          test "$(grep -Ec '^\./assets/images/boxart/.*\.png$' "$RUNNER_TEMP/source-files.txt")" -eq 3160
+
+      - name: Build original Docker environment
+        run: docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
+
+      - name: Compile FULL beta ROM
+        run: ./build-rom.sh sc64 "MENU_VERSION=$LNR_VERSION-$LNR_VARIANT" "MENU_BASE_VERSION=V0.3.2" "LIBDRAGON_VERSION=5cb976a"
+
+      - name: Verify and package release assets
+        run: |
+          set -euo pipefail
+          count="$(find filesystem/boxart -type f -name '*.sprite' | wc -l)"
+          echo "Compiled $count box art sprites"
+          test "$count" -eq 3160
+          test -s output/sc64menu.n64
+          mkdir -p dist release
+          cp output/sc64menu.n64 dist/
+          python3 - <<'PY'
+          from pathlib import Path
+          rom = Path('dist/sc64menu.n64').read_bytes()
+          assert rom[:4] == bytes.fromhex('80371240'), 'Invalid N64 ROM header'
+          assert 20 * 1024 * 1024 <= len(rom) <= 64 * 1024 * 1024, 'ROM size outside expected FULL/SC64 range'
+          print(f'Valid N64 FULL ROM: {len(rom)} bytes ({len(rom)/1024**2:.2f} MiB)')
+          PY
+          git diff --exit-code HEAD
+          printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nSource commit: %s\nValidated alpha application source: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TESTED_ALPHA" > dist/VERSION.txt
+          cp BUILD-SOURCE.txt dist/SOURCE_COMMIT.txt
+          cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md RELEASE-NOTES.md README-upstream.md dist/
+          printf '%s\n' 'SummerCart64 FULL public beta. Back up your existing sc64menu.n64 and menu/ folder before replacing the ROM.' 'See RELEASE-NOTES.md and ARTWORK.md for installation, limitations and provenance.' > dist/README.txt
+          (cd dist && sha256sum sc64menu.n64 > SHA256SUMS.txt)
+          (cd dist && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
+          mv "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" release/
+          (cd release && sha256sum ./*.zip ./*.tar.gz > SHA256SUMS.txt)
+          cp RELEASE-NOTES.md release/
+          ls -lh release/
+
+      - name: Upload beta release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: N64ever-LNR-v0.1.1-beta.1-release
+          path: release/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Retrieve verified assets from this build
+        uses: actions/download-artifact@v4
+        with:
+          name: N64ever-LNR-v0.1.1-beta.1-release
+          path: release
+
+      - name: Publish permanent GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: 'v0.1.1-beta.1'
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite published assets."
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "N64ever-LNR $TAG - SummerCart64 FULL" --notes-file RELEASE-NOTES.md "N64ever-LNR-$TAG-FULL-SC64.zip" "N64ever-LNR-$TAG-source.tar.gz" SHA256SUMS.txt
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets

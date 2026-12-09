@@ -36,3 +36,17 @@ License
   The complete corresponding source code is provided with this distribution.
   Bundled third-party components retain their own licenses; see README.md and
   LICENSE-COMPLIANCE.md.
+
+LaNaveRETRO fork modifications
+-----------------------------
+  N64ever-LNR, modified in December 2026 by PaPer-DJ / LaNaveRETRO.
+  Based on Kunstbanause's N64ever fork, with artwork inputs imported
+  from the pinned jsteez47/N64Ever-v2 repository.
+  Changes: checked sprite allocation, bounded viewport-based cover scheduling,
+  cached per-game presentation lookups, distance/recency-aware eviction,
+  retained Favorites cache and cursor on the empty Library tab, and reproducible
+  versioned CI/release packaging. See CHANGELOG.md and ARTWORK.md.
+  These modifications are distributed under GNU AGPL-3.0, with upstream and
+  third-party notices preserved. No ownership of third-party game artwork is claimed.
+  Complete corresponding source is available in the release source archive.
+  https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR

@@ -8,9 +8,13 @@ LNR version numbers are independent of upstream N64ever's build number. LITE and
 |---|---|---|---|---|
 | v0.1.0 | LITE | `ca63e0d` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48115093768) | Boot and menu operation confirmed by owner on original Japanese N64 / SummerCart64 |
 | v0.1.0 | FULL | `ca63e0d` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48119248882) | Failed on hardware with out-of-memory assertion while loading baked box art |
-| v0.1.1-alpha.1 | FULL | `198abdc` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48124095041) | CI successful; hardware test pending |
+| v0.1.1-alpha.1 | FULL | `198abdc` | [Build #1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48124095041) | Boot confirmed without OOM assertion; persistent SD activity and slow Favorites navigation on 8 MiB N64 |
+| v0.1.1-alpha.2 | FULL | `f37ae26` | [Build #3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48130254883) | Hardware test confirmed by owner: smooth Favorites navigation; SD activity LED settles after approximately four seconds on original Japanese N64 / SummerCart64 / 8 MiB Expansion Pak. Full regression testing remains pending. |
+| v0.1.1-alpha.3 | FULL | `df013f6` | [Build #4](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48208314916) | Hardware test confirmed by owner: responsive navigation; recently resident covers reused when scrolling back and returning from other screen; new loads mainly beyond ~3–4 pages in tested layout. |
 
-The three existing artifacts predate this naming convention. Their LNR version assignments above are retrospective; the original binary and artifact names have not been changed.
+| v0.1.1-beta.1 | FULL | Release merge commit (same application code as alpha.3) | [GitHub Releases](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) | First public pre-release; runtime behavior inherited from hardware-tested alpha.3; beta build itself pending CI and further hardware testing. |
+
+The first three artifacts predate this naming convention. Their LNR version assignments above are retrospective; the original binary and artifact names have not been changed.
 
 ## Versioning convention
 
@@ -26,4 +30,4 @@ The three existing artifacts predate this naming convention. Their LNR version a
 
 ## Current development
 
-`experimental/full-memory-fix` contains an experimental correction for integrated sprite allocation failures and multiple synchronous cover loads per frame. The main branch retains the original application code.
+`experimental/full-memory-fix` contains the allocation safety fixes and a bounded viewport-first cover scheduler, with a cached per-game grid override (including absent INI files). The alpha.2 build deliberately preserves all 3160 images, compression settings and display resolution. It is the current hardware-tested performance baseline; no individual optimization has been isolated in a separate hardware test. The alpha.3 experiment retains the alpha.2 strict-priority and aligned-memory guards, increases the ceiling to 48 with Expansion Pak (8 without), preserves completed Favorites artwork and INI results on the empty + Library tab, and restores cursor/scroll when Favorites identity matches. Real pinned libraries still use isolated-by-flush slot caches; changing the underlying favorites or art settings invalidates parked data. The main branch now carries the first beta release source with identical application code to alpha.3; the experimental branch retains the alpha.3 checkpoint. Historical baseline workflows remain pinned to their original source.

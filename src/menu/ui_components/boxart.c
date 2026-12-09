@@ -6,6 +6,8 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
+#include <asset.h>
 
 #include "../ui_components.h"
 #include "../path.h"
@@ -216,9 +218,17 @@ static bool try_png(component_boxart_t *b, char *png_path, int max_w, int max_h)
    PAL/JP dumps (same game, different 4th region byte). So if the ROM's exact code
    has no baked art, fall back to other region variants of the same title (the first
    three code chars identify the game). A region-mismatched cover beats no cover. */
-static bool try_dfs_sprite(component_boxart_t *b, const char *game_code, file_image_type_t t) {
+/* Distinguish a missing asset from memory pressure. Do not trigger an SD
+   fallback merely because an existing ROM sprite cannot be allocated. */
+typedef enum {
+    DFS_ART_MISSING,
+    DFS_ART_LOADED,
+    DFS_ART_NO_MEMORY
+} dfs_art_result_t;
+
+static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code, file_image_type_t t) {
     const char *tn = dfs_type_name(t);
-    if (!tn) return false;
+    if (!tn) return DFS_ART_MISSING;
 
     /* Attempt order: the ROM's own region first, then the common region bytes. */
     static const char region_candidates[] = { 'E', 'P', 'J', 'U', 'A', 'X', 'F', 'D', 'I', 'S' };
@@ -235,18 +245,42 @@ static bool try_dfs_sprite(component_boxart_t *b, const char *game_code, file_im
                  game_code[0], game_code[1], game_code[2], order[i], tn);
         FILE *f = fopen(path, "rb");
         if (!f) continue;
-        fclose(f);
-        sprite_t *spr = sprite_load(path);
-        if (!spr) return false;
+        setbuf(f, NULL);
+        if (fseek(f, 0, SEEK_END) != 0) { fclose(f); continue; }
+        long file_size = ftell(f);
+        if (file_size <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); continue; }
+
+        /* libdragon's sprite_load -> asset_load asserts on allocation failure.
+           Query the exact in-place decompression requirement, including margin,
+           then allocate the aligned buffer ourselves so OOM is recoverable. */
+        int sz = (int)file_size;
+        int need = 0;
+        (void)asset_loadf_into(f, &sz, NULL, &need);
+        if (need <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); continue; }
         surface_t *s = calloc(1, sizeof(surface_t));
-        if (!s) { sprite_free(spr); return false; }
+        if (!s) { fclose(f); return DFS_ART_NO_MEMORY; }
+        void *buf = memalign(32, (size_t)need);
+        if (!buf) {
+            debugf("[BOXART] insufficient aligned RAM for %s (%d bytes)\n", path, need);
+            free(s);
+            fclose(f);
+            return DFS_ART_NO_MEMORY;
+        }
+        sz = (int)file_size;
+        int capacity = need;
+        bool ok = asset_loadf_into(f, &sz, buf, &capacity);
+        fclose(f);
+        if (!ok) { free(buf); free(s); return DFS_ART_NO_MEMORY; }
+
+        sprite_t *spr = sprite_load_buf(buf, sz);
+        spr->flags |= SPRITE_FLAGS_OWNEDBUFFER;
         *s = sprite_get_pixels(spr);
         b->loading = false;
         b->sprite = spr;
         b->image = s; /* surface struct only; pixel buffer is owned by the sprite */
-        return true;
+        return DFS_ART_LOADED;
     }
-    return false;
+    return DFS_ART_MISSING;
 }
 
 /* Attempt to load an SD-card metadata-folder PNG for the given code+type. `stem` (the ROM's own
@@ -370,7 +404,9 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
         }
 
         /* 2. Built-in ROM DFS sprite (special-edition redirect applied). */
-        if (try_dfs_sprite(b, dfs_code, t)) return b;
+        dfs_art_result_t dfs_result = try_dfs_sprite(b, dfs_code, t);
+        if (dfs_result == DFS_ART_LOADED) return b;
+        if (dfs_result == DFS_ART_NO_MEMORY) { free(b); return NULL; }
 
         /* 3. SD-card metadata-folder PNG. */
         if (try_metadata_png(b, storage_prefix, game_code, rom_title, stem, t)) return b;
