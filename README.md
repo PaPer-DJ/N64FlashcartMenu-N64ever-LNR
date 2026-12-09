@@ -58,7 +58,7 @@ All 3,160 artwork images, the original 640 × 480 display resolution and artwork
 
 ## Beta actual / Current beta
 
-**Novedad de la beta.2:** el límite de caché para consolas de 4 MiB pasa de 8 a 24, con una comprobación previa de 256 KiB de memoria contigua (128 KiB en 8 MiB). Las 24 imágenes son un máximo, no una cantidad garantizada. El cambio está pendiente de validación en una consola sin Expansion Pak.
+**Novedad de la beta.2:** el límite de caché para consolas de 4 MiB pasa de 8 a 24, con una comprobación previa unificada de 128 KiB de memoria contigua tanto en 4 como en 8 MiB. Las 24 imágenes son un máximo, no una cantidad garantizada. La beta.2 se ha revisado para unificar la comprobación; si descargaste la primera compilación de esta beta, utiliza la nueva cuando finalice su publicación. El cambio está pendiente de validación en una consola sin Expansion Pak.
 
 | Feature | N64ever-LNR FULL |
 |---|---|
@@ -74,7 +74,7 @@ Highlights: recoverable integrated-sprite allocation failures, viewport-first co
 
 ## Instalación en SummerCart64 (castellano)
 
-1. Entra en [GitHub Releases](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) y descarga el ZIP de la versión FULL que quieras instalar (por ejemplo, `N64ever-LNR-v0.1.1-beta.2-FULL-SC64.zip` cuando esté disponible).
+1. Entra en [GitHub Releases](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) y descarga el ZIP de la versión FULL que quieras instalar (por ejemplo, `N64ever-LNR-v0.1.1-beta.2-FULL-SC64.zip`).
 2. Apaga la consola, extrae la tarjeta microSD de SummerCart64 y conéctala al ordenador.
 3. Haz una copia de seguridad del archivo `sc64menu.n64` que ya tienes, de la carpeta `menu/` y de tus partidas guardadas.
 4. Descomprime el ZIP descargado. Copia únicamente el archivo `sc64menu.n64` a la raíz de la tarjeta microSD y sustituye el archivo anterior. No borres tus ROMs, configuraciones, favoritos ni partidas guardadas.
@@ -83,7 +83,7 @@ Highlights: recoverable integrated-sprite allocation failures, viewport-first co
 
 **No necesitas instalar herramientas de compilación ni descargar un paquete adicional de carátulas para las 3.160 imágenes incluidas.**
 
-**Compatibilidad:** esta versión FULL está destinada a SummerCart64. Se recomienda Expansion Pak (8 MiB). La beta.2 aumenta el máximo de caché sin Expansion Pak (4 MiB) de 8 a 24 imágenes, según la RAM disponible y con una comprobación más conservadora de memoria contigua; este cambio todavía no se ha probado en una consola con Jumper Pak. Con Expansion Pak se mantienen las 48 imágenes y el comportamiento anterior. No utilices el binario FULL en EverDrive-64 X-series; su gran tamaño puede impedir el arranque.
+**Compatibilidad:** esta versión FULL está destinada a SummerCart64. Se recomienda Expansion Pak (8 MiB). La beta.2 aumenta el máximo de caché sin Expansion Pak (4 MiB) de 8 a 24 imágenes, según la RAM disponible y con la misma comprobación de 128 KiB de memoria contigua que con Expansion Pak; este cambio todavía no se ha probado en una consola con Jumper Pak. Con Expansion Pak se mantienen las 48 imágenes y el comportamiento anterior. No utilices el binario FULL en EverDrive-64 X-series; su gran tamaño puede impedir el arranque.
 
 ## Installation (English)
 
@@ -94,7 +94,7 @@ Highlights: recoverable integrated-sprite allocation failures, viewport-first co
 5. Safely eject the card, reinsert it into SummerCart64 and power on.
 6. To roll back, restore your backup or download [beta.1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.1).
 
-No build tools or separate artwork package are needed for the included images. SummerCart64 FULL only; Expansion Pak recommended. Beta.2 raises the 4 MiB cache ceiling to 24 with a more conservative contiguous-memory check, pending Jumper Pak hardware validation. The 8 MiB cache remains unchanged at 48. The FULL ROM is unsuitable for EverDrive-64 X-series.
+No build tools or separate artwork package are needed for the included images. SummerCart64 FULL only; Expansion Pak recommended. Beta.2 raises the 4 MiB cache ceiling to 24 using the same 128 KiB contiguous-memory preflight as 8 MiB systems, pending Jumper Pak hardware validation. The 8 MiB cache remains unchanged at 48. The FULL ROM is unsuitable for EverDrive-64 X-series.
 
 ## Development and source
 
@@ -105,7 +105,7 @@ No build tools or separate artwork package are needed for the included images. S
 - [Artwork provenance and third-party credits](ARTWORK.md)
 - [Automated builds](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions) and [issue tracker](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues)
 
-Beta.2 is based on the hardware-tested alpha.3/beta.1 code, with a limited change to the 4 MiB gallery cache ceiling and memory preflight. The 8 MiB path retains its previous limit and probe. [Beta.1 remains available](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.1) as the previous public baseline. The public build uses the pinned upstream and SDK revisions and artwork inputs described in the source manifest. GitHub Actions builds and packages the corresponding source archive with submodules and imported artwork. See [ARTWORK.md](ARTWORK.md) for reproduction commands.
+Beta.2 is based on the hardware-tested alpha.3/beta.1 code, with a limited change to the 4 MiB gallery cache ceiling. Both memory configurations use the original 128 KiB probe; the 8 MiB behavior is unchanged. [Beta.1 remains available](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.1) as the previous public baseline. The public build uses the pinned upstream and SDK revisions and artwork inputs described in the source manifest. GitHub Actions builds and packages the corresponding source archive with submodules and imported artwork. See [ARTWORK.md](ARTWORK.md) for reproduction commands.
 
 ## Credits
 

@@ -3,7 +3,7 @@
 ## v0.1.1-beta.2 — 4 MiB cache experiment
 
 - Raise the 4 MiB gallery cover-cache ceiling from 8 to 24. The 8 MiB Expansion Pak ceiling stays at 48.
-- Require a 256 KiB aligned contiguous-memory probe for a new 4 MiB gallery cover (128 KiB remains unchanged on 8 MiB). This is a conservative preflight, not a guaranteed post-load reserve. Actual integrated-sprite allocation is still checked.
+- Use the original 128 KiB aligned contiguous-memory preflight on both 4 MiB and 8 MiB systems. This is a pre-load check, not a guaranteed post-load reserve. Actual integrated-sprite allocation is still checked. The initial beta.2 build used a stricter 256 KiB probe on 4 MiB; the revised beta.2 replaces that build under the same version/tag.
 - Keep the strict-priority eviction rules, optional prefetch without eviction, Favorites cache retention and per-game INI cache from beta.1.
 - No changes to the renderer, original 3,160 artwork images, compression, or non-gallery cover-loading probes.
 - Provide complete Spanish and English installation instructions on the main README and in the release package.

@@ -1,12 +1,14 @@
 # N64ever-LNR v0.1.1-beta.2 — SummerCart64 FULL
 
-**Segunda beta pública / Second public beta · Experimental 4 MiB cache increase**
+**Segunda beta pública / Second public beta · Revisión de compilación 2 / Build revision 2 · 128 KiB unified memory preflight**
 
 ## Español
 
 ### Novedades de la beta.2
 
-- **Sin Expansion Pak (4 MiB):** ampliamos el techo de caché de 8 a 24 carátulas. La carga efectiva depende de la RAM disponible. Se exige una comprobación previa de 256 KiB contiguos de memoria alineada antes de iniciar una nueva carga de galería.
+> **Revisión:** esta compilación sustituye a la beta.2 inicial, que utilizaba una comprobación de 256 KiB en 4 MiB. Se mantiene la misma etiqueta de versión; el archivo VERSION.txt y las sumas SHA-256 identifican la nueva compilación.
+
+- **Sin Expansion Pak (4 MiB):** ampliamos el techo de caché de 8 a 24 carátulas. La carga efectiva depende de la RAM disponible. Se aplica una comprobación previa de 128 KiB contiguos de memoria alineada, idéntica a la de Expansion Pak.
 - **Con Expansion Pak (8 MiB):** se conservan las 48 carátulas y la comprobación previa original de 128 KiB. El resto del comportamiento de la beta.1 se mantiene.
 - Las instrucciones completas de instalación están en castellano e inglés. La compatibilidad del cambio con consolas de 4 MiB todavía requiere pruebas en hardware real. La [beta.1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.1) permanece disponible.
 
@@ -37,7 +39,7 @@ Se mantienen la resolución 640 × 480, la calidad de las imágenes y la compres
 
 La alpha.3 se ha probado en una Nintendo 64 japonesa original con SummerCart64 y Expansion Pak de 8 MiB. El resultado comunicado por el autor del fork: navegación muy fluida; las carátulas se muestran rápidamente; solo vuelven a cargarse al avanzar más allá de varias páginas de caché (aproximadamente tres o cuatro en su prueba), y las imágenes que permanecen en RAM se reutilizan al retroceder y al regresar del cambio de pantalla. En la alpha.2, la actividad continua de la microSD ya había desaparecido tras unos cuatro segundos en reposo. No son mediciones de FPS instrumentadas ni una garantía universal.
 
-Esta beta parte de la alpha.3/beta.1 y modifica únicamente el techo de caché y la comprobación de memoria de la galería para consolas de 4 MiB, además del versionado y la documentación. La comprobación de 256 KiB es previa a la carga, no una garantía de memoria libre posterior. Sigue siendo una pre-release: otras configuraciones, bibliotecas grandes, personalizaciones, 64DD y otros cartuchos necesitan pruebas adicionales.
+Esta revisión de la beta.2 parte de la alpha.3/beta.1 y modifica únicamente el techo de caché de la galería para consolas de 4 MiB, además del versionado y la documentación. La comprobación unificada de 128 KiB es previa a la carga, no una garantía de memoria libre posterior. Sigue siendo una pre-release: otras configuraciones, bibliotecas grandes, personalizaciones, 64DD y otros cartuchos necesitan pruebas adicionales.
 
 ### Instalación (SummerCart64)
 
@@ -52,7 +54,9 @@ Esta beta parte de la alpha.3/beta.1 y modifica únicamente el techo de caché y
 
 ### New in beta.2
 
-- Raise the 4 MiB gallery cache ceiling from 8 to 24 covers, subject to available RAM, with a conservative 256 KiB aligned contiguous-memory preflight. This does not guarantee post-load free memory.
+> **Revision:** this build supersedes the initial beta.2 build, which used a 256 KiB preflight on 4 MiB systems. The version tag is unchanged; VERSION.txt and SHA-256 identify the revised build.
+
+- Raise the 4 MiB gallery cache ceiling from 8 to 24 covers, subject to available RAM, with the same 128 KiB aligned contiguous-memory preflight used on 8 MiB systems. This does not guarantee post-load free memory.
 - Keep the 8 MiB cache ceiling at 48 and the original 128 KiB probe. All other beta.1 behavior is preserved.
 - Full Spanish and English installation instructions. The Jumper Pak change remains untested on physical 4 MiB hardware; [beta.1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.1) remains available for rollback.
 

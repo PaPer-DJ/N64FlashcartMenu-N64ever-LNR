@@ -1,4 +1,4 @@
-name: N64ever-LNR v0.1.1-beta.2 FULL 4 MiB cache
+name: N64ever-LNR v0.1.1-beta.2 FULL unified 128 KiB
 
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
       BAKE_BOXART: '1'
       TESTED_ALPHA: 'df013f6f00b889c75f84b99160278418fc30ece4'
       BASE_BETA: '5f15812f0944de872e81f8e887f5ca78f9059f60'
-      EXPECTED_GRID_BLOB: '0674a372242b748c2fc9ec33459aa6015edd6304'
+      EXPECTED_GRID_BLOB: '44bf14ed7772759a6d8f6b95fb9041ef5cc1073a'
       ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
       ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
     steps:
@@ -129,17 +129,29 @@ jobs:
           name: N64ever-LNR-v0.1.1-beta.2-release
           path: release
 
-      - name: Publish permanent GitHub pre-release
+      - name: Replace existing beta.2 release with verified assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: 'v0.1.1-beta.2'
+          PREVIOUS_TAG_SHA: '530e8fe6a03e3f8530287145c56a9b838affcd0c'
+          EXPECTED_RELEASE_ID: '475561177'
         run: |
           set -euo pipefail
           cd release
           sha256sum -c SHA256SUMS.txt
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; refusing to overwrite published assets."
-            exit 1
+          # Only replace the specifically approved beta.2 release.
+          current_tag="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
+          test "$current_tag" = "$PREVIOUS_TAG_SHA" || test "$current_tag" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)" = "$EXPECTED_RELEASE_ID"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$EXPECTED_RELEASE_ID" --jq .immutable)" = false
+          # Stage the already verified archives. Hide the public release during replacement
+          # so users cannot select a mixture of the old and new assets.
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "N64ever-LNR-$TAG-FULL-SC64.zip" "N64ever-LNR-$TAG-source.tar.gz" SHA256SUMS.txt
+          # Keep the tag, source archive and binaries on the same revision.
+          if [ "$current_tag" != "$GITHUB_SHA" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
           fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "N64ever-LNR $TAG - SummerCart64 FULL" --notes-file RELEASE-NOTES.md "N64ever-LNR-$TAG-FULL-SC64.zip" "N64ever-LNR-$TAG-source.tar.gz" SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "N64ever-LNR $TAG - SummerCart64 FULL" --notes-file RELEASE-NOTES.md --draft=false
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,tagName,assets
