@@ -318,6 +318,7 @@ static void menu_init (boot_params_t *boot_params) {
  * @param menu Pointer to the menu structure.
  */
 static void menu_deinit (menu_t *menu) {
+    view_grid_screensaver_end(menu);
     library_deinit();
 
     ui_components_background_free();
@@ -430,6 +431,9 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             while (menu->mode != menu->next_mode) {
+                /* Even an unexpected view change must release the marquee. */
+                if (menu->mode == MENU_MODE_GAMES_GRID || menu->mode == MENU_MODE_CREDITS)
+                    view_grid_screensaver_end(menu);
                 menu->mode = menu->next_mode;
 
                 view_t *next_view = menu_get_view(menu->next_mode);

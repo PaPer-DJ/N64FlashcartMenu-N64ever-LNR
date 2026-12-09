@@ -1,6 +1,6 @@
 # N64ever-LNR — LaNaveRETRO
 
-**v0.1.1-beta.2 · SummerCart64 FULL · Pre-release / Versión beta**
+**v0.1.1-beta.3 · Screensaver test build / Compilación de prueba · SummerCart64 FULL**
 
 [Download / Descargar — GitHub Releases](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) · [Changelog](CHANGELOG.md) · [Build history](BUILD-VERSIONS.md) · [Artwork & credits](ARTWORK.md)
 
@@ -56,9 +56,23 @@ I love N64ever's visual cover-art gallery. After trying multiple versions and fo
 
 All 3,160 artwork images, the original 640 × 480 display resolution and artwork quality/compression are preserved. For the complete development history, see [CHANGELOG.md](CHANGELOG.md) and [BUILD-VERSIONS.md](BUILD-VERSIONS.md).
 
+## Beta.3 — Screensaver (pruebas / testing)
+
+- El temporizador de inactividad se reinicia con el estado real de todos los mandos, incluyendo R, botones mantenidos, cruceta y stick (zona muerta).
+- Atajo manual: mantener **solo L + R en el mismo mando durante 1,5 segundos**. Cualquier otro botón, dirección u otro mando activo cancela el gesto.
+- Al entrar manualmente, se ignoran únicamente los gatillos restantes hasta soltarlos; cualquier otra pulsación despierta el menú.
+- No se activa automáticamente sobre diálogos, operaciones de movimiento, escaneos o clasificaciones.
+- El Screensaver consulta únicamente un catálogo de imágenes integradas (`rom:/screensaver.idx`), sin acceder a archivos INI, PNG ni directorios de la microSD para sus carátulas. El modo Favorites-only usa los códigos ya disponibles en RAM.
+- Las cachés de galería y salvapantallas comparten el límite de 24/48 imágenes; se conserva la página reciente cuando es posible y se liberan de forma segura las imágenes no necesarias, incluso en `+ Library`.
+- Se sincroniza el RSP/RDP antes de liberar texturas; la salida, reinicialización y transiciones limpian los recursos. Se limita la carga a una imagen por fotograma y los reintentos fallidos tienen una pausa de 750 ms. Si ni siquiera hay un bloque de memoria suficiente para intentar la primera carga, el menú permanece en la galería.
+
+**English:** real controller activity detection; exclusive 1.5-second L+R shortcut; ROM-only exact artwork catalog; bounded shared gallery/saver cache; synchronized texture reclamation and cleanup; one new load per frame with failure backoff. The FULL gallery retains its previous 24/48 ceilings, 128 KiB preflight and original artwork quality. The saver is inactive in LITE if there are no integrated images.
+
+**Estado:** compilación experimental pendiente de validación en hardware. La [beta.2 publicada](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.2) se mantiene como versión pública y respaldo.
+
 ## Beta actual / Current beta
 
-**Novedad de la beta.2:** el límite de caché para consolas de 4 MiB pasa de 8 a 24, con una comprobación previa unificada de 128 KiB de memoria contigua tanto en 4 como en 8 MiB. Las 24 imágenes son un máximo, no una cantidad garantizada. La beta.2 se ha revisado para unificar la comprobación; si descargaste la primera compilación de esta beta, utiliza la nueva cuando finalice su publicación. El cambio está pendiente de validación en una consola sin Expansion Pak.
+**Novedad de la beta.2:** el límite de caché para consolas de 4 MiB pasa de 8 a 24, con una comprobación previa unificada de 128 KiB de memoria contigua tanto en 4 como en 8 MiB. Las 24 imágenes son un máximo, no una cantidad garantizada. La beta.2 publicada ya unificó la comprobación; se mantiene en beta.3. El cambio está pendiente de validación en una consola sin Expansion Pak.
 
 | Feature | N64ever-LNR FULL |
 |---|---|
@@ -74,7 +88,7 @@ Highlights: recoverable integrated-sprite allocation failures, viewport-first co
 
 ## Instalación en SummerCart64 (castellano)
 
-1. Entra en [GitHub Releases](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) y descarga el ZIP de la versión FULL que quieras instalar (por ejemplo, `N64ever-LNR-v0.1.1-beta.2-FULL-SC64.zip`).
+1. Entra en [GitHub Releases](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) y descarga el ZIP de la versión FULL que quieras instalar (beta.2 publicada) o, para probar la beta.3 experimental, descarga el artefacto `N64ever-LNR-v0.1.1-beta.3-FULL-SC64` desde [GitHub Actions](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/build-n64ever-screensaver-beta3.yml).
 2. Apaga la consola, extrae la tarjeta microSD de SummerCart64 y conéctala al ordenador.
 3. Haz una copia de seguridad del archivo `sc64menu.n64` que ya tienes, de la carpeta `menu/` y de tus partidas guardadas.
 4. Descomprime el ZIP descargado. Copia únicamente el archivo `sc64menu.n64` a la raíz de la tarjeta microSD y sustituye el archivo anterior. No borres tus ROMs, configuraciones, favoritos ni partidas guardadas.

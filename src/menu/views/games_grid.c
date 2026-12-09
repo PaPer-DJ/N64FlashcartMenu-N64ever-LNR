@@ -14,6 +14,7 @@
 #include "../rom_custom.h"
 #include "../rom_info.h"
 #include "../settings.h"
+#include "../screensaver_controls.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
@@ -207,11 +208,12 @@ static bool         splash_shown        = false; /* true after first display; ne
    L+R hold never completed. Tiles load from the baked DFS art (rom:), one per frame,
    with staggered row phases so the decode load never spikes. */
 static bool     ss_active       = false;
-static uint32_t ss_idle_last_ms = 0;   /* wall-clock ms of last input (0 = uninitialized) */
+static uint64_t ss_idle_last_ms = 0;   /* wall-clock ms of last actual input */
 static int      ss_saved_sel    = -1;  /* cursor saved on entry (restored on wake) */
 static int      ss_saved_scroll = 0;
-static uint32_t ss_lr_start_ms  = 0;   /* wall-clock ms the L+R hold began (0 = not holding) */
-static int      ss_wake_lock    = 0;   /* frames to ignore wake input right after entry */
+static ss_chord_t ss_chord = { .port = -1 };
+static int      ss_manual_port = -1;  /* ignore only residual L/R until released */
+static uint64_t ss_next_load_ms = 0;  /* failed-load backoff */
 static uint32_t ss_rng         = 0x4D5A0001u;
 
 /* Idle time before the screensaver auto-engages — user-configurable (Screensaver Timer
@@ -222,15 +224,18 @@ static uint32_t ss_idle_timeout_ms(menu_t *menu) {
     if (s > 3600) s = 3600;
     return (uint32_t)s * 1000u;
 }
-#define SS_LR_MS         2500  /* hold L+R ~2.5 s to engage manually (wall-clock, NOT frames --
-                                  the grid framerate varies, so a frame count was unreliable) */
+/* SS_LR_MS (1500) is shared with the host-tested control state machine. */
 #define SS_CELL_W         152  /* marquee tile cell pitch -- BIG covers, FEW rows. Covers load at full
                                   source size regardless of cell size, so tile COUNT is the only RAM
                                   lever: 3 rows of large tiles (~21) fill reliably where 5-6 small rows
                                   (55+) starved and blanked out. ~152x160 -> ceil(640/152)=5 cols + 2
                                   buffer = 7 per row. */
 #define SS_CELL_H         160
-#define SS_MAX_ROWS         3   /* 3 big rows fill the 480 height (3*160 = 480), well within RAM */
+#define SS_MAX_ROWS         3
+#define SS_MAX_ROWS_4MB     2
+#define SS_RETRY_MS       750u
+#define SS_INDEX_PATH     "rom:/screensaver.idx"
+#define SS_INDEX_LIMIT    8192
 #define SS_MAX_TILES       24   /* hard cap on concurrent marquee covers (3 rows * 7 = 21 + slack). Far
                                    below the old 55 -- the art_can_fit() probe makes any overflow a blank
                                    tile not a crash, but at this count it simply fills. */
@@ -245,6 +250,11 @@ static float ss_off[SS_MAX_ROWS];          /* per-row scroll offset, kept in [0,
 static float ss_intro[SS_MAX_ROWS];        /* per-row slide-in offset (start screen black, rows
                                               enter from their side; animates to 0 then scrolls) */
 static component_boxart_t *ss_tile[SS_MAX_TILES];  /* row-major: row*ss_per_row + slot */
+typedef struct { char code[4]; char type; } ss_art_entry_t;
+_Static_assert(sizeof(ss_art_entry_t) == 5, "Screensaver index record must be 5 bytes");
+static ss_art_entry_t *ss_index = NULL;
+static int ss_index_count = 0, ss_front_count = 0;
+static bool ss_index_unavailable = false;
 
 static uint8_t grid_hue      = 0;    /* selected-cell rainbow hue */
 static bool    move_mode     = false;
@@ -339,7 +349,7 @@ static void gm_gs_toggle_caption(menu_t *menu, void *arg);
 static void gm_gs_set_region(menu_t *menu, void *arg);
 static void gm_hist_launch(menu_t *menu, void *arg);
 static void gm_open_history(menu_t *menu, void *arg);
-static void ss_activate(menu_t *menu);
+static bool ss_activate(menu_t *menu, int manual_port);
 static void gm_show_metadata(menu_t *menu, void *arg);
 static void gm_set_region(menu_t *menu, void *arg);
 static void gm_pa_cycle_grid(menu_t *menu, void *arg);
@@ -3071,199 +3081,295 @@ static void draw_history_panel(menu_t *menu) {
 /* ------------------------------------------------------------------ */
 /* ---------------- Screensaver helpers ---------------- */
 
-static bool ss_any_input(menu_t *menu) {
-    return menu->actions.enter    || menu->actions.back    ||
-           menu->actions.settings || menu->actions.options ||
-           menu->actions.go_up    || menu->actions.go_down ||
-           menu->actions.go_left  || menu->actions.go_right ||
-           menu->actions.go_fast  || menu->actions.lz_context;
+static ss_input_t ss_read_input(void) {
+    ss_input_t in = ss_input_empty();
+    joypad_buttons_t lr = {0};
+    lr.l = 1;
+    lr.r = 1;
+    JOYPAD_PORT_FOREACH(port) {
+        if (!joypad_is_connected(port)) continue;
+        joypad_buttons_t current = joypad_get_buttons(port);
+        joypad_buttons_t pressed = joypad_get_buttons_pressed(port);
+        bool directional = joypad_get_direction(port, JOYPAD_2D_ANY) != JOYPAD_8WAY_NONE;
+        ss_input_add(&in, port, current.raw, pressed.raw, directional, lr.raw);
+    }
+    return in;
 }
 
-/* Whether the screensaver may engage. Engages anywhere in the games-grid view when
-   idle — including over its popups/menus (so "AFK in a menu" still kicks it in) — and
-   on an empty grid (the marquee uses random LIBRARY art, not favorites). Excludes only
-   the boot splash and the transient "Working…" sort. Allowing popups also makes the
-   L+R trigger robust: even if R opened the More menu a frame before L, the 5 s hold
-   still completes and engages (you return to whatever was open on wake). */
+/* Do not enter over an active dialog, a move or a scan/sort. */
 static bool ss_plain_grid(void) {
-    return !splash_active && !fav_working;
+    return !splash_active && !fav_working && !lib_scan_working &&
+           !show_inspect && !show_history && !show_metadata && !grid_more_active &&
+           !show_confirm_remove && !show_confirm_sort && !show_confirm_clear &&
+           !show_confirm_autosort && !move_mode;
 }
 
-/* Real (tab-independent) favorites count/lookup, for the screensaver's "favorites only"
-   mode -- deliberately NOT fav_count/grid_items, which reflect whichever tab is active. */
-static int real_favorites_count(menu_t *menu) {
-    int n = 0;
-    for (int k = 0; k < FAVORITES_COUNT; k++) {
-        if (menu->bookkeeping.favorite_items[k].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) n++;
+/* A compact catalog of exact, existing integrated sprites is generated by
+   Makefile from the baked artwork files. No directory probing or SD fallback. */
+static int ss_code_key(const char *code) {
+    int key = 0;
+    for (int i = 0; i < 3; i++) {
+        unsigned char c = (unsigned char)code[i];
+        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        int v = c >= '0' && c <= '9' ? c - '0' :
+                c >= 'A' && c <= 'Z' ? c - 'A' + 10 : -1;
+        if (v < 0) return -1;
+        key = key * 36 + v;
     }
-    return n;
-}
-static bookkeeping_item_t *real_favorite_at(menu_t *menu, int idx) {
-    for (int k = 0; k < FAVORITES_COUNT; k++) {
-        bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-        if (f->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
-        if (idx-- == 0) return f;
-    }
-    return NULL;
+    return key;
 }
 
-/* Load a random baked library cover (front art). Returns NULL on OOM or if the
-   randomly-chosen game has no baked art (caller leaves the slot empty and retries). */
-static component_boxart_t *ss_load_random(menu_t *menu) {
-    /* "Favorite Screensaver" pulls only from the user's REAL favorited games (when they
-       have any) -- deliberately tab-independent (real_favorites_count/_at, not
-       fav_count/grid_items), so it means the same thing while browsing a library tab as
-       it does on Favorites; otherwise (and on an empty grid) it pulls from the whole
-       baked library. */
-    int rfc = real_favorites_count(menu);
-    bool fav_only = menu->settings.screensaver_favorites_only && rfc > 0;
-    int pool = fav_only ? rfc : game_metadata_db_count();
-    if (pool <= 0) return NULL;
-    for (int tries = 0; tries < 10; tries++) {
-        if (!art_can_fit()) return NULL;   /* fragmentation-safe guard: a contiguous cover block must exist (total-free is blind to fragmentation) */
-        ss_rng = ss_rng * 1103515245u + 12345u;
-        int idx = (int)((ss_rng >> 9) % (uint32_t)pool);
-        char code[5];
-        if (fav_only) {
-            bookkeeping_item_t *rf = real_favorite_at(menu, idx);
-            const char *gc = rf ? rf->game_code : NULL;
-            if (!gc || !gc[0]) continue;          /* unknown code -> retry another favorite */
-            /* Use this favorite's base code with a RANDOM region byte so the marquee shows ALL
-               regional cover variants (US/JP/EU) of the favorited titles. try_dfs_sprite tries
-               this region first then falls back, so an unbaked region still yields a cover. */
-            static const char ss_regions[] = { 'E', 'J', 'P' };
-            ss_rng = ss_rng * 1103515245u + 12345u;
-            code[0] = gc[0]; code[1] = gc[1]; code[2] = gc[2];
-            code[3] = ss_regions[(ss_rng >> 13) % 3];
-            code[4] = '\0';
-        } else {
-            const char *base = game_metadata_db_base(idx);
-            if (!base || !base[0]) continue;
-            /* base is the 3-char code; try_dfs_sprite fills the region byte from its own
-               E/P/J/... fallback list, so the 'E' here just seeds that search. */
-            code[0] = base[0]; code[1] = base[1]; code[2] = base[2]; code[3] = 'E'; code[4] = '\0';
+static bool ss_load_index(menu_t *menu) {
+    if (ss_index_unavailable) return false;
+    FILE *f = fopen(SS_INDEX_PATH, "rb");
+    if (!f) { ss_index_unavailable = true; return false; }
+    char magic[4];
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
+    long bytes = ftell(f);
+    if (bytes < 4 || (bytes - 4) % 5 || (bytes - 4) / 5 > SS_INDEX_LIMIT ||
+        fseek(f, 0, SEEK_SET) != 0 || fread(magic, 1, 4, f) != 4 ||
+        memcmp(magic, "SS01", 4) != 0) {
+        fclose(f); ss_index_unavailable = true; return false;
+    }
+    int count = (int)((bytes - 4) / 5);
+    if (!count) { fclose(f); ss_index_unavailable = true; return false; }
+    ss_art_entry_t *index = malloc((size_t)count * sizeof(*index));
+    if (!index) { fclose(f); return false; }
+    bool ok = fread(index, sizeof(*index), (size_t)count, f) == (size_t)count;
+    fclose(f);
+    if (!ok) { free(index); return false; }
+
+    /* Optional favorites-only filter uses the cached ROM code, never a ROM
+       header/INI read. 36^3 possible base codes need only 5832 bytes. */
+    unsigned char *favorite_codes = NULL;
+    bool restrict_favorites = false;
+    if (menu->settings.screensaver_favorites_only) {
+        for (int i = 0; i < FAVORITES_COUNT; i++) {
+            if (menu->bookkeeping.favorite_items[i].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
+                restrict_favorites = true; break;
+            }
         }
-        /* ~50% front, ~50% a mix of the other art types (each falls back to front when a
-           game lacks that type), so the marquee shows boxes, 3D box renders, carts and logos. */
-        /* GAMEPAK_3D (cart-3D) is included in the marquee. NOTE the standing OOM risk -- cart-3D
-           is heavy art, and the marquee churns 70+ full-size tiles continuously, so the varying-size
-           allocs can fragment the heap on very long idle runs. The art_can_fit() probe above makes a
-           load that won't fit degrade to a blank tile instead of crashing; if rows look sparse on
-           long AFK, the lever is SS_MAX_TILES (lower it) or splitting the cache by size. */
-        static const file_image_type_t mix[] = {
-            IMAGE_BOXART_BACK, IMAGE_BOXART_3D, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO };
-        ss_rng = ss_rng * 1103515245u + 12345u;
-        file_image_type_t type = (ss_rng & 0x10000u)
-                                 ? IMAGE_BOXART_FRONT
-                                 : mix[(ss_rng >> 17) % 5];
-        component_boxart_t *b = ui_components_boxart_init(
-            menu->storage_prefix, code, NULL, NULL, type, false);
-        if (b && !b->loading && b->image) return b;
-        if (b) ui_components_boxart_free(b);   /* no baked art for this code; retry */
+        if (restrict_favorites) {
+            favorite_codes = calloc((36 * 36 * 36 + 7) / 8, 1);
+            if (!favorite_codes) { free(index); return false; }
+            for (int i = 0; i < FAVORITES_COUNT; i++) {
+                const bookkeeping_item_t *it = &menu->bookkeeping.favorite_items[i];
+                if (it->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
+                int k = ss_code_key(it->game_code);
+                if (k >= 0) favorite_codes[k >> 3] |= (unsigned char)(1u << (k & 7));
+            }
+        }
     }
-    return NULL;
+
+    int kept = 0;
+    for (int i = 0; i < count; i++) {
+        int key = ss_code_key(index[i].code);
+        if (key < 0 || index[i].type < '0' || index[i].type > '5') continue;
+        if (favorite_codes && !(favorite_codes[key >> 3] & (1u << (key & 7)))) continue;
+        index[kept++] = index[i];
+    }
+    free(favorite_codes);
+    if (!kept) { free(index); return false; }
+
+    /* Keep the original approximate 50/50 front/other visual mix, drawing
+       only from known exact entries. Partition in place, no second catalog. */
+    int fronts = 0;
+    for (int i = 0; i < kept; i++) {
+        if (index[i].type == '0') {
+            ss_art_entry_t temp = index[fronts];
+            index[fronts++] = index[i];
+            index[i] = temp;
+        }
+    }
+    ss_index = index;
+    ss_index_count = kept;
+    ss_front_count = fronts;
+    return true;
+}
+
+static component_boxart_t *ss_load_random(void) {
+    if (!ss_index_count) return NULL;
+    static const file_image_type_t types[] = {
+        IMAGE_BOXART_FRONT, IMAGE_BOXART_BACK, IMAGE_BOXART_3D,
+        IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO
+    };
+    ss_rng = ss_rng * 1103515245u + 12345u;
+    int first = 0, count = ss_index_count;
+    if (ss_front_count > 0 && ss_front_count < ss_index_count) {
+        if (ss_rng & 0x10000u) count = ss_front_count;
+        else { first = ss_front_count; count -= first; }
+    }
+    ss_rng = ss_rng * 1103515245u + 12345u;
+    const ss_art_entry_t *art = &ss_index[first + (ss_rng >> 9) % (uint32_t)count];
+    char code[5];
+    memcpy(code, art->code, 4);
+    code[4] = '\0';
+    return ui_components_boxart_init_baked(code, types[art->type - '0']);
 }
 
 static void ss_free_tiles(void) {
     for (int i = 0; i < SS_MAX_TILES; i++) {
-        if (ss_tile[i]) { ui_components_boxart_free(ss_tile[i]); ss_tile[i] = NULL; }
+        if (ss_tile[i]) { rspq_wait(); break; }
+    }
+    for (int i = 0; i < SS_MAX_TILES; i++) {
+        ui_components_boxart_free(ss_tile[i]);
+        ss_tile[i] = NULL;
     }
 }
 
-static void ss_activate(menu_t *menu) {
-    ss_saved_sel    = sel_fav;
-    ss_saved_scroll = scroll_row;
-    ss_active       = true;
-    ss_wake_lock    = 12;                       /* ~0.2 s so the trigger buttons don't wake it */
-    ss_lr_start_ms  = 0;
-    ss_rng         ^= ((uint32_t)get_ticks() | 1u);   /* seed */
+static void ss_free_resources(void) {
+    ss_free_tiles();
+    free(ss_index);
+    ss_index = NULL;
+    ss_index_count = ss_front_count = 0;
+    ss_rows = ss_per_row = 0;
+    ss_next_load_ms = 0;
+    ss_manual_port = -1;
+}
 
-    /* Reclaim memory for the marquee, but KEEP the covers on the page you were looking at
-       so returning from the screensaver is instant -- only off-screen covers are freed, and
-       they reload lazily on wake as you scroll. The art_can_fit() probe lets the marquee fill
-       whatever memory is left around the retained page (fewer rows if the page is heavy, but
-       no crash). Never free one mid-decode (that would use-after-free the PNG decoder cb). */
-    int ss_vfirst = scroll_row;
-    int ss_vlast  = visible_last_row();
-    for (int pos = 0; pos < fav_count; pos++) {
-        int fav_i = fav_indices[pos];
-        if (!boxart_cache[fav_i] || boxart_cache[fav_i]->loading) continue;
-        if (row_of[pos] >= ss_vfirst && row_of[pos] <= ss_vlast) continue;   /* keep on-screen page */
-        ui_components_boxart_free(boxart_cache[fav_i]);
-        boxart_cache[fav_i] = NULL;
-        boxart_cache_attempted[fav_i] = false;
+/* The gallery and saver share one cover-count ceiling. Preserve the current
+   page where possible; parked Favorites must be considered even when the
+   + Library view has fav_count == 0. Cancel pending gallery PNG reads. */
+static int ss_reclaim_gallery(int shared_cap, int row_slots) {
+    bool keep[FAVORITES_COUNT] = {0};
+    int selected = -1;
+    if (favorites_cache_parked) {
+        uint32_t recent = 0;
+        for (int i = 0; i < FAVORITES_COUNT; i++)
+            if (boxart_cache[i] && fav_entry_cache[i].art_last_visible > recent)
+                recent = fav_entry_cache[i].art_last_visible;
+        for (int i = 0; i < FAVORITES_COUNT; i++)
+            keep[i] = recent && fav_entry_cache[i].art_last_visible == recent;
+    } else {
+        int first = scroll_row, last = visible_last_row();
+        if (sel_fav >= 0 && sel_fav < fav_count) selected = fav_indices[sel_fav];
+        for (int gi = 0; gi < fav_count; gi++)
+            if (row_of[gi] >= first && row_of[gi] <= last) keep[fav_indices[gi]] = true;
     }
 
-    /* Lay out the marquee: columns to span the width (+2 buffer tiles for slide
-       in/out), rows to span the height, capped by the tile budget. */
-    int cols = (DISPLAY_WIDTH + SS_CELL_W - 1) / SS_CELL_W;
-    ss_per_row = cols + 2;
-    if (ss_per_row > 12) ss_per_row = 12;
-    int rows = (DISPLAY_HEIGHT + SS_CELL_H - 1) / SS_CELL_H;
-    if (rows > SS_MAX_ROWS) rows = SS_MAX_ROWS;
-    while (rows > 1 && rows * ss_per_row > SS_MAX_TILES) rows--;
-    ss_rows = rows;
+    /* Previous frame may still be reading any of these textures. */
+    rspq_wait();
+    gm_free_inspect_boxart();
+    int retained = 0;
+    for (int i = 0; i < FAVORITES_COUNT; i++) {
+        if (!boxart_cache[i]) continue;
+        if (!keep[i] || boxart_cache[i]->loading || !boxart_cache[i]->image) {
+            ui_components_boxart_free(boxart_cache[i]);
+            boxart_cache[i] = NULL;
+            boxart_cache_attempted[i] = false;
+        } else retained++;
+    }
+    /* Leave room for at least one full marquee row, not a second cache
+       on top of the full 24/48 gallery cache. */
+    while (retained > shared_cap - row_slots ||
+           (retained > 1 && !art_can_fit())) {
+        int victim = -1;
+        for (int i = 0; i < FAVORITES_COUNT; i++) {
+            if (!boxart_cache[i] || i == selected) continue;
+            if (victim < 0 || fav_entry_cache[i].art_last_visible <
+                              fav_entry_cache[victim].art_last_visible) victim = i;
+        }
+        if (victim < 0) break;
+        ui_components_boxart_free(boxart_cache[victim]);
+        boxart_cache[victim] = NULL;
+        boxart_cache_attempted[victim] = false;
+        retained--;
+    }
+    return retained;
+}
 
-    for (int i = 0; i < SS_MAX_TILES; i++) ss_tile[i] = NULL;
-    /* Stagger each row's starting scroll phase so they don't all cross the recycle
-       threshold on the same frame -- that synchronized reload was the "slam". Combined
-       with the 1-tile-per-frame fill in ss_step(), loads stay spread out. */
+static bool ss_activate(menu_t *menu, int manual_port) {
+    if (ss_active) return true;
+    ss_free_resources();  /* never discard pointers without releasing them */
+    /* No integrated images (e.g. LITE) => no automatic/manual saver, and
+       the Menu Information screen simply has a static background. */
+    if (!ss_load_index(menu)) return false;
+
+    ss_saved_sel = sel_fav;
+    ss_saved_scroll = scroll_row;
+    ss_rng ^= ((uint32_t)get_ticks() | 1u);
+    bool expanded = get_memory_size() >= (8 << 20);
+    const int shared_cap = expanded ? 48 : 24;
+    ss_per_row = (DISPLAY_WIDTH + SS_CELL_W - 1) / SS_CELL_W + 2;
+    if (ss_per_row > 12) ss_per_row = 12;
+    int retained = ss_reclaim_gallery(shared_cap, ss_per_row);
+    /* If even one cover-sized allocation cannot fit, stay in the gallery
+       rather than enter a black screen and retry indefinitely. */
+    if (!art_can_fit()) { ss_free_resources(); return false; }
+    int rows = expanded ? SS_MAX_ROWS : SS_MAX_ROWS_4MB;
+    int available_rows = (shared_cap - retained) / ss_per_row;
+    if (rows > available_rows) rows = available_rows;
+    while (rows > 0 && rows * ss_per_row > SS_MAX_TILES) rows--;
+    if (rows <= 0) { ss_free_resources(); return false; }
+    ss_rows = rows;
     for (int r = 0; r < ss_rows; r++) {
-        ss_off[r]   = (float)r * SS_CELL_W / (ss_rows > 0 ? ss_rows : 1);
-        /* No slide-in entrance: rows sit in place from the start and just fill as covers
-           load (one/frame), then drift-scroll. The cascade-from-the-side intro isn't needed
-           at 3 big rows. (ss_step/draw treat ss_intro==0 as a no-op.) */
+        ss_off[r] = (float)r * SS_CELL_W / ss_rows;
         ss_intro[r] = 0.0f;
     }
-    /* Tiles fill in gradually in ss_step() (one per frame) to avoid a decode spike. */
+    ss_manual_port = manual_port;
+    ss_active = true;
+    ss_chord_reset(&ss_chord);
+    debugf("[SCREENSAVER] start: %d indexed assets, %d retained gallery covers, %d rows\n",
+           ss_index_count, retained, ss_rows);
+    return true;
 }
 
 static void ss_deactivate(void) {
-    ss_free_tiles();
+    ss_free_resources();
     if (ss_saved_sel >= 0 && ss_saved_sel < fav_count) sel_fav = ss_saved_sel;
     scroll_row = ss_saved_scroll;
     if (total_rows > 0 && scroll_row > total_rows - 1) scroll_row = total_rows - 1;
     if (scroll_row < 0) scroll_row = 0;
-    ss_active       = false;
-    ss_idle_last_ms = (uint32_t)get_ticks_ms();   /* restart the idle clock from the wake */
-    ss_lr_start_ms  = 0;
+    ss_active = false;
+    ss_idle_last_ms = get_ticks_ms();
+    ss_chord_reset(&ss_chord);
+    ss_saved_sel = -1;
     ensure_visible();
 }
 
-/* Advance the marquee one frame: fill a few empty slots, then scroll each row and
-   recycle any tile that has fully left the screen with fresh random art (infinite). */
+/* Rotate existing pointers first. At most ONE new sprite load per frame,
+   even when filling a hole and recycling a row coincide. If the allocator
+   cannot fit another cover, keep reusing existing art and back off. */
 static void ss_step(menu_t *menu) {
-    if (ss_wake_lock > 0) ss_wake_lock--;
-
-    /* Fill at most ONE empty tile per frame so the initial populate (and any catch-up)
-       never decodes a batch at once -- the cause of the entry "slam". */
-    int fill_budget = 1;
-    for (int t = 0; t < ss_rows * ss_per_row && fill_budget > 0; t++) {
-        if (!ss_tile[t]) { ss_tile[t] = ss_load_random(menu); fill_budget--; }
-    }
-
+    (void)menu;
+    int replace = -1;
     for (int r = 0; r < ss_rows; r++) {
-        if (ss_intro[r] > 0.0f) {               /* row still sliding in -> hold its scroll */
-            ss_intro[r] -= SS_INTRO_SPEED;
-            if (ss_intro[r] < 0.0f) ss_intro[r] = 0.0f;
-            continue;
-        }
-        int dir = (r & 1) ? +1 : -1;            /* alternate row directions */
         ss_off[r] += SS_SCROLL_PX;
-        if (ss_off[r] >= SS_CELL_W) {
-            ss_off[r] -= SS_CELL_W;
-            component_boxart_t **row = &ss_tile[r * ss_per_row];
-            if (dir < 0) {                        /* content moves left: leftmost exits */
-                if (row[0]) ui_components_boxart_free(row[0]);
-                for (int k = 0; k < ss_per_row - 1; k++) row[k] = row[k + 1];
-                row[ss_per_row - 1] = ss_load_random(menu);
-            } else {                              /* content moves right: rightmost exits */
-                if (row[ss_per_row - 1]) ui_components_boxart_free(row[ss_per_row - 1]);
-                for (int k = ss_per_row - 1; k > 0; k--) row[k] = row[k - 1];
-                row[0] = ss_load_random(menu);
-            }
+        if (ss_off[r] < SS_CELL_W) continue;
+        ss_off[r] -= SS_CELL_W;
+        component_boxart_t **row = &ss_tile[r * ss_per_row];
+        if ((r & 1) == 0) {
+            component_boxart_t *old = row[0];
+            for (int k = 0; k < ss_per_row - 1; k++) row[k] = row[k + 1];
+            row[ss_per_row - 1] = old;
+            if (replace < 0) replace = r * ss_per_row + ss_per_row - 1;
+        } else {
+            component_boxart_t *old = row[ss_per_row - 1];
+            for (int k = ss_per_row - 1; k > 0; k--) row[k] = row[k - 1];
+            row[0] = old;
+            if (replace < 0) replace = r * ss_per_row;
         }
     }
+
+    uint64_t now = get_ticks_ms();
+    if (now < ss_next_load_ms) return;
+    int slot = -1;
+    for (int i = 0; i < ss_rows * ss_per_row; i++) {
+        if (!ss_tile[i]) { slot = i; break; }
+    }
+    if (slot < 0) slot = replace;
+    if (slot < 0) return;
+    if (!art_can_fit()) {
+        ss_next_load_ms = now + SS_RETRY_MS;
+        return;
+    }
+    if (ss_tile[slot]) {
+        rspq_wait();
+        ui_components_boxart_free(ss_tile[slot]);
+        ss_tile[slot] = NULL;
+    }
+    ss_tile[slot] = ss_load_random();
+    ss_next_load_ms = ss_tile[slot] ? 0 : get_ticks_ms() + SS_RETRY_MS;
 }
 
 /* First alphanumeric character (uppercased) of a favorite's sorted name — used for
@@ -3363,54 +3469,44 @@ static void process(menu_t *menu) {
         return;
     }
 
-    /* -------- Screensaver: random cover-art marquee -------- */
+    /* -------- Screensaver: real controller activity, not auto-repeat -------- */
     {
-        bool input = ss_any_input(menu);
+        ss_input_t input = ss_read_input();
+        uint64_t now = get_ticks_ms();
+        if (!ss_idle_last_ms || input.any) ss_idle_last_ms = now;
 
-        /* Hidden manual trigger: hold L+R together for ~5 s on the plain grid. While
-           both are held, swallow their normal actions (L=lz_context/tab_prev,
-           R=tab_next) and don't count the hold as activity, so the gesture completes
-           cleanly. Press them together (if one registers first it fires a tab switch
-           before the gesture accumulates). */
-        uint32_t now = (uint32_t)get_ticks_ms();
-        if (ss_idle_last_ms == 0) ss_idle_last_ms = now;   /* init on first frame */
-
-        bool lr_held = false;
-        JOYPAD_PORT_FOREACH (p) {
-            joypad_buttons_t h = joypad_get_buttons_held(p);
-            if (h.l && h.r) { lr_held = true; break; }
-        }
-        if (lr_held && !ss_active && menu->settings.screensaver_mode != SCREENSAVER_OFF &&
-            ss_plain_grid()) {
-            menu->actions.options    = false;
-            menu->actions.lz_context = false;
-            menu->actions.tab_next   = false;
-            menu->actions.tab_prev   = false;
-            input = false;
-            if (ss_lr_start_ms == 0) ss_lr_start_ms = now;          /* hold began */
-            else if (now - ss_lr_start_ms >= SS_LR_MS) { ss_activate(menu); return; }
-        } else {
-            ss_lr_start_ms = 0;            /* released (or noise) -> restart the hold timer */
-        }
-
-        if (input) ss_idle_last_ms = now;
-
+        bool enabled = menu->settings.screensaver_mode != SCREENSAVER_OFF;
+        bool eligible = ss_plain_grid() && !gs_pending && !gs_working;
         if (ss_active) {
-            bool wake = input && ss_wake_lock == 0;
-            if (wake || menu->settings.screensaver_mode == SCREENSAVER_OFF) {
-                ss_deactivate();            /* wake: restore the saved cursor/scroll */
-                if (wake) {                 /* swallow the waking press so it doesn't act */
-                    sound_play_effect(SFX_GRID_BACK);
-                    return;
-                }
+            bool wake = ss_should_wake(&input, &ss_manual_port);
+            if (wake || !enabled) {
+                ss_deactivate();
+                if (wake) { sound_play_effect(SFX_GRID_BACK); return; }
             } else {
                 ss_step(menu);
-                return;                     /* hold all input while the screensaver runs */
+                return;
             }
-        } else if (menu->settings.screensaver_mode != SCREENSAVER_OFF &&
-                   (now - ss_idle_last_ms) >= ss_idle_timeout_ms(menu) && ss_plain_grid()) {
-            ss_activate(menu);
-            return;
+        } else if (enabled && eligible) {
+            int port = ss_exact_chord(&input);
+            bool triggered = ss_chord_step(&ss_chord, port, now);
+            if (port >= 0) {
+                /* Suppress tab changes only while the exact chord is held.
+                   All actual input, including this chord, resets idle time. */
+                menu->actions.lz_context = false;
+                menu->actions.tab_next = false;
+                menu->actions.tab_prev = false;
+                if (triggered) {
+                    if (ss_activate(menu, port)) return;
+                    ss_chord_reset(&ss_chord);
+                    ss_idle_last_ms = now;
+                }
+            } else if (!input.any && now - ss_idle_last_ms >= ss_idle_timeout_ms(menu)) {
+                if (ss_activate(menu, -1)) return;
+                ss_idle_last_ms = now;  /* missing index / low memory: don't retry per frame */
+            }
+        } else {
+            ss_chord_reset(&ss_chord);
+            ss_idle_last_ms = now;   /* no idle countdown during menus/scans */
         }
     }
 
@@ -3911,9 +4007,13 @@ void view_grid_release_boxart (void) {
     }
 }
 
-void view_grid_screensaver_begin (menu_t *menu) { if (!ss_active) ss_activate(menu); }
+void view_grid_screensaver_begin (menu_t *menu) { if (!ss_active) ss_activate(menu, -1); }
 void view_grid_screensaver_frame (menu_t *menu) { if (ss_active) { ss_step(menu); draw_screensaver(menu); } }
-void view_grid_screensaver_end   (menu_t *menu) { if (ss_active) ss_deactivate(); }
+void view_grid_screensaver_end   (menu_t *menu) {
+    (void)menu;
+    if (ss_active) ss_deactivate();
+    else ss_free_resources();  /* also clean up any interrupted initialization */
+}
 
 static void draw(menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
@@ -4355,6 +4455,8 @@ static void gs_popup_draw(void) {
 
 /* ------------------------------------------------------------------ */
 void view_games_grid_init(menu_t *menu) {
+    ss_free_resources();  /* re-entry must not orphan a screensaver allocation */
+    ss_active = false;
     /* Set before anything below reads it (e.g. the cache signature). Restores whichever
        gallery tab (Favorites or a library) was active before we left the grid. */
     grid_repoint_items(menu);
@@ -4503,7 +4605,8 @@ void view_games_grid_init(menu_t *menu) {
     /* Never start inside the screensaver; reset the idle clock on every grid entry. */
     ss_active       = false;
     ss_idle_last_ms = 0;   /* re-initialized to "now" on the next process() frame */
-    ss_lr_start_ms  = 0;
+    ss_chord_reset(&ss_chord);
+    ss_manual_port  = -1;
     ss_saved_sel    = -1;
 }
 

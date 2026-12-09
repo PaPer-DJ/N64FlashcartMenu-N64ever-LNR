@@ -361,6 +361,9 @@ file_image_type_t ui_components_boxart_view_to_type(int view);
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom);
 
+/** Exact integrated sprite only; no SD-card fallback. */
+component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type);
+
 /**
  * @brief Free the box art component resources.
  * 

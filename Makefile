@@ -161,7 +161,8 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
-	$(BOXART_SPRITES)
+	$(BOXART_SPRITES) \
+	$(FILESYSTEM_DIR)/screensaver.idx
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
@@ -200,6 +201,18 @@ endif
 $(FILESYSTEM_DIR)/boxart/%.sprite: $(ASSETS_DIR)/images/boxart/%.png
 	@mkdir -p $(dir $@)
 	@$(N64_MKSPRITE) --format $(MKBOXART_FMT) $(MKBOXART_DITHER) --compress 3 -o $(dir $@) "$<"
+
+# Compact ROM-only screensaver catalog: SS01 + 5-byte records (code[4],
+# type ASCII 0..5). Generate from actual baked sprite outputs, not SD paths.
+# LITE emits a valid header-only catalog; its screensaver stays inactive.
+$(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
+	@mkdir -p $(FILESYSTEM_DIR)
+	@printf 'SS01' > "$@.tmp"
+	@if [ "$(BAKE_BOXART)" = "1" ]; then \
+	  find "$(FILESYSTEM_DIR)/boxart" -type f -name '*.sprite' | LC_ALL=C sort | \
+	  awk -F/ 'BEGIN { t["front.sprite"]=0; t["back.sprite"]=1; t["box3d.sprite"]=2; t["cart.sprite"]=3; t["cart3d.sprite"]=4; t["logo.sprite"]=5 } length($$(NF-1)) == 4 && $$NF in t { printf "%s%d", $$(NF-1), t[$$NF] }' >> "$@.tmp"; \
+	fi
+	@mv "$@.tmp" "$@"
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 

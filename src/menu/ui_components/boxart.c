@@ -226,7 +226,7 @@ typedef enum {
     DFS_ART_NO_MEMORY
 } dfs_art_result_t;
 
-static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code, file_image_type_t t) {
+static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code, file_image_type_t t, bool exact_only) {
     const char *tn = dfs_type_name(t);
     if (!tn) return DFS_ART_MISSING;
 
@@ -235,7 +235,7 @@ static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_c
     char order[1 + sizeof(region_candidates)];
     int no = 0;
     order[no++] = game_code[3];
-    for (size_t i = 0; i < sizeof(region_candidates); i++) {
+    for (size_t i = 0; !exact_only && i < sizeof(region_candidates); i++) {
         if (region_candidates[i] != game_code[3]) order[no++] = region_candidates[i];
     }
 
@@ -404,7 +404,7 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
         }
 
         /* 2. Built-in ROM DFS sprite (special-edition redirect applied). */
-        dfs_art_result_t dfs_result = try_dfs_sprite(b, dfs_code, t);
+        dfs_art_result_t dfs_result = try_dfs_sprite(b, dfs_code, t, false);
         if (dfs_result == DFS_ART_LOADED) return b;
         if (dfs_result == DFS_ART_NO_MEMORY) { free(b); return NULL; }
 
@@ -412,6 +412,19 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
         if (try_metadata_png(b, storage_prefix, game_code, rom_title, stem, t)) return b;
     }
 
+    free(b);
+    return NULL;
+}
+
+/* Screensaver-only exact ROM lookup: never calls custom or SD metadata
+   loaders, the PNG decoder, or the per-game INI system. */
+component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type) {
+    if (!game_code || !game_code[0]) return NULL;
+    component_boxart_t *b = calloc(1, sizeof(*b));
+    if (!b) return NULL;
+    b->type = type;
+    b->is_dd = game_code[0] == 'D' || game_code[0] == 'E';
+    if (try_dfs_sprite(b, game_code, type, true) == DFS_ART_LOADED) return b;
     free(b);
     return NULL;
 }

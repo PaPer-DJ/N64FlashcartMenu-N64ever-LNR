@@ -1,5 +1,18 @@
 # Changelog — N64ever-LNR
 
+## v0.1.1-beta.3 — Screensaver reliability (hardware test build)
+
+- Detect current and newly pressed buttons, D-pad and deadzone-filtered analog directions across connected controllers independently of menu auto-repeat; R now resets inactivity.
+- Exclusive same-controller L+R shortcut, 1500 ms wall-clock hold; any additional button, direction or other active controller cancels. Release latch ignores only the triggering port's residual L/R, not other input.
+- Suspend automatic/manual activation over menus, inspection, move, sort and scan operations; use 64-bit time.
+- Generate and validate a compact ROM-only index of exact integrated artwork records; preserve approximate front/other mix and Favorites-only filtering using cached ROM codes. LITE without integrated artwork does not start the saver.
+- Use an exact baked-only sprite loader, bypassing SD fallback/INI/custom probes. Cancel outstanding gallery PNG decodes on activation.
+- Count parked Favorites in the shared 24/48-cover budget, preserve current/recent page where possible, and bound the saver to up to 2 rows (4 MiB) or 3 rows (8 MiB), subject to budget and actual allocation checks.
+- Synchronize RSP/RDP before recycling/freeing textures, release index and tiles on normal exit, re-entry and view transitions; no silent pointer reset.
+- Rotate existing tile pointers, attempt at most one replacement/fill per frame; reuse art under pressure and back off failed loads for 750 ms. If the initial contiguous-memory preflight still fails after reclaiming gallery covers, do not enter a black saver.
+- Host regression tests for exact gesture timing, cancellation and wake behavior; CI checks index coverage against all 3,160 baked sprites.
+- Gallery cache/scheduler, artwork resolution/compression and public beta.2 tag unchanged. Physical hardware and long-idle validation remain pending.
+
 ## v0.1.1-beta.2 — 4 MiB cache experiment
 
 - Raise the 4 MiB gallery cover-cache ceiling from 8 to 24. The 8 MiB Expansion Pak ceiling stays at 48.
