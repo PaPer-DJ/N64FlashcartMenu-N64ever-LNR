@@ -90,7 +90,10 @@ static void cart_placeholder_procedural (int x0, int y0, int x1, int y1) {
 void ui_components_cart_placeholder_draw (int x0, int y0, int x1, int y1) {
     if (!cart_ph_tried) {
         cart_ph_tried  = true;
-        cart_ph_sprite = sprite_load("rom:/placeholder-cart.sprite");
+        /* A permanent 170x136 RGBA32 placeholder takes 90 KiB before the
+           first real cover. Reuse the built-in vector fallback on 4 MiB. */
+        if (get_memory_size() >= (8 << 20))
+            cart_ph_sprite = ui_components_try_sprite("rom:/placeholder-cart.sprite");
         if (cart_ph_sprite) cart_ph_surf = sprite_get_pixels(cart_ph_sprite);
     }
     if (!cart_ph_sprite) { cart_placeholder_procedural(x0, y0, x1, y1); return; }
@@ -119,7 +122,8 @@ void ui_components_cart_placeholder_draw (int x0, int y0, int x1, int y1) {
 void ui_components_disc_placeholder_draw (int x0, int y0, int x1, int y1) {
     if (!disc_ph_tried) {
         disc_ph_tried  = true;
-        disc_ph_sprite = sprite_load("rom:/placeholder-disc.sprite");
+        if (get_memory_size() >= (8 << 20))
+            disc_ph_sprite = ui_components_try_sprite("rom:/placeholder-disc.sprite");
         if (disc_ph_sprite) disc_ph_surf = sprite_get_pixels(disc_ph_sprite);
     }
     /* No baked disc placeholder -> fall back to the cart placeholder. */

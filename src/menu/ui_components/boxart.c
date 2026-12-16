@@ -214,16 +214,15 @@ static bool try_png(component_boxart_t *b, char *png_path, int max_w, int max_h)
     return false;
 }
 
-static cover_tile_t thumb_pool[COVER_SLOT_COUNT];
-
-/* Optional sprites must tolerate allocation failure. On a Jumper Pak the
-   gallery decodes straight into the shared workspace, so even the first
-   image doesn't require a large free heap block. The pointer is borrowed
-   until try_dfs_sprite copies its pixels. No RDP command sees scratch. */
+/* Optional sprites never use the asserting loader. On 4 MiB a scratch
+   request returns the same native sprite, borrowed until the next decode. */
 static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, cover_scratch_t *scratch) {
     *out = NULL;
     FILE *f = fopen(path, "rb");
-    if (!f) return errno == ENOMEM ? COVER_RAM : COVER_MISSING;
+    if (!f) {
+        if (errno == ENOMEM) return COVER_RAM;
+        return (errno == EIO || errno == ENFILE || errno == EMFILE) ? COVER_READ : COVER_MISSING;
+    }
     setbuf(f, NULL);
     int file_size = cover_file_size(f);
     if (!file_size) { fclose(f); return COVER_READ; }
@@ -264,8 +263,89 @@ sprite_t *ui_components_try_sprite(const char *path) {
     return spr;
 }
 
+/* Both memory configurations use this native-source draw. RDP sampling
+   happens once, directly from the original sprite to the final display
+   rectangle. In particular there is no intermediate thumbnail. */
+static void draw_original(const surface_t *src, int threshold, int x, int y, int w, int h) {
+    cover_fit_t fit = cover_fit(src->width, src->height, w, h);
+    rdpq_mode_push();
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_mode_alphacompare(threshold);
+        rdpq_tex_blit(src, x + fit.x, y + fit.y,
+                       &(rdpq_blitparms_t){ .scale_x = fit.scale, .scale_y = fit.scale });
+    rdpq_mode_pop();
+}
+
+static char focus_path[64];
+static surface_t focus_pixels;
+static bool next_lane_pending;
+
+void ui_components_boxart_forget_focus(void) {
+    focus_path[0] = '\0';
+    next_lane_pending = false; /* caller has drained both native lanes */
+}
+
+/* This is called after detach_show, never inside another draw. Store only
+   the final screen pixels of an unselected cell. The black matte matches
+   draw_tile(). The copy can only be used 1:1, never as the source for zoom. */
+static void cache_display_cell(component_boxart_t *b, surface_t *dst, const surface_t *src,
+                               int w, int h) {
+    unsigned size = cover_bytes(w, h);
+    /* Keep working space for menus, file handles and cover descriptors.
+       If a new cell does not fit, we can still draw its original directly. */
+    void *buffer = memalign(64, size);
+    if (!buffer) return;
+    void *reserve = malloc(40 * 1024);
+    if (!reserve) { free(buffer); return; }
+    free(reserve);
+    data_cache_hit_writeback_invalidate(buffer, size);
+    *dst = surface_make(buffer, FMT_RGBA16, w, h, cover_stride(w));
+    rdpq_attach_clear(dst, NULL);
+    draw_original(src, ui_components_boxart_alpha_threshold(b), 0, 0, w, h);
+    rdpq_detach_wait();   /* RDP finished reading the shared native source */
+}
+
+void ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h,
+                              bool zoom, cover_work_t *work) {
+    const surface_t *s = b->image;
+    if (!b->source_path) {
+        draw_original(s, ui_components_boxart_alpha_threshold(b), x, y, w, h);
+        return;
+    }
+    if (s->buffer && cover_can_copy(s->width, s->height, w, h, zoom)) {
+        rdpq_mode_push();
+            rdpq_set_mode_copy(false);
+            rdpq_tex_blit(s, x, y, NULL);
+        rdpq_mode_pop();
+        return;
+    }
+    if (!work) return;
+    /* The focused original survives across animation frames. A missed
+       allocation for an unfocused cell uses the other lane, with no SD I/O. */
+    surface_t pixels;
+    if (zoom && !strcmp(focus_path, b->source_path)) {
+        pixels = focus_pixels;
+    } else {
+        rspq_wait();  /* finish the preceding source read before overwriting */
+        sprite_t *spr;
+        next_lane_pending = false;
+        if (zoom) ui_components_boxart_forget_focus();
+        if (load_dfs_sprite(b->source_path, &spr, zoom ? &work->focus : &work->next) != COVER_OK)
+            return;
+        pixels = sprite_get_pixels(spr);
+        if (zoom) {
+            strcpy(focus_path, b->source_path); /* same bounded path[64] below */
+            focus_pixels = pixels;
+        }
+    }
+    draw_original(&pixels, ui_components_boxart_alpha_threshold(b), x, y, w, h);
+    if (!zoom) next_lane_pending = true;
+}
+
 static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code,
-                                     file_image_type_t t, bool exact_only, cover_scratch_t *scratch) {
+                                     file_image_type_t t, bool exact_only, cover_request_t *request) {
+    cover_scratch_t *scratch = request ? request->scratch : NULL;
     const char *tn = dfs_type_name(t);
     if (!tn) return COVER_MISSING;
 
@@ -283,6 +363,10 @@ static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_cod
         snprintf(path, sizeof(path), DFS_BOXART_DIRECTORY"/%c%c%c%c/%s.sprite",
                  game_code[0], game_code[1], game_code[2], order[i], tn);
         sprite_t *spr;
+        if (scratch && next_lane_pending) {
+            rspq_wait();
+            next_lane_pending = false;
+        }
         cover_result_t result = load_dfs_sprite(path, &spr, scratch);
         if (result == COVER_MISSING) continue;
         if (result != COVER_OK) return result;
@@ -293,17 +377,14 @@ static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_cod
         }
         surface_t pixels = sprite_get_pixels(spr);
         if (scratch) {
-            cover_tile_t *tile = cover_acquire(thumb_pool);
-            if (!tile) { free(s); return COVER_RAM; }
             if (surface_get_format(&pixels) != FMT_RGBA16 ||
-                !cover_resize(tile, pixels.buffer, pixels.width, pixels.height, pixels.stride / 2)) {
-                cover_release(tile);
+                request->cell_w <= 0 || request->cell_h <= 0) {
                 free(s);
                 return COVER_FORMAT;
             }
-            data_cache_hit_writeback(tile->pixels, sizeof(tile->pixels));
-            *s = surface_make_linear(tile->pixels, FMT_RGBA16, tile->width, tile->height);
-            b->tile = tile;
+            b->source_path = strdup(path);
+            if (!b->source_path) { free(s); return COVER_RAM; }
+            cache_display_cell(b, s, &pixels, request->cell_w, request->cell_h);
         } else {
             *s = pixels;
             b->sprite = spr;
@@ -440,7 +521,7 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
         }
 
         /* 2. Built-in ROM DFS sprite (special-edition redirect applied). */
-        cover_result_t result = try_dfs_sprite(b, dfs_code, t, false, request->scratch);
+        cover_result_t result = try_dfs_sprite(b, dfs_code, t, false, request);
         if (result == COVER_OK) return b;
         if (result != COVER_MISSING) {
             request->result = result;
@@ -460,13 +541,13 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
 
 /* Screensaver-only exact ROM lookup: never calls custom or SD metadata
    loaders, the PNG decoder, or the per-game INI system. */
-component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type, cover_scratch_t *scratch) {
+component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type) {
     if (!game_code || !game_code[0]) return NULL;
     component_boxart_t *b = calloc(1, sizeof(*b));
     if (!b) return NULL;
     b->type = type;
     b->is_dd = game_code[0] == 'D' || game_code[0] == 'E';
-    if (try_dfs_sprite(b, game_code, type, true, scratch) == COVER_OK) return b;
+    if (try_dfs_sprite(b, game_code, type, true, NULL) == COVER_OK) return b;
     free(b);
     return NULL;
 }
@@ -479,9 +560,9 @@ void ui_components_boxart_free(component_boxart_t *b) {
         if (b->loading) {
             png_decoder_abort();
         }
-        if (b->tile) {
-            /* The tile owns fixed pixel storage. Only the view is heap allocated. */
-            cover_release(b->tile);
+        if (b->source_path) {
+            free(b->source_path);
+            free(b->image->buffer);
             free(b->image);
         } else if (b->sprite) {
             /* Sprite-backed: the surface struct references the sprite's buffer,

@@ -1,16 +1,18 @@
-# N64ever-LNR v0.1.1-beta.3-r4 — Jumper Pak, carátulas / gallery covers
+# N64ever-LNR v0.1.1-beta.3-r5 — Carátulas originales / Native cover rendering
 
 **Compilación experimental FULL para SummerCart64 / Experimental FULL test build**
 
 ## Español
 
-**Prueba de carátulas de la r4**
+**Carátulas originales con Jumper Pak**
 
-Con Jumper Pak, la r3 ya arranca en la consola de prueba, pero la galería quedó sin imágenes. La r4 reserva 24 espacios para miniaturas integradas de hasta 64 × 46 píxeles o su equivalente vertical. Para descomprimirlas reutiliza el espacio de la ordenación A-Z. Con Expansion Pak se conservan las imágenes a resolución original y el límite de 48. Las 3.160 imágenes originales siguen dentro de la ROM.
+La r4 recuperó las imágenes en consola a costa de una conversión intermedia a 64 × 46 píxeles. La r5 elimina ese paso. En 4 y 8 MiB el procesador gráfico recibe las imágenes RGBA16 originales y aplica el mismo filtro y encuadre. En 4 MiB, el menú guarda los píxeles finales de cada casilla estática y solo los reutiliza a escala 1:1. Para ampliar, abrir una ficha o cambiar de tamaño vuelve a la imagen original. Al faltar espacio para guardar una casilla, la dibuja desde la ROM, lo que puede ralentizar el desplazamiento.
 
-Haz copia del menú y de tus datos. Cambia solo sc64menu.n64. Arranca en frío con Jumper Pak, comprueba los primeros juegos, pasa varias páginas y vuelve. Abre una ficha con A. Si falta memoria para la imagen grande, la ficha puede mostrar la miniatura de la galería. Prueba también el salvapantallas con L + R durante 1,5 segundos y regresa al menú.
+Con 4 MiB, el cartucho gris provisional se dibuja con formas simples. El salvapantallas libera las copias de la galería y usa los originales en una o dos filas según la RAM disponible. La página puede tardar en recargarse al volver. Se mantienen los ajustes guardados y el límite de 48 imágenes con Expansion Pak.
 
-Si falta una imagen con 4 MiB, selecciona el juego y fotografía la franja inferior. ART ID indica que no se pudo obtener el código del juego. ART MISS indica que no se encontró una imagen utilizable. ART RAM o ART READ indican un problema de memoria o lectura y se reintentan. ART FORMAT indica un formato inesperado. Con poca RAM se omiten los PNG externos para dar prioridad a las imágenes integradas. La r4 sigue pendiente de prueba con hardware real.
+Guarda una copia del menú y de tus datos. Sustituye solo sc64menu.n64. Prueba en frío con Jumper Pak, compara una portada con letras pequeñas al seleccionarla y al abrir la ficha con A. Cambia de página varias veces y regresa. Prueba L + R durante 1,5 segundos y vuelve a la galería. Compara los mismos juegos y ajustes con Expansion Pak. La validación en consola sigue pendiente.
+
+Si falta una imagen con 4 MiB, selecciona el juego y fotografía la franja inferior. ART ID indica que no se pudo obtener el código del juego. ART MISS indica que no se encontró una imagen utilizable. ART RAM o ART READ indican un problema de memoria o lectura y se reintentan. ART FORMAT indica un formato inesperado. Con poca RAM se omiten los PNG externos para dar prioridad a las imágenes integradas.
 
 **Cambios de r3 frente a r2**
 
@@ -40,7 +42,7 @@ La r2 cambió el temporizador y la carga de la presentación. Mantiene las mejor
 
 ## English
 
-R4 uses 24 fixed thumbnail slots and the synchronous A-Z sort workspace for on-cart gallery and screensaver art on 4 MiB consoles. Low-memory systems can skip external PNGs and show the grid thumbnail in Inspect. Expansion Pak keeps original resolution and the 48-cover limit. A missing selected image on Jumper Pak shows an ART status with the game ID in the footer. Please test a cold boot, paging, Inspect and the screensaver on real hardware.
+R5 removes the 64 × 46 conversion. Both memory configurations draw the original RGBA16 art with the same RDP geometry. On 4 MiB the menu may replay the final static cell pixels 1:1. Zoom and Inspect use native artwork. The 4 MiB marquee reclaims display copies and shows one or two rows of native sprites. The fallback placeholder is procedural. Low memory may slow scrolling and skip external PNGs. Please compare the same games with both memory configurations.
 
 R3 uses exact-size paths and streaming list I/O for up to 2,048 favorites and 64 history entries. It protects unreadable lists from writeback, stages saves, and sorts in place. A missing migration marker no longer erases existing lists. Test a cold boot on the original card with the Jumper Pak, verify both lists and reboot after launching a game. Real hardware testing is pending.
 

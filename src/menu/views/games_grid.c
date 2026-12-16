@@ -103,8 +103,8 @@ static int grid_y0(void) {
 /* ---------- Per-slot data ---------- */
 typedef struct {
     uint32_t art_last_visible;
+    uint32_t title_id;
     char game_code[5];
-    char title[21];         /* header fallback, otherwise use filename on demand */
     char destination_code;
     bool is_disk;
     int8_t special;
@@ -114,19 +114,39 @@ typedef struct {
     uint8_t art_status;
     uint8_t retry_frames;
 } grid_entry_t;
-_Static_assert(sizeof(grid_entry_t) <= 40, "keep grid memory bounded");
+_Static_assert(sizeof(grid_entry_t) <= 24, "keep grid memory bounded");
+
+/* The optional header fallback used to cost 21 bytes in every slot even
+   with warm, code-only favorites. Inspect already refreshes the header.
+   A serial follows a moved entry and cannot pick up a recycled title. */
+#define GRID_TITLE_SLOTS 64u
+static uint32_t title_serial;
+static char recent_titles[GRID_TITLE_SLOTS][21];
+static void grid_set_title(grid_entry_t *e, const char *title) {
+    if (++title_serial == 0) ++title_serial;
+    e->title_id = title_serial;
+    char *dst = recent_titles[title_serial % GRID_TITLE_SLOTS];
+    memcpy(dst, title, 20);
+    dst[20] = '\0';
+}
+
+static const char *grid_title(const grid_entry_t *e) {
+    static const char empty[21] = {0};
+    if (!e->title_id || title_serial - e->title_id >= GRID_TITLE_SLOTS) return empty;
+    return recent_titles[e->title_id % GRID_TITLE_SLOTS];
+}
 
 /* The A-Z sort and ROM decompression both run synchronously on the menu
    thread. Neither keeps pointers into the workspace across frames. */
 typedef struct { int16_t idx; bool empty; char key[48]; } gm_sort_ent_t;
 static union {
     gm_sort_ent_t sort[FAVORITES_COUNT];
-    cover_scratch_t decode;
+    cover_work_t draw;
 } grid_work;
-_Static_assert(sizeof(grid_work.decode) <= sizeof(grid_work.sort), "unexpected decoder RAM growth");
+_Static_assert(sizeof(grid_work.draw) <= sizeof(grid_work.sort), "unexpected decoder RAM growth");
 
-static cover_scratch_t *grid_decoder(void) {
-    return get_memory_size() < (8 << 20) ? &grid_work.decode : NULL;
+static cover_work_t *grid_decoder(void) {
+    return get_memory_size() < (8 << 20) ? &grid_work.draw : NULL;
 }
 
 /* Persistent caches across row changes — indexed by fav_index */
@@ -901,7 +921,8 @@ static void grid_file_label(int fav_i, char *out, size_t outsz) {
 static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     bookkeeping_item_t *bk = &grid_items[fav_i];
     e->grid_view_cached = false;
-    e->title[0] = e->game_code[0] = '\0';
+    e->title_id = 0;
+    e->game_code[0] = '\0';
     e->art_status = COVER_OK;
     e->retry_frames = 0;
     e->is_disk = (bk->bookkeeping_type == BOOKKEEPING_TYPE_DISK);
@@ -938,7 +959,6 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
             memcpy(bk->game_code, e->game_code, 5);   /* persist the real code */
             fav_meta_dirty = true;
         }
-        e->title[0]         = '\0';
         /* Disks are 64DD = Japan-only -> always JP orientation; ROMs use their region byte. */
         e->destination_code = (bk->bookkeeping_type == BOOKKEEPING_TYPE_DISK)
                               ? (char)MARKET_JAPANESE : e->game_code[3];
@@ -972,7 +992,6 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
                 }
             }
         }
-        e->title[0]         = '\0';
         e->destination_code = (char)MARKET_JAPANESE;   /* 64DD is Japan-only -> JP orientation,
                                                           regardless of the code's region byte
                                                           (art still uses game_code, e.g. DEZA). */
@@ -988,11 +1007,11 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     rom_info_t info;
     if (rom_info_load_quick(p, &info) != ROM_OK) return;
     memcpy(e->game_code, info.game_code, 4); e->game_code[4] = '\0';
-    memcpy(e->title, info.title, 20);        e->title[20]    = '\0';
+    grid_set_title(e, (const char *)info.title);
     e->destination_code = info.destination_code;
     if (remap_64dd_code(p, e->game_code)) {       /* 64DD conversion (NDDJ) -> real code */
         e->destination_code = e->game_code[3];
-        e->title[0] = '\0';                       /* generic header title; use the DB name */
+        e->title_id = 0;                       /* generic header title, use the DB name */
     }
     apply_presents_as(e, effective_presents_as(menu, bk->presents_as, false));
     rom_info_free_meta(&info);
@@ -1002,8 +1021,8 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     fav_meta_dirty = true;
 }
 
-/* Keep headroom for full-size textures and SD PNG decoding. Integrated
-   4 MiB tiles use the fixed pool and never depend on this heap probe. */
+/* Keep the 8 MiB and PNG preflight. Built-in grid sprites on 4 MiB
+   always have a native-size decode lane, including under fragmentation. */
 static bool art_can_fit(void) {
     void *p = memalign(32, 128 * 1024);
     if (!p) return false;
@@ -1011,7 +1030,8 @@ static bool art_can_fit(void) {
     return true;
 }
 
-static void gm_load_boxart(menu_t *menu, int fav_i) {
+static void gm_load_boxart(menu_t *menu, int gi) {
+    int fav_i = fav_indices[gi];
     /* Cache both positive and negative per-game INI lookups. Evicting a texture
        must not re-open the same SD file. Explicit edits invalidate this field. */
     grid_entry_t *entry = &fav_entry_cache[fav_i];
@@ -1032,10 +1052,15 @@ static void gm_load_boxart(menu_t *menu, int fav_i) {
         eff_gc[3] = fav_entry_cache[fav_i].destination_code;
     }
     eff_gc[4] = '\0';
-    cover_request_t request = { .scratch = grid_decoder() };
-    request.allow_png = !request.scratch || art_can_fit();
+    cover_work_t *work = grid_decoder();
+    cover_request_t request = {
+        .scratch = work ? &work->next : NULL,
+        .cell_w = wof[gi],
+        .cell_h = hof[gi] - (grid_captions_on() ? caption_strip_h() : 0),
+        .allow_png = !work || art_can_fit()
+    };
     component_boxart_t *b = ui_components_boxart_init_grid(
-        menu->storage_prefix, eff_gc, entry->title,
+        menu->storage_prefix, eff_gc, grid_title(entry),
         path_get(grid_items[fav_i].primary_path),
         img_type, menu->settings.use_custom_files, &request);
     boxart_cache[fav_i] = b;
@@ -1080,7 +1105,8 @@ static void maybe_background_load(menu_t *menu) {
     const int art_cap = compact ? COVER_SLOT_COUNT : 48;
     const uint32_t frame = ++grid_art_clock;
 
-    int near_i = -1, near_p = 3;
+    int near_i = -1, near_gi = -1, near_p = 3;
+    int direct_i = -1;
     int info_i = -1, info_p = 2;
     int far_i = -1, far_p = -1, far_distance = -1;
     uint32_t far_age = 0;
@@ -1097,6 +1123,8 @@ static void maybe_background_load(menu_t *menu) {
         component_boxart_t *b = boxart_cache[fi];
         if (b) {
             loaded++;
+            if (compact && b->source_path && b->image && !b->image->buffer &&
+                p == 1 && direct_i < 0) direct_i = fi;
             if (b->loading) {
                 png_busy = true;
             } else {
@@ -1120,6 +1148,7 @@ static void maybe_background_load(menu_t *menu) {
             --fav_entry_cache[fi].retry_frames;
         } else if (!boxart_cache_attempted[fi] && p < near_p) {
             near_i = fi;
+            near_gi = gi;
             near_p = p;
         }
     }
@@ -1131,6 +1160,20 @@ static void maybe_background_load(menu_t *menu) {
         return;
     }
     if (png_busy) return;
+
+    /* If a visible original had to be drawn live, trade an offscreen
+       image for its 1:1 replay. Never disrupt the focus or keep evicting
+       one visible cell to reload another. Only run when a victim exists. */
+    if (direct_i >= 0 && far_i >= 0 && far_p > 1) {
+        rspq_wait();
+        ui_components_boxart_free(boxart_cache[far_i]);
+        boxart_cache[far_i] = NULL;
+        boxart_cache_attempted[far_i] = false;
+        ui_components_boxart_free(boxart_cache[direct_i]);
+        boxart_cache[direct_i] = NULL;
+        boxart_cache_attempted[direct_i] = false;
+        return;
+    }
 
     if (near_i >= 0) {
         if (!fav_entry_cache[near_i].info_loaded) {
@@ -1148,7 +1191,8 @@ static void maybe_background_load(menu_t *menu) {
            condition must not evict a cover merely to reload it again.
            Strict priority improvement guarantees that a fixed viewport
            converges even when the real heap limit is below art_cap. */
-        if (loaded >= art_cap || (!compact && !art_can_fit())) {
+        if (loaded >= art_cap || (!compact && !art_can_fit()) ||
+            (compact && near_p == 2 && (direct_i >= 0 || !art_can_fit()))) {
             /* Optional prefetch may use spare slots, but must never evict a
                useful resident cover. Only a selected/visible miss can evict,
                and only a strictly lower-priority cover (alpha.2 invariant). */
@@ -1163,7 +1207,7 @@ static void maybe_background_load(menu_t *menu) {
             }
             /* No safe victim, or optional prefetch: keep the existing cache. */
         } else {
-            gm_load_boxart(menu, near_i);
+            gm_load_boxart(menu, near_gi);
             return;
         }
     }
@@ -1493,21 +1537,7 @@ static void draw_tile(int gi, int cx, int cy, int cw, int ch, float anim_f, bool
     if (art_h < 1) art_h = 1;
 
     if (b && !b->loading && b->image) {
-        float sx = (float)inner_w / b->image->width;
-        float sy = (float)art_h / b->image->height;
-        float scale = (sx < sy) ? sx : sy;
-        int draw_w = (int)(b->image->width  * scale);
-        int draw_h = (int)(b->image->height * scale);
-        int off_x  = (inner_w - draw_w) / 2;
-        int off_y  = (art_h - draw_h) / 2;
-
-        rdpq_mode_push();
-            rdpq_set_mode_standard();
-            rdpq_mode_filter(FILTER_BILINEAR);
-            rdpq_mode_alphacompare(ui_components_boxart_alpha_threshold(b));   /* higher for N64 3D carts */
-            rdpq_tex_blit(b->image, x0 + off_x, y0 + off_y,
-                          &(rdpq_blitparms_t){ .scale_x = scale, .scale_y = scale });
-        rdpq_mode_pop();
+        ui_components_boxart_blit(b, x0, y0, inner_w, art_h, gi == sel_fav, grid_decoder());
 
         if (show_caption) {
             draw_tile_caption(fav_i, x0, y0 + art_h, inner_w, cap_h, cap_lines);
@@ -1581,7 +1611,8 @@ static void draw_selected_name_footer(void) {
    here rather than storing another 64 bytes in each of 2,048 slots. */
 static void game_display_name(int fav_i, char *out, size_t out_size) {
     const grid_entry_t *e = &fav_entry_cache[fav_i];
-    const char *src = e->title[0] ? e->title : grid_items[fav_i].sort_name;
+    const char *src = grid_title(e);
+    if (!src[0]) src = grid_items[fav_i].sort_name;
     snprintf(out, out_size, "%.20s", src);
     size_t n = strlen(out);
     while (n && out[n-1] == ' ') out[--n] = '\0';
@@ -1599,7 +1630,11 @@ static component_boxart_t *insp_boxart     = NULL;
 static int                 insp_boxart_fav = -1;
 
 static void gm_free_inspect_boxart(void) {
-    if (insp_boxart) { ui_components_boxart_free(insp_boxart); insp_boxart = NULL; }
+    if (insp_boxart) {
+        rspq_wait();
+        ui_components_boxart_free(insp_boxart);
+        insp_boxart = NULL;
+    }
     insp_boxart_fav = -1;
 }
 
@@ -1607,7 +1642,7 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
     if (insp_boxart_fav == fav_i && (insp_boxart || grid_decoder())) return;
     gm_free_inspect_boxart();
     insp_boxart_fav = fav_i;
-    if (!art_can_fit()) return;   /* borrow the cached thumbnail at draw time */
+    /* A low-memory Inspect still draws the native focused original. */
     int iv_ovr = rom_config_get_image_view(grid_items[fav_i].primary_path, 1);
     int iv = (iv_ovr >= 0 && iv_ovr < GRID_IMAGE_COUNT) ? iv_ovr : menu->settings.image_view_inspect;
     file_image_type_t img_type = ui_components_boxart_view_to_type(iv);
@@ -1618,11 +1653,15 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
         eff_gc[3] = fav_entry_cache[fav_i].destination_code;
     }
     eff_gc[4] = '\0';
-    insp_boxart = ui_components_boxart_init(
+    bool room = art_can_fit();
+    if (!room && !grid_decoder()) return;
+    if (!room && boxart_cache[fav_i] && boxart_cache[fav_i]->type == img_type) return;
+    cover_request_t request = { .allow_png = room };
+    insp_boxart = ui_components_boxart_init_grid(
         menu->storage_prefix, eff_gc,
-        fav_entry_cache[fav_i].title,
+        grid_title(&fav_entry_cache[fav_i]),
         path_get(grid_items[fav_i].primary_path),
-        img_type, menu->settings.use_custom_files);
+        img_type, menu->settings.use_custom_files, &request);
 }
 
 static void draw_inspect(menu_t *menu) {
@@ -1660,8 +1699,7 @@ static void draw_inspect(menu_t *menu) {
                    (e.g. DKDJ) -- which clobbered the remap and broke the metadata lookup. */
                 char hc[5]; memcpy(hc, hi.game_code, 4); hc[4] = '\0';
                 remap_64dd_code(item->primary_path, hc);
-                memcpy(fav_entry_cache[fav_i].title, hi.title, 20);
-                fav_entry_cache[fav_i].title[20] = '\0';
+                grid_set_title(&fav_entry_cache[fav_i], (const char *)hi.title);
                 if (memcmp(hc, item->game_code, 4) != 0) {
                     memcpy(item->game_code, hc, 4); item->game_code[4] = '\0';
                     memcpy(fav_entry_cache[fav_i].game_code, hc, 4);
@@ -1717,20 +1755,8 @@ static void draw_inspect(menu_t *menu) {
     /* Borrow only for drawing. The grid retains ownership across Inspect. */
     if (!b && grid_decoder()) b = boxart_cache[fav_i];
     if (b && !b->loading && b->image) {
-        float sx = (float)INSPECT_BOXART_W / b->image->width;
-        float sy = (float)INSPECT_BOXART_H / b->image->height;
-        float scale = (sx < sy) ? sx : sy;
-        int draw_w = (int)(b->image->width  * scale);
-        int draw_h = (int)(b->image->height * scale);
-        int off_x  = (INSPECT_BOXART_W - draw_w) / 2;
-        int off_y  = (INSPECT_BOXART_H - draw_h) / 2;
-        rdpq_mode_push();
-            rdpq_set_mode_standard();
-            rdpq_mode_filter(FILTER_BILINEAR);
-            rdpq_mode_alphacompare(ui_components_boxart_alpha_threshold(b));   /* higher for N64 3D carts */
-            rdpq_tex_blit(b->image, art_x + off_x, art_y + off_y,
-                          &(rdpq_blitparms_t){ .scale_x = scale, .scale_y = scale });
-        rdpq_mode_pop();
+        ui_components_boxart_blit(b, art_x, art_y, INSPECT_BOXART_W,
+                                  INSPECT_BOXART_H, true, grid_decoder());
     } else if (b && b->loading) {
         ui_components_box_draw(art_x, art_y,
                                art_x + INSPECT_BOXART_W, art_y + INSPECT_BOXART_H,
@@ -2604,6 +2630,12 @@ static void gm_run_sort_az(menu_t *menu) {
        items, regardless of what UI gating did or didn't prevent reaching here. */
     if (grid_items != menu->bookkeeping.favorite_items) return;
     bookkeeping_t *bk = &menu->bookkeeping;
+    /* The sort reuses the native work lanes. Drain queued texture reads,
+       and discard the focus key even if the user later cancels the sort. */
+    if (grid_decoder()) {
+        rspq_wait();
+        ui_components_boxart_forget_focus();
+    }
     gm_sort_ent_t *gm_sort_ents = grid_work.sort;
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         /* Abort: B held during this (blocking, SD-read-heavy) key derivation bails BEFORE the
@@ -2739,16 +2771,18 @@ static void gm_gs_toggle_square(menu_t *menu, void *arg) {
     menu->settings.grid_square_tiles = !menu->settings.grid_square_tiles;
     settings_save(&menu->settings);
     grid_sq = menu->settings.grid_square_tiles;
+    if (grid_decoder()) gm_invalidate_all_art();
     gm_gs_update_labels(menu);
 }
 /* Tile size Small<->Large. compute_flow reads grid_large every frame, so the grid behind
-   the settings menu re-flows live (no cover reload -- covers are source-size, just rescaled). */
+   the settings menu re-flows live. Rebuild exact display copies only on Jumper Pak. */
 static void gm_gs_toggle_tile(menu_t *menu, void *arg) {
     gm_gs_row = (int)(intptr_t)arg;
     gm_gs_fired = true;
     menu->settings.grid_large_tiles = !menu->settings.grid_large_tiles;
     settings_save(&menu->settings);
     grid_large = menu->settings.grid_large_tiles;
+    if (grid_decoder()) gm_invalidate_all_art();
     gm_gs_update_labels(menu);
 }
 /* Favorites-tab caption opt-in (library tabs always show captions regardless of this). */
@@ -2917,7 +2951,7 @@ static void gm_show_metadata(menu_t *menu, void *arg) {
     md_txt_rom = md_txt_db = md_txt_cus = false;
     if (sel_fav >= 0 && sel_fav < fav_count) {
         grid_entry_t *e = &fav_entry_cache[fav_indices[sel_fav]];
-        md_txt_rom = gm_str_present(e->title);
+        md_txt_rom = gm_str_present(grid_title(e));
         game_meta_t m;
         md_txt_db = (e->special >= 0) || game_metadata_get(menu->storage_prefix, e->game_code, &m);
         if (grid_more_target) {
@@ -3167,7 +3201,7 @@ static component_boxart_t *ss_load_random(void) {
     char code[5];
     memcpy(code, art->code, 4);
     code[4] = '\0';
-    return ui_components_boxart_init_baked(code, types[art->type - '0'], grid_decoder());
+    return ui_components_boxart_init_baked(code, types[art->type - '0']);
 }
 
 static void ss_free_tiles(void) {
@@ -3216,7 +3250,7 @@ static int ss_reclaim_gallery(int shared_cap, int row_slots) {
     int retained = 0;
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         if (!boxart_cache[i]) continue;
-        if (!keep[i] || boxart_cache[i]->loading || !boxart_cache[i]->image) {
+        if (grid_decoder() || !keep[i] || boxart_cache[i]->loading || !boxart_cache[i]->image) {
             ui_components_boxart_free(boxart_cache[i]);
             boxart_cache[i] = NULL;
             boxart_cache_attempted[i] = false;
@@ -3246,6 +3280,11 @@ static bool ss_activate(menu_t *menu, int manual_port) {
     ss_free_resources();  /* never discard pointers without releasing them */
     /* No integrated images (e.g. LITE) => no automatic/manual saver, and
        the Menu Information screen simply has a static background. */
+    if (grid_decoder() && !ss_index_unavailable) {
+        /* The marquee uses full original sprites. Reclaim screen copies
+           before the index, retaining the per-game IDs and INI decisions. */
+        view_grid_release_boxart();
+    }
     if (!ss_load_index(menu)) return false;
 
     ss_saved_sel = sel_fav;
@@ -3260,6 +3299,16 @@ static bool ss_activate(menu_t *menu, int manual_port) {
        rather than enter a black screen and retry indefinitely. */
     if (expanded && !art_can_fit()) { ss_free_resources(); return false; }
     int rows = expanded ? SS_MAX_ROWS : SS_MAX_ROWS_4MB;
+    if (!expanded) {
+        /* Reserve enough for one native row before starting. Add a
+           second only if the heap can support the extra full originals. */
+        void *probe = malloc((size_t)ss_per_row * COVER_WORK_BYTES * rows + 40 * 1024);
+        if (!probe) rows = 1;
+        free(probe);
+        probe = malloc(COVER_WORK_BYTES + 40 * 1024);
+        if (!probe) { ss_free_resources(); return false; }
+        free(probe);
+    }
     int available_rows = (shared_cap - retained) / ss_per_row;
     if (rows > available_rows) rows = available_rows;
     while (rows > 0 && rows * ss_per_row > SS_MAX_TILES) rows--;
@@ -3331,6 +3380,14 @@ static void ss_step(menu_t *menu) {
         ss_tile[slot] = NULL;
     }
     ss_tile[slot] = ss_load_random();
+    if (grid_decoder() && ss_tile[slot]) {
+        void *guard = malloc(40 * 1024);
+        if (!guard) {
+            ui_components_boxart_free(ss_tile[slot]);
+            ss_tile[slot] = NULL;
+        }
+        free(guard);
+    }
     ss_next_load_ms = ss_tile[slot] ? 0 : get_ticks_ms() + SS_RETRY_MS;
 }
 
@@ -3911,6 +3968,12 @@ static void draw_screensaver(menu_t *menu) {
         component_boxart_t **row = &ss_tile[r * ss_per_row];
         for (int i = 0; i < ss_per_row; i++) {
             component_boxart_t *b = row[i];
+            /* Borrow a resident original at draw time if a new slot could
+               not be filled. Only the original slot releases the pixels. */
+            if (!b && grid_decoder()) {
+                for (int k = 1; k < ss_per_row && !b; k++)
+                    b = row[(i + k) % ss_per_row];
+            }
             if (!b || b->loading || !b->image || !b->image->width || !b->image->height) continue;
             int cx = (int)(i * SS_CELL_W - phase) + introx;
             int cell_w = SS_CELL_W - 4, cell_h = SS_CELL_H - 4;

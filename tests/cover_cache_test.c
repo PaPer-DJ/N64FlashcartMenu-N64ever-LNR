@@ -3,49 +3,47 @@
 #include <string.h>
 #include "cover_cache.h"
 
-static cover_tile_t pool[COVER_SLOT_COUNT];
-static cover_scratch_t scratch;
-static uint16_t src[180 * 180];
+static cover_work_t work;
+
+static void check_fit(int sw, int sh, int w, int h) {
+    /* Independent reference: the grid's 8 MiB renderer before r5. */
+    float sx = (float)w / sw;
+    float sy = (float)h / sh;
+    float scale = sx < sy ? sx : sy;
+    cover_fit_t fit = cover_fit(sw, sh, w, h);
+    assert(fit.scale == scale);
+    assert(fit.x == (w - (int)(sw * scale)) / 2);
+    assert(fit.y == (h - (int)(sh * scale)) / 2);
+}
 
 int main(void) {
-    assert(((uintptr_t)scratch.bytes & 31) == 0);
-    assert(sizeof(scratch) == 104 * 1024);
-    assert(sizeof(pool) <= 140 * 1024);
-    assert(cover_filter(0xffff, 0xffff, 0xffff, 0xffff) == 0xffff);
-    assert(cover_filter(0x0000, 0x0000, 0x0000, 0xffff) == 0);
-    assert(cover_filter(0xffff, 0xffff, 0x0000, 0x0000) == 0xffff);
-    for (unsigned i = 0; i < COVER_SLOT_COUNT; ++i) {
-        cover_tile_t *tile = cover_acquire(pool);
-        assert(tile == &pool[i] && ((uintptr_t)tile->pixels & 31) == 0);
-        unsigned w = i%2 ? 112 : 158, h = i%2 ? 158 : 112;
-        uint16_t color = (uint16_t)(i*2+1);
-        for (unsigned j = 0; j < w*h; ++j) src[j] = color;
-        assert(cover_resize(tile, src, w, h, w));
-        assert((tile->width > tile->height) == (w > h));
-        assert(tile->width * tile->height <= COVER_PIXELS);
-        assert(tile->pixels[tile->width * tile->height - 1] == color);
-        memset(src, 0, sizeof(src));
-    }
-    assert(!cover_acquire(pool));
-    /* Recycle page and marquee slots while keeping the selected cover alive. */
-    for (int i = 0; i < 2048; ++i) {
-        cover_tile_t *victim = &pool[1 + i % (COVER_SLOT_COUNT - 1)];
-        cover_release(victim);
-        assert(cover_acquire(pool) == victim);
-        assert(cover_resize(victim, src, 180, 90, 180));
-        assert(!cover_acquire(pool));
-        assert(pool[0].pixels[0] == 1);
-    }
-    for (int i=0; i<COVER_SLOT_COUNT; ++i) cover_release(&pool[i]);
-    assert(!cover_resize(&pool[0], src, 0, 4, 4));
-    assert(!cover_resize(&pool[0], src, 51, 40, 50));
-    for (unsigned w=1; w<=180; w+=7) {
-        for (unsigned h=1; h<=180; h+=5) {
-            assert(cover_resize(&pool[0], src, w, h, 180));
-            assert(pool[0].width && pool[0].height);
-            assert(pool[0].width * pool[0].height <= COVER_PIXELS);
+    assert(sizeof(work) <= 104 * 1024);
+    assert(((uintptr_t)work.next.bytes & 63) == 0);
+    assert(((uintptr_t)work.focus.bytes & 63) == 0);
+    memset(&work.focus, 0x5a, sizeof(work.focus));
+    for (int i=0; i<2048; ++i) memset(&work.next, i, sizeof(work.next));
+    for (unsigned i=0; i<sizeof(work.focus.bytes); ++i) assert(work.focus.bytes[i] == 0x5a);
+
+    const int cells[][2] = {{104,74}, {80,112}, {104,104}, {135,96},
+                            {104,145}, {135,135}, {120,160}, {148,156}};
+    for (unsigned i=0; i<sizeof(cells)/sizeof(*cells); ++i) {
+        int w=cells[i][0], h=cells[i][1];
+        assert(cover_stride(w) >= (unsigned)w*2 && !(cover_stride(w) & 7));
+        assert(cover_bytes(w,h) >= cover_stride(w)*h && !(cover_bytes(w,h) & 63));
+        assert(cover_can_copy(w,h,w,h,false));
+        assert(!cover_can_copy(w,h,w,h,true));
+        assert(!cover_can_copy(w,h,w+1,h,false));
+        assert(!cover_can_copy(w,h,w,h+1,false));
+        assert(!cover_can_copy(64,46,w,h,false));
+        for (int extra=0; extra<=16; ++extra) {
+            check_fit(158,112,w+extra,h+extra);
+            check_fit(112,158,w+extra,h+extra);
+            check_fit(158,158,w+extra,h+extra);
+            check_fit(175,63,w+extra,h+extra);
+            assert(!cover_can_copy(w,h,w+extra,h+extra,true));
         }
     }
-    printf("Cover cache OK: %zu bytes, %d slots, 2048 reuses, portrait/landscape/cutouts\n",
-           sizeof(pool), COVER_SLOT_COUNT);
+    printf("Native cover geometry OK: 8 layouts, 17 hover sizes, 2048 independent lane reuses\n");
+    printf("20 landscape display copies: %u bytes, 15 square: %u bytes\n",
+           20*cover_bytes(104,74),15*cover_bytes(104,104));
 }

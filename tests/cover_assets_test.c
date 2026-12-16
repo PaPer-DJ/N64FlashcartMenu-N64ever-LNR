@@ -14,8 +14,7 @@
 #include "../libdragon/src/compress/ringbuf.c"
 
 static cover_scratch_t scratch;
-static cover_tile_t tile;
-static uint16_t pixels[sizeof(scratch)/2];
+static cover_scratch_t focus;
 
 int main(int argc, char **argv) {
     asset_init_compression(3);
@@ -45,18 +44,26 @@ int main(int argc, char **argv) {
         assert(sz >= 8 && (p[5] & 31) == 2 && !(p[5] & 0x40));
         unsigned w = (p[0] << 8) | p[1], h = (p[2] << 8) | p[3];
         assert(w > 0 && h > 0 && (size_t)w*h*2+8 <= (size_t)sz);
-        for (unsigned k=0; k<w*h; ++k)
-            pixels[k] = (uint16_t)((p[8+2*k] << 8) | p[9+2*k]);
-        assert(cover_resize(&tile, pixels, w, h, w));
+        int ref_size = 0;
+        void *original = asset_load(argv[i], &ref_size);
+        assert(original && ref_size == sz && !memcmp(original, p, sz));
+        free(original);
+        f = fopen(argv[i], "rb");
+        assert(f);
+        setbuf(f, NULL);
+        int focus_size = cover_file_size(f), focus_capacity = sizeof(focus);
+        assert(asset_loadf_into(f, &focus_size, focus.bytes, &focus_capacity));
+        fclose(f);
+        assert(focus_size == sz && !memcmp(focus.bytes, p, sz));
         bool nonempty = false;
-        for (int j=0; j<tile.width*tile.height; ++j) nonempty |= (tile.pixels[j] & 1);
+        for (unsigned k=0; k<w*h; ++k) nonempty |= (p[9 + 2*k] & 1);
         if (nonempty) ++visible;
         if (strstr(argv[i], "/front.sprite")) {
             assert(nonempty);
             ++fronts;
         }
     }
-    printf("Decoded and resized %d sprites, %d visible, %d fronts, maximum N64 scratch %d/%zu bytes\n",
+    printf("Verified identical native pixels for %d sprites in both lanes, %d visible, %d fronts, maximum N64 scratch %d/%zu bytes\n",
            argc-1, visible, fronts, peak, sizeof(scratch));
-    assert(argc-1 == 3160 && fronts > 0);
+    assert(argc-1 == 3160 && visible == argc-1 && fronts > 0);
 }
