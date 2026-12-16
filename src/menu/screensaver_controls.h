@@ -38,24 +38,45 @@ static inline int ss_exact_chord(const ss_input_t *in) {
            in->active_ports == (1u << in->chord_port) ? in->chord_port : -1;
 }
 
+/* One uninterrupted interval for either neutral input or an exclusive L+R
+   hold. Sample the CPU counter locally so a discontinuity in a shared wall
+   clock cannot instantly expire either timer. A normal counter wrap is safe
+   because samples are subtracted in uint32_t before adding to uint64_t. */
 typedef struct {
-    int port;
-    uint64_t started_ms;
-} ss_chord_t;
+    uint32_t previous;
+    uint64_t elapsed;
+    int port;               /* -1 for idle, otherwise the L+R controller */
+    bool tracking;
+} ss_timer_t;
 
-static inline void ss_chord_reset(ss_chord_t *chord) {
-    chord->port = -1;
-    chord->started_ms = 0;
+static inline void ss_timer_reset(ss_timer_t *timer) {
+    *timer = (ss_timer_t){ .port = -1 };
 }
 
-static inline bool ss_chord_step(ss_chord_t *chord, int port, uint64_t now) {
-    if (port < 0) { ss_chord_reset(chord); return false; }
-    if (port != chord->port) {
-        chord->port = port;
-        chord->started_ms = now;
+static inline bool ss_timer_step(ss_timer_t *timer, const ss_input_t *input,
+                                 bool eligible, uint32_t now,
+                                 uint32_t ticks_per_ms, uint32_t timeout_ms) {
+    int port = ss_exact_chord(input);
+    if (!eligible || (input->any && port < 0)) {
+        ss_timer_reset(timer);
         return false;
     }
-    return now - chord->started_ms >= SS_LR_MS;
+
+    uint32_t delta = now - timer->previous;
+    timer->previous = now;
+    /* Start at the first neutral sample after release. A gap over one
+       second is unsampled time, not evidence that the pad stayed idle. */
+    if (!timer->tracking || timer->port != port || delta > 1000u * ticks_per_ms) {
+        timer->tracking = true;
+        timer->port = port;
+        timer->elapsed = 0;
+        return false;
+    }
+    timer->elapsed += delta;
+    uint32_t target_ms = port < 0 ? timeout_ms : SS_LR_MS;
+    if (timer->elapsed < (uint64_t)target_ms * ticks_per_ms) return false;
+    ss_timer_reset(timer);  /* back off even if entering fails */
+    return true;
 }
 
 /* On manual entry, ignore ONLY the triggering port's remaining L/R buttons

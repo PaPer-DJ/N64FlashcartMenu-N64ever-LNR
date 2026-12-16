@@ -226,6 +226,46 @@ typedef enum {
     DFS_ART_NO_MEMORY
 } dfs_art_result_t;
 
+/* All optional ROM images, including the boot screen and the inspect logo,
+   must tolerate a failed allocation. sprite_load() asserts in that case. */
+static dfs_art_result_t load_dfs_sprite(const char *path, sprite_t **out) {
+    *out = NULL;
+    FILE *f = fopen(path, "rb");
+    if (!f) return DFS_ART_MISSING;
+    setbuf(f, NULL);
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return DFS_ART_MISSING; }
+    long file_size = ftell(f);
+    if (file_size <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return DFS_ART_MISSING; }
+
+    /* Ask libdragon for the full in-place decompression capacity first. */
+    int sz = (int)file_size;
+    int need = 0;
+    (void)asset_loadf_into(f, &sz, NULL, &need);
+    if (need <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return DFS_ART_MISSING; }
+    void *buf = memalign(32, (size_t)need);
+    if (!buf) {
+        debugf("[SPRITE] insufficient aligned RAM for %s (%d bytes)\n", path, need);
+        fclose(f);
+        return DFS_ART_NO_MEMORY;
+    }
+    sz = (int)file_size;
+    bool ok = asset_loadf_into(f, &sz, buf, &need);
+    fclose(f);
+    if (!ok) { free(buf); return DFS_ART_NO_MEMORY; }
+
+    sprite_t *spr = sprite_load_buf(buf, sz);
+    if (!spr) { free(buf); return DFS_ART_MISSING; }
+    spr->flags |= SPRITE_FLAGS_OWNEDBUFFER;
+    *out = spr;
+    return DFS_ART_LOADED;
+}
+
+sprite_t *ui_components_try_sprite(const char *path) {
+    sprite_t *spr;
+    load_dfs_sprite(path, &spr);
+    return spr;
+}
+
 static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code, file_image_type_t t, bool exact_only) {
     const char *tn = dfs_type_name(t);
     if (!tn) return DFS_ART_MISSING;
@@ -243,37 +283,12 @@ static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_c
     for (int i = 0; i < no; i++) {
         snprintf(path, sizeof(path), DFS_BOXART_DIRECTORY"/%c%c%c%c/%s.sprite",
                  game_code[0], game_code[1], game_code[2], order[i], tn);
-        FILE *f = fopen(path, "rb");
-        if (!f) continue;
-        setbuf(f, NULL);
-        if (fseek(f, 0, SEEK_END) != 0) { fclose(f); continue; }
-        long file_size = ftell(f);
-        if (file_size <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); continue; }
-
-        /* libdragon's sprite_load -> asset_load asserts on allocation failure.
-           Query the exact in-place decompression requirement, including margin,
-           then allocate the aligned buffer ourselves so OOM is recoverable. */
-        int sz = (int)file_size;
-        int need = 0;
-        (void)asset_loadf_into(f, &sz, NULL, &need);
-        if (need <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); continue; }
+        sprite_t *spr;
+        dfs_art_result_t result = load_dfs_sprite(path, &spr);
+        if (result == DFS_ART_MISSING) continue;
+        if (result != DFS_ART_LOADED) return result;
         surface_t *s = calloc(1, sizeof(surface_t));
-        if (!s) { fclose(f); return DFS_ART_NO_MEMORY; }
-        void *buf = memalign(32, (size_t)need);
-        if (!buf) {
-            debugf("[BOXART] insufficient aligned RAM for %s (%d bytes)\n", path, need);
-            free(s);
-            fclose(f);
-            return DFS_ART_NO_MEMORY;
-        }
-        sz = (int)file_size;
-        int capacity = need;
-        bool ok = asset_loadf_into(f, &sz, buf, &capacity);
-        fclose(f);
-        if (!ok) { free(buf); free(s); return DFS_ART_NO_MEMORY; }
-
-        sprite_t *spr = sprite_load_buf(buf, sz);
-        spr->flags |= SPRITE_FLAGS_OWNEDBUFFER;
+        if (!s) { sprite_free(spr); return DFS_ART_NO_MEMORY; }
         *s = sprite_get_pixels(spr);
         b->loading = false;
         b->sprite = spr;

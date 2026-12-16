@@ -1,4 +1,4 @@
-name: N64ever-LNR v0.1.1-beta.3 FULL screensaver test
+name: N64ever-LNR v0.1.1-beta.3-r2 FULL input and 4 MiB boot test
 
 on:
   workflow_dispatch:
@@ -8,6 +8,7 @@ on:
       - '.github/workflows/build-n64ever-screensaver-beta3.yml'
       - 'src/menu/views/games_grid.c'
       - 'src/menu/ui_components/boxart.c'
+      - 'src/menu/ui_components/background.c'
       - 'src/menu/ui_components.h'
       - 'src/menu/menu.c'
       - 'src/menu/screensaver_controls.h'
@@ -18,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: n64ever-lnr-v0.1.1-beta.3
+  group: n64ever-lnr-v0.1.1-beta.3-r2
   cancel-in-progress: false
 
 jobs:
@@ -27,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      LNR_VERSION: 'v0.1.1-beta.3'
+      LNR_VERSION: 'v0.1.1-beta.3-r2'
       LNR_VARIANT: 'FULL'
       BAKE_BOXART: '1'
       TESTED_ALPHA: 'df013f6f00b889c75f84b99160278418fc30ece4'
@@ -42,13 +43,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify pinned beta.2 ancestry and scoped screensaver changes
+      - name: Verify pinned beta.2 ancestry and scoped input and startup changes
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$TESTED_ALPHA" HEAD
           git merge-base --is-ancestor "$BASE_BETA" HEAD
-          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c' ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/menu.c' ':(exclude)src/menu/screensaver_controls.h'
+          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c' ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components/background.c' ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/menu.c' ':(exclude)src/menu/screensaver_controls.h'
           git diff --stat "$BASE_BETA" HEAD -- src Makefile tests
           test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
           git submodule status --recursive
@@ -126,8 +127,8 @@ jobs:
           printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nSource commit: %s\nHardware-tested alpha baseline: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TESTED_ALPHA" > dist/VERSION.txt
           cp BUILD-SOURCE.txt dist/SOURCE_COMMIT.txt
           cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md RELEASE-NOTES.md README.md README-upstream.md dist/
-          printf '%s\n' 'SummerCart64 FULL beta. 4 MiB / Jumper Pak cache change remains untested on hardware.' 'Back up sc64menu.n64, menu/ and save files. Copy sc64menu.n64 to the root of the microSD.' '' 'Beta FULL para SummerCart64. Cambio de cache en 4 MiB pendiente de pruebas en hardware real.' 'Haz copia de seguridad de sc64menu.n64, menu/ y partidas. Copia sc64menu.n64 a la raiz de la microSD.' '' 'Complete installation / Instalacion completa: README.md and RELEASE-NOTES.md.' > dist/README.txt
-          (cd dist && sha256sum sc64menu.n64 > SHA256SUMS.txt)
+          printf '%s\n' 'SummerCart64 FULL beta. 4 MiB skips boot images. Real hardware tests pending.' 'Back up sc64menu.n64, menu/ and save files. Copy sc64menu.n64 to the root of the microSD.' '' 'Beta FULL para SummerCart64. Con 4 MiB se omite la imagen de inicio. Pendiente de pruebas en consola.' 'Haz copia de seguridad de sc64menu.n64, menu/ y partidas. Copia sc64menu.n64 a la raiz de la microSD.' '' 'Complete installation / Instalacion completa: README.md and RELEASE-NOTES.md.' > dist/README.txt
+          (cd dist && sha256sum sc64menu.n64 | tee SHA256SUMS.txt)
           (cd dist && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
           mv "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" release/
           (cd release && sha256sum ./*.zip ./*.tar.gz > SHA256SUMS.txt)
@@ -137,7 +138,7 @@ jobs:
       - name: Upload small FULL test ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.3-FULL-SC64
+          name: N64ever-LNR-v0.1.1-beta.3-r2-FULL-SC64
           path: dist/
           if-no-files-found: error
           retention-days: 90
@@ -145,7 +146,7 @@ jobs:
       - name: Upload corresponding source separately
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.3-source
-          path: release/N64ever-LNR-v0.1.1-beta.3-source.tar.gz
+          name: N64ever-LNR-v0.1.1-beta.3-r2-source
+          path: release/N64ever-LNR-v0.1.1-beta.3-r2-source.tar.gz
           if-no-files-found: error
           retention-days: 90

@@ -53,7 +53,8 @@ static surface_t *decode_png_sync(char *path, int max_w, int max_h) {
     while (!sync_done && guard++ < 1000000) {
         png_decoder_poll();
     }
-    return (sync_done && sync_err == PNG_OK) ? sync_surface : NULL;
+    if (!sync_done) { png_decoder_abort(); return NULL; }
+    return sync_err == PNG_OK ? sync_surface : NULL;
 }
 
 /**
@@ -67,54 +68,6 @@ typedef struct {
 } cache_metadata_t;
 
 static component_background_t *background = NULL;
-
-/**
- * @brief Load background image from cache file if available.
- *
- * @param c Pointer to the background component structure.
- */
-static void load_from_cache(component_background_t *c) {
-    if (!c->cache_location) {
-        return;
-    }
-
-    FILE *f;
-
-    if ((f = fopen(c->cache_location, "rb")) == NULL) {
-        return;
-    }
-
-    cache_metadata_t cache_metadata;
-
-    if (fread(&cache_metadata, sizeof(cache_metadata), 1, f) != 1) {
-        fclose(f);
-        return;
-    }
-
-    if (cache_metadata.magic != CACHE_METADATA_MAGIC || cache_metadata.width > DISPLAY_WIDTH || cache_metadata.height > DISPLAY_HEIGHT) {
-        fclose(f);
-        return;
-    }
-
-    c->image = calloc(1, sizeof(surface_t));
-    *c->image = surface_alloc(FMT_RGBA16, cache_metadata.width, cache_metadata.height);
-
-    if (cache_metadata.size != (c->image->height * c->image->stride)) {
-        surface_free(c->image);
-        free(c->image);
-        c->image = NULL;
-        fclose(f);
-        return;
-    }
-
-    if (fread(c->image->buffer, cache_metadata.size, 1, f) != 1) {
-        surface_free(c->image);
-        free(c->image);
-        c->image = NULL;
-    }
-
-    fclose(f);
-}
 
 /**
  * @brief Save background image to cache file.
@@ -207,43 +160,50 @@ static void display_list_free(void *arg) {
     rspq_block_free((rspq_block_t *) (arg));
 }
 
-/**
- * @brief Initialize the background component and load from cache.
- *
- * @param cache_location Path to the cache file location.
- */
-void ui_components_background_init(char *cache_location, bool decode_custom_splash) {
-    if (!background) {
-        background = calloc(1, sizeof(component_background_t));
-        background->cache_location = strdup(cache_location);
+/* Keep the runtime "set background" path. Normal views use a solid colour:
+   restoring background.data at boot consumed RAM for an unused surface. */
+void ui_components_background_init(char *cache_location, bool splash_enabled, bool decode_custom_splash) {
+    if (background) return;
+    background = calloc(1, sizeof(*background));
+    if (!background) return;
+    if (cache_location) background->cache_location = strdup(cache_location);
 
-        /* Derive the storage prefix (e.g. "sd:") from the cache path for the
-           /menu/custom/ overrides. */
+    /* 4 MiB: reserve memory for the actual menu. Do not change the stored
+       splash preferences when switching between Jumper and Expansion Pak. */
+    if (!splash_enabled || get_memory_size() < (8 << 20)) return;
+
+    if (decode_custom_splash) {
         char prefix[16] = "sd:";
         const char *colon = cache_location ? strchr(cache_location, ':') : NULL;
         if (colon) {
             size_t plen = (size_t)(colon - cache_location + 1);
             if (plen < sizeof(prefix)) { memcpy(prefix, cache_location, plen); prefix[plen] = '\0'; }
         }
+        char splash_path[160];
+        snprintf(splash_path, sizeof(splash_path), "%s/menu/n64ever/splash.png", prefix);
+        background->splash_override = decode_png_sync(splash_path, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    }
+    if (!background->splash_override)
+        background->splash_sprite = ui_components_try_sprite(BUILTIN_SPLASH_SPRITE);
+}
 
-        /* A user background.png is no longer rendered by any normal view (the grid,
-           browser, file info and credits all clear to a solid colour -- only the boot
-           splash uses an image). So we deliberately do NOT decode menu/n64ever/background.png
-           at boot: this gracefully ignores a leftover background.png from an older version
-           and skips a slow 640x480 PNG decode on every boot. A runtime "set as background"
-           still restores from the cache. */
-        load_from_cache(background);
-        prepare_background(background);
+bool ui_components_background_has_splash(void) {
+    return background && (background->splash_sprite || background->splash_override);
+}
 
-        /* Boot splash: built-in N64ever sprite, overridable by /menu/n64ever/splash.png. */
-        background->splash_sprite = sprite_load(BUILTIN_SPLASH_SPRITE);
-        /* Only decode the SD splash override when Custom Splash is actually enabled --
-           a 640x480 synchronous PNG decode at boot is slow, and pointless if unused. */
-        if (decode_custom_splash) {
-            char splash_path[160];
-            snprintf(splash_path, sizeof(splash_path), "%s/menu/n64ever/splash.png", prefix);
-            background->splash_override = decode_png_sync(splash_path, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-        }
+void ui_components_background_release_splash(void) {
+    if (!ui_components_background_has_splash()) return;
+    /* The last submitted frame can still reference the texture. */
+    rspq_wait();
+    if (background->splash_sprite) {
+        sprite_free(background->splash_sprite);
+        background->splash_sprite = NULL;
+    }
+    if (background->splash_override) {
+        surface_free(background->splash_override);
+        free(background->splash_override);
+        background->splash_override = NULL;
+        sync_surface = NULL;
     }
 }
 
@@ -261,15 +221,7 @@ void ui_components_background_free(void) {
             rdpq_call_deferred(display_list_free, background->image_display_list);
             background->image_display_list = NULL;
         }
-        if (background->splash_sprite) {
-            sprite_free(background->splash_sprite);
-            background->splash_sprite = NULL;
-        }
-        if (background->splash_override) {
-            surface_free(background->splash_override);
-            free(background->splash_override);
-            background->splash_override = NULL;
-        }
+        ui_components_background_release_splash();
         if (background->cache_location) {
             free(background->cache_location);
         }

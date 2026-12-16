@@ -201,17 +201,13 @@ static bool         splash_shown        = false; /* true after first display; ne
    alternate rows in opposite directions, recycling tiles with fresh random art as
    they leave the screen (infinite). Engages after the Screensaver Timer idle period
    (ss_idle_timeout_ms) of no input on the plain grid, OR by holding L+R for SS_LR_MS.
-   Any input wakes it. The real
-   cursor/scroll are saved on entry and restored on wake. The favorites cover cache
-   is freed on entry to make room (it reloads lazily on wake). Timers are WALL-CLOCK
-   (get_ticks_ms): the grid framerate varies, so a frame counter under-counted and the
-   L+R hold never completed. Tiles load from the baked DFS art (rom:), one per frame,
-   with staggered row phases so the decode load never spikes. */
+   Any input wakes it. The gallery shares its cover budget with the saver.
+   Use CPU ticks between samples: neither frame rate nor the shared wall clock
+   determines the timeout. Each frame loads at most one integrated image. */
 static bool     ss_active       = false;
-static uint64_t ss_idle_last_ms = 0;   /* wall-clock ms of last actual input */
+static ss_timer_t ss_timer;
 static int      ss_saved_sel    = -1;  /* cursor saved on entry (restored on wake) */
 static int      ss_saved_scroll = 0;
-static ss_chord_t ss_chord = { .port = -1 };
 static int      ss_manual_port = -1;  /* ignore only residual L/R until released */
 static uint64_t ss_next_load_ms = 0;  /* failed-load backoff */
 static uint32_t ss_rng         = 0x4D5A0001u;
@@ -1924,8 +1920,7 @@ static void draw_inspect(menu_t *menu) {
             char lp[64];
             snprintf(lp, sizeof(lp), "rom:/boxart/%c%c%c%c/logo.sprite",
                      e->game_code[0], e->game_code[1], e->game_code[2], e->game_code[3]);
-            FILE *lf = fopen(lp, "rb");
-            if (lf) { fclose(lf); inspect_logo = sprite_load(lp); }
+            inspect_logo = ui_components_try_sprite(lp);
             inspect_logo_fav = fav_i;
         }
         if (inspect_logo) {
@@ -3308,7 +3303,7 @@ static bool ss_activate(menu_t *menu, int manual_port) {
     }
     ss_manual_port = manual_port;
     ss_active = true;
-    ss_chord_reset(&ss_chord);
+    ss_timer_reset(&ss_timer);
     debugf("[SCREENSAVER] start: %d indexed assets, %d retained gallery covers, %d rows\n",
            ss_index_count, retained, ss_rows);
     return true;
@@ -3321,8 +3316,7 @@ static void ss_deactivate(void) {
     if (total_rows > 0 && scroll_row > total_rows - 1) scroll_row = total_rows - 1;
     if (scroll_row < 0) scroll_row = 0;
     ss_active = false;
-    ss_idle_last_ms = get_ticks_ms();
-    ss_chord_reset(&ss_chord);
+    ss_timer_reset(&ss_timer);
     ss_saved_sel = -1;
     ensure_visible();
 }
@@ -3472,8 +3466,12 @@ static void process(menu_t *menu) {
     /* -------- Screensaver: real controller activity, not auto-repeat -------- */
     {
         ss_input_t input = ss_read_input();
-        uint64_t now = get_ticks_ms();
-        if (!ss_idle_last_ms || input.any) ss_idle_last_ms = now;
+        /* Honor navigation already emitted by actions_update as well as the
+           four raw pads. No direction may coincide with either trigger. */
+        if (menu->actions.go_up || menu->actions.go_down ||
+            menu->actions.go_left || menu->actions.go_right || menu->actions.go_fast) {
+            input.any = input.other = true;
+        }
 
         bool enabled = menu->settings.screensaver_mode != SCREENSAVER_OFF;
         bool eligible = ss_plain_grid() && !gs_pending && !gs_working;
@@ -3486,27 +3484,17 @@ static void process(menu_t *menu) {
                 ss_step(menu);
                 return;
             }
-        } else if (enabled && eligible) {
+        } else {
             int port = ss_exact_chord(&input);
-            bool triggered = ss_chord_step(&ss_chord, port, now);
-            if (port >= 0) {
-                /* Suppress tab changes only while the exact chord is held.
-                   All actual input, including this chord, resets idle time. */
+            bool triggered = ss_timer_step(&ss_timer, &input, enabled && eligible,
+                                           TICKS_READ(), TICKS_PER_SECOND / 1000u,
+                                           ss_idle_timeout_ms(menu));
+            if (enabled && eligible && port >= 0) {
                 menu->actions.lz_context = false;
                 menu->actions.tab_next = false;
                 menu->actions.tab_prev = false;
-                if (triggered) {
-                    if (ss_activate(menu, port)) return;
-                    ss_chord_reset(&ss_chord);
-                    ss_idle_last_ms = now;
-                }
-            } else if (!input.any && now - ss_idle_last_ms >= ss_idle_timeout_ms(menu)) {
-                if (ss_activate(menu, -1)) return;
-                ss_idle_last_ms = now;  /* missing index / low memory: don't retry per frame */
             }
-        } else {
-            ss_chord_reset(&ss_chord);
-            ss_idle_last_ms = now;   /* no idle countdown during menus/scans */
+            if (triggered && ss_activate(menu, port)) return;
         }
     }
 
@@ -4500,7 +4488,7 @@ void view_games_grid_init(menu_t *menu) {
     inspect_fav_i_cached = -1;
     if (inspect_logo) { sprite_free(inspect_logo); inspect_logo = NULL; }
     inspect_logo_fav     = -1;
-    splash_active        = menu->settings.splash_enabled && !is_reopen && !splash_shown;
+    splash_active        = !is_reopen && !splash_shown && ui_components_background_has_splash();
 
     /* Importing /Favorites used to run here on EVERY boot -- an O(files x list) scan that
        was the ~33 s grid-side boot cost. It's now opt-in from the empty greeting (press S/Z
@@ -4604,8 +4592,7 @@ void view_games_grid_init(menu_t *menu) {
 
     /* Never start inside the screensaver; reset the idle clock on every grid entry. */
     ss_active       = false;
-    ss_idle_last_ms = 0;   /* re-initialized to "now" on the next process() frame */
-    ss_chord_reset(&ss_chord);
+    ss_timer_reset(&ss_timer);
     ss_manual_port  = -1;
     ss_saved_sel    = -1;
 }
@@ -4636,5 +4623,6 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
     if (sel_enter_t > 1.0f) sel_enter_t = 1.0f;
 
     draw(menu, display);
+    if (!splash_active) ui_components_background_release_splash();
     maybe_background_load(menu);
 }

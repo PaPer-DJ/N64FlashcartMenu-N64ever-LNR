@@ -202,7 +202,8 @@ static void menu_init (boot_params_t *boot_params) {
     directory_create(path_get(path));
 
     path_push(path, BACKGROUND_CACHE_FILE);
-    ui_components_background_init(path_get(path), menu->settings.custom_splash_enabled);
+    ui_components_background_init(path_get(path), menu->settings.splash_enabled,
+                                  menu->settings.custom_splash_enabled);
 
     /* Display + splash image are ready: paint the boot splash now, then run the
        (potentially slow) favorites/history load behind it -- previously this load
@@ -434,6 +435,9 @@ void menu_run (boot_params_t *boot_params) {
                 /* Even an unexpected view change must release the marquee. */
                 if (menu->mode == MENU_MODE_GAMES_GRID || menu->mode == MENU_MODE_CREDITS)
                     view_grid_screensaver_end(menu);
+                /* First-run credits or ROM boot can bypass the splash overlay. */
+                if (menu->next_mode != MENU_MODE_STARTUP && menu->next_mode != MENU_MODE_GAMES_GRID)
+                    ui_components_background_release_splash();
                 menu->mode = menu->next_mode;
 
                 view_t *next_view = menu_get_view(menu->next_mode);

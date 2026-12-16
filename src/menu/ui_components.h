@@ -224,12 +224,17 @@ void ui_components_actions_bar_text_draw(menu_font_type_t style, rdpq_align_t al
  */
 void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const char *s, const char *c, const char *r);
 
+/** Optional ROM image. On success the caller owns the sprite. */
+sprite_t *ui_components_try_sprite(const char *path);
+
 /**
  * @brief Initialize the background component.
  * 
  * @param cache_location Location of the cache.
  */
-void ui_components_background_init(char *cache_location, bool decode_custom_splash);
+void ui_components_background_init(char *cache_location, bool splash_enabled, bool decode_custom_splash);
+bool ui_components_background_has_splash(void);
+void ui_components_background_release_splash(void);
 
 /**
  * @brief Free the background component resources.
