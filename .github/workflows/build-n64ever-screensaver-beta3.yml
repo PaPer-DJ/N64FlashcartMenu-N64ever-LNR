@@ -1,4 +1,4 @@
-name: N64ever-LNR v0.1.1-beta.3-r3 FULL Jumper Pak list memory test
+name: N64ever-LNR v0.1.1-beta.3-r4 FULL Jumper Pak cover cache test
 
 on:
   workflow_dispatch:
@@ -22,13 +22,16 @@ on:
       - 'tests/bookkeeping_test.c'
       - 'tests/host/libdragon.h'
       - 'tests/host/fatfs/ff.h'
+      - 'src/menu/cover_cache.h'
+      - 'tests/cover_cache_test.c'
+      - 'tests/cover_assets_test.c'
       - 'Makefile'
 
 permissions:
   contents: read
 
 concurrency:
-  group: n64ever-lnr-v0.1.1-beta.3-r3
+  group: n64ever-lnr-v0.1.1-beta.3-r4
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      LNR_VERSION: 'v0.1.1-beta.3-r3'
+      LNR_VERSION: 'v0.1.1-beta.3-r4'
       LNR_VARIANT: 'FULL'
       BAKE_BOXART: '1'
       TESTED_ALPHA: 'df013f6f00b889c75f84b99160278418fc30ece4'
@@ -58,7 +61,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$TESTED_ALPHA" HEAD
           git merge-base --is-ancestor "$BASE_BETA" HEAD
-          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c' ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components/background.c' ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/menu.c' ':(exclude)src/menu/screensaver_controls.h' ':(exclude)src/menu/bookkeeping.c' ':(exclude)src/menu/bookkeeping.h' ':(exclude)src/menu/path.c' ':(exclude)src/menu/path.h' ':(exclude)src/menu/library.c' ':(exclude)src/menu/views/browser.c'
+          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c' ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components/background.c' ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/menu.c' ':(exclude)src/menu/screensaver_controls.h' ':(exclude)src/menu/bookkeeping.c' ':(exclude)src/menu/bookkeeping.h' ':(exclude)src/menu/path.c' ':(exclude)src/menu/path.h' ':(exclude)src/menu/library.c' ':(exclude)src/menu/views/browser.c' ':(exclude)src/menu/cover_cache.h'
           git diff --stat "$BASE_BETA" HEAD -- src Makefile tests
           test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
           git submodule status --recursive
@@ -75,6 +78,13 @@ jobs:
           set -euo pipefail
           cc -std=gnu99 -Wall -Wextra -Werror -I tests/host -I src -fsanitize=address,undefined -no-pie tests/bookkeeping_test.c -o "$RUNNER_TEMP/bookkeeping-test"
           "$RUNNER_TEMP/bookkeeping-test"
+
+      - name: Test thumbnail slots, filtering and reuse under sanitizers
+        run: |
+          set -euo pipefail
+          cc -std=gnu11 -Wall -Wextra -Werror -I src/menu -fsanitize=address,undefined -no-pie tests/cover_cache_test.c -o "$RUNNER_TEMP/cover-cache-test"
+          "$RUNNER_TEMP/cover-cache-test"
+          cc -std=gnu11 -O2 -I src/menu -idirafter libdragon/include tests/cover_assets_test.c -o "$RUNNER_TEMP/cover-assets-test"
 
       - name: Import pinned artwork inputs
         run: |
@@ -122,6 +132,11 @@ jobs:
           print(f'Validated all {len(records)} exact baked artwork entries, no missing/duplicate records')
           PY
 
+      - name: Decode all baked sprites and check Jumper Pak in-place capacity
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/cover-assets-test" filesystem/boxart/*/*.sprite
+
       - name: Verify and package release assets
         run: |
           set -euo pipefail
@@ -142,7 +157,7 @@ jobs:
           printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nSource commit: %s\nHardware-tested alpha baseline: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TESTED_ALPHA" > dist/VERSION.txt
           cp BUILD-SOURCE.txt dist/SOURCE_COMMIT.txt
           cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md RELEASE-NOTES.md README.md README-upstream.md dist/
-          printf '%s\n' 'SummerCart64 FULL beta. 4 MiB boot and list memory fix. Hardware test pending.' 'Back up sc64menu.n64, menu/ and save files. Copy sc64menu.n64 to the root of the microSD.' '' 'Beta FULL para SummerCart64. Con 4 MiB se omite la imagen de inicio y se reduce la memoria al leer favoritos e historial. Pendiente de pruebas en consola.' 'Haz copia de seguridad de sc64menu.n64, menu/ y partidas. Copia sc64menu.n64 a la raiz de la microSD.' '' 'Complete installation / Instalacion completa: README.md and RELEASE-NOTES.md.' > dist/README.txt
+          printf '%s\n' 'SummerCart64 FULL beta. 4 MiB integrated gallery thumbnails. Hardware test pending.' 'Back up sc64menu.n64, menu/ and save files. Copy sc64menu.n64 to the root of the microSD.' '' 'Beta FULL para SummerCart64. Con 4 MiB se usan miniaturas para la galeria y el salvapantallas. Pendiente de pruebas en consola.' 'Haz copia de seguridad de sc64menu.n64, menu/ y partidas. Copia sc64menu.n64 a la raiz de la microSD.' '' 'Complete installation / Instalacion completa: README.md and RELEASE-NOTES.md.' > dist/README.txt
           (cd dist && sha256sum sc64menu.n64 | tee SHA256SUMS.txt)
           (cd dist && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
           mv "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" release/
@@ -153,7 +168,7 @@ jobs:
       - name: Upload small FULL test ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.3-r3-FULL-SC64
+          name: N64ever-LNR-v0.1.1-beta.3-r4-FULL-SC64
           path: dist/
           if-no-files-found: error
           retention-days: 90
@@ -161,7 +176,7 @@ jobs:
       - name: Upload corresponding source separately
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.3-r3-source
-          path: release/N64ever-LNR-v0.1.1-beta.3-r3-source.tar.gz
+          name: N64ever-LNR-v0.1.1-beta.3-r4-source
+          path: release/N64ever-LNR-v0.1.1-beta.3-r4-source.tar.gz
           if-no-files-found: error
           retention-days: 90

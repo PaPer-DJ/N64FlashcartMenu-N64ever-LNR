@@ -8,6 +8,7 @@
 #include <string.h>
 #include <malloc.h>
 #include <asset.h>
+#include <errno.h>
 
 #include "../ui_components.h"
 #include "../path.h"
@@ -213,62 +214,60 @@ static bool try_png(component_boxart_t *b, char *png_path, int max_w, int max_h)
     return false;
 }
 
-/* Attempt to load a built-in ROM DFS sprite for the given code+type.
-   The baked art library is keyed mostly by US (E) game codes, but users often run
-   PAL/JP dumps (same game, different 4th region byte). So if the ROM's exact code
-   has no baked art, fall back to other region variants of the same title (the first
-   three code chars identify the game). A region-mismatched cover beats no cover. */
-/* Distinguish a missing asset from memory pressure. Do not trigger an SD
-   fallback merely because an existing ROM sprite cannot be allocated. */
-typedef enum {
-    DFS_ART_MISSING,
-    DFS_ART_LOADED,
-    DFS_ART_NO_MEMORY
-} dfs_art_result_t;
+static cover_tile_t thumb_pool[COVER_SLOT_COUNT];
 
-/* All optional ROM images, including the boot screen and the inspect logo,
-   must tolerate a failed allocation. sprite_load() asserts in that case. */
-static dfs_art_result_t load_dfs_sprite(const char *path, sprite_t **out) {
+/* Optional sprites must tolerate allocation failure. On a Jumper Pak the
+   gallery decodes straight into the shared workspace, so even the first
+   image doesn't require a large free heap block. The pointer is borrowed
+   until try_dfs_sprite copies its pixels. No RDP command sees scratch. */
+static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, cover_scratch_t *scratch) {
     *out = NULL;
     FILE *f = fopen(path, "rb");
-    if (!f) return DFS_ART_MISSING;
+    if (!f) return errno == ENOMEM ? COVER_RAM : COVER_MISSING;
     setbuf(f, NULL);
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return DFS_ART_MISSING; }
-    long file_size = ftell(f);
-    if (file_size <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return DFS_ART_MISSING; }
+    int file_size = cover_file_size(f);
+    if (!file_size) { fclose(f); return COVER_READ; }
 
-    /* Ask libdragon for the full in-place decompression capacity first. */
-    int sz = (int)file_size;
+    int sz = file_size;
     int need = 0;
-    (void)asset_loadf_into(f, &sz, NULL, &need);
-    if (need <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return DFS_ART_MISSING; }
-    void *buf = memalign(32, (size_t)need);
-    if (!buf) {
-        debugf("[SPRITE] insufficient aligned RAM for %s (%d bytes)\n", path, need);
-        fclose(f);
-        return DFS_ART_NO_MEMORY;
+    void *buf;
+    if (scratch) {
+        buf = scratch->bytes;
+        need = sizeof(scratch->bytes);
+    } else {
+        /* Full-size assets use the exact aligned decompression capacity. */
+        (void)asset_loadf_into(f, &sz, NULL, &need);
+        if (need <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return COVER_READ; }
+        buf = memalign(32, (size_t)need);
+        if (!buf) { fclose(f); return COVER_RAM; }
+        sz = file_size;
     }
-    sz = (int)file_size;
     bool ok = asset_loadf_into(f, &sz, buf, &need);
     fclose(f);
-    if (!ok) { free(buf); return DFS_ART_NO_MEMORY; }
-
+    if (!ok || sz < (int)sizeof(sprite_t) || sz > need) {
+        if (!scratch) free(buf);
+        return ok ? COVER_READ : COVER_RAM;
+    }
     sprite_t *spr = sprite_load_buf(buf, sz);
-    if (!spr) { free(buf); return DFS_ART_MISSING; }
-    spr->flags |= SPRITE_FLAGS_OWNEDBUFFER;
+    if (!spr) {
+        if (!scratch) free(buf);
+        return COVER_FORMAT;
+    }
+    if (!scratch) spr->flags |= SPRITE_FLAGS_OWNEDBUFFER;
     *out = spr;
-    return DFS_ART_LOADED;
+    return COVER_OK;
 }
 
 sprite_t *ui_components_try_sprite(const char *path) {
     sprite_t *spr;
-    load_dfs_sprite(path, &spr);
+    load_dfs_sprite(path, &spr, NULL);
     return spr;
 }
 
-static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code, file_image_type_t t, bool exact_only) {
+static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code,
+                                     file_image_type_t t, bool exact_only, cover_scratch_t *scratch) {
     const char *tn = dfs_type_name(t);
-    if (!tn) return DFS_ART_MISSING;
+    if (!tn) return COVER_MISSING;
 
     /* Attempt order: the ROM's own region first, then the common region bytes. */
     static const char region_candidates[] = { 'E', 'P', 'J', 'U', 'A', 'X', 'F', 'D', 'I', 'S' };
@@ -284,18 +283,36 @@ static dfs_art_result_t try_dfs_sprite(component_boxart_t *b, const char *game_c
         snprintf(path, sizeof(path), DFS_BOXART_DIRECTORY"/%c%c%c%c/%s.sprite",
                  game_code[0], game_code[1], game_code[2], order[i], tn);
         sprite_t *spr;
-        dfs_art_result_t result = load_dfs_sprite(path, &spr);
-        if (result == DFS_ART_MISSING) continue;
-        if (result != DFS_ART_LOADED) return result;
-        surface_t *s = calloc(1, sizeof(surface_t));
-        if (!s) { sprite_free(spr); return DFS_ART_NO_MEMORY; }
-        *s = sprite_get_pixels(spr);
+        cover_result_t result = load_dfs_sprite(path, &spr, scratch);
+        if (result == COVER_MISSING) continue;
+        if (result != COVER_OK) return result;
+        surface_t *s = calloc(1, sizeof(*s));
+        if (!s) {
+            if (!scratch) sprite_free(spr);
+            return COVER_RAM;
+        }
+        surface_t pixels = sprite_get_pixels(spr);
+        if (scratch) {
+            cover_tile_t *tile = cover_acquire(thumb_pool);
+            if (!tile) { free(s); return COVER_RAM; }
+            if (surface_get_format(&pixels) != FMT_RGBA16 ||
+                !cover_resize(tile, pixels.buffer, pixels.width, pixels.height, pixels.stride / 2)) {
+                cover_release(tile);
+                free(s);
+                return COVER_FORMAT;
+            }
+            data_cache_hit_writeback(tile->pixels, sizeof(tile->pixels));
+            *s = surface_make_linear(tile->pixels, FMT_RGBA16, tile->width, tile->height);
+            b->tile = tile;
+        } else {
+            *s = pixels;
+            b->sprite = spr;
+        }
+        b->image = s;
         b->loading = false;
-        b->sprite = spr;
-        b->image = s; /* surface struct only; pixel buffer is owned by the sprite */
-        return DFS_ART_LOADED;
+        return COVER_OK;
     }
-    return DFS_ART_MISSING;
+    return COVER_MISSING;
 }
 
 /* Attempt to load an SD-card metadata-folder PNG for the given code+type. `stem` (the ROM's own
@@ -362,11 +379,15 @@ int ui_components_boxart_alpha_threshold(const component_boxart_t *b) {
 }
 
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom) {
-    component_boxart_t *b;
+    cover_request_t request = { .allow_png = true };
+    return ui_components_boxart_init_grid(storage_prefix, game_code, rom_title, rom_path_hint,
+                                           current_image_view, use_custom, &request);
+}
 
-    if ((b = calloc(1, sizeof(component_boxart_t))) == NULL) {
-        return NULL;
-    }
+component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom, cover_request_t *request) {
+    request->result = COVER_OK;
+    component_boxart_t *b = calloc(1, sizeof(*b));
+    if (!b) { request->result = COVER_RAM; return NULL; }
     b->loading = true;
     b->is_dd = (game_code && (game_code[0] == 'D' || game_code[0] == 'E'));  /* 64DD disk/expansion */
 
@@ -407,7 +428,7 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
         /* 1. Custom-folder PNG override (beats built-in art). Gated by the
            "Use custom files" setting — skipping these SD probes when off is a big
            speed win, since they almost always miss. */
-        if (use_custom && stem[0]) {
+        if (request->allow_png && use_custom && stem[0]) {
             char cpath[400];
             const char *suf = custom_type_suffix(t);
             if (suf) {
@@ -419,27 +440,33 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
         }
 
         /* 2. Built-in ROM DFS sprite (special-edition redirect applied). */
-        dfs_art_result_t dfs_result = try_dfs_sprite(b, dfs_code, t, false);
-        if (dfs_result == DFS_ART_LOADED) return b;
-        if (dfs_result == DFS_ART_NO_MEMORY) { free(b); return NULL; }
+        cover_result_t result = try_dfs_sprite(b, dfs_code, t, false, request->scratch);
+        if (result == COVER_OK) return b;
+        if (result != COVER_MISSING) {
+            request->result = result;
+            free(b);
+            return NULL;
+        }
 
         /* 3. SD-card metadata-folder PNG. */
-        if (try_metadata_png(b, storage_prefix, game_code, rom_title, stem, t)) return b;
+        if (request->allow_png &&
+            try_metadata_png(b, storage_prefix, game_code, rom_title, stem, t)) return b;
     }
 
+    request->result = COVER_MISSING;
     free(b);
     return NULL;
 }
 
 /* Screensaver-only exact ROM lookup: never calls custom or SD metadata
    loaders, the PNG decoder, or the per-game INI system. */
-component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type) {
+component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type, cover_scratch_t *scratch) {
     if (!game_code || !game_code[0]) return NULL;
     component_boxart_t *b = calloc(1, sizeof(*b));
     if (!b) return NULL;
     b->type = type;
     b->is_dd = game_code[0] == 'D' || game_code[0] == 'E';
-    if (try_dfs_sprite(b, game_code, type, true) == DFS_ART_LOADED) return b;
+    if (try_dfs_sprite(b, game_code, type, true, scratch) == COVER_OK) return b;
     free(b);
     return NULL;
 }
@@ -452,7 +479,11 @@ void ui_components_boxart_free(component_boxart_t *b) {
         if (b->loading) {
             png_decoder_abort();
         }
-        if (b->sprite) {
+        if (b->tile) {
+            /* The tile owns fixed pixel storage. Only the view is heap allocated. */
+            cover_release(b->tile);
+            free(b->image);
+        } else if (b->sprite) {
             /* Sprite-backed: the surface struct references the sprite's buffer,
                so free only the struct here and release the sprite separately. */
             if (b->image) free(b->image);

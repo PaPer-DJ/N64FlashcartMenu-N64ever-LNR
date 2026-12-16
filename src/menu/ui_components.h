@@ -10,6 +10,7 @@
 #include <libdragon.h>
 #include "menu_state.h"
 #include "fonts.h"
+#include "cover_cache.h"
 
 
 /** 
@@ -338,6 +339,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm);
 typedef struct {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< Pointer to the box art image (PNG-decoded or sprite view) */
+    cover_tile_t *tile; /**< Optional borrowed slot for Jumper Pak grid or marquee */
     sprite_t *sprite; /**< Backing sprite when loaded from the ROM DFS (NULL otherwise) */
     file_image_type_t type; /**< the image type that actually loaded (after the fallback chain) */
     bool is_dd; /**< true for a 64DD disk/expansion code (game_code[0] == 'D' or 'E') */
@@ -366,8 +368,11 @@ file_image_type_t ui_components_boxart_view_to_type(int view);
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom);
 
-/** Exact integrated sprite only; no SD-card fallback. */
-component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type);
+/** Gallery request with explicit RAM policy and a distinguishable failure reason. */
+component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom, cover_request_t *request);
+
+/** Exact integrated sprite only, no SD-card fallback. */
+component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type, cover_scratch_t *scratch);
 
 /**
  * @brief Free the box art component resources.
