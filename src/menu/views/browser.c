@@ -1400,7 +1400,8 @@ static void folder_fav_scan(void) {
         if (info.d_type != DT_DIR &&
             (file_has_extensions(info.d_name, n64_rom_extensions) ||
              file_has_extensions(info.d_name, disk_extensions))) {     /* include .ndd 64DD disks */
-            path_t *rom = path_clone_push(folder_fav_path, info.d_name);
+            path_t *rom = path_try_child(folder_fav_path, info.d_name);
+            if (!rom) break;
             /* Skip the entries the browser hides — esp. macOS "._<name>.z64"
                AppleDouble sidecars that share the ROM extension. */
             if (path_is_hidden(rom)) {
@@ -1450,8 +1451,8 @@ static void folder_fav_step(menu_t *menu, int chunk) {
                     rom_info_free_meta(&qi);
                 }
             }
-            bookkeeping_favorite_add_nosave(&menu->bookkeeping, rom, NULL,
-                is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM);
+            if (!bookkeeping_favorite_add_nosave(&menu->bookkeeping, rom, NULL,
+                is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM)) continue;
             if (code[0]) {
                 memcpy(menu->bookkeeping.favorite_items[0].game_code, code, 4);
                 menu->bookkeeping.favorite_items[0].game_code[4] = '\0';

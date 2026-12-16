@@ -44,12 +44,8 @@ static menu_t *menu;
 
 static bool interlaced = true;
 
-/* Data/migration schema version. BUMP this whenever a release should force a one-time
-   favorites/history wipe on the next boot (so migrating users start on a clean grid + the
-   greeting, and a stale carried-over list can't reference changed art codes or drag out boot).
-   It is DELIBERATELY independent of MENU_VERSION -- the user-facing build number can stay the
-   same across rebuilds while this still drives the migrate reset, gated by a per-version marker
-   file (menu/n64ever/.migrated.vN) so each bump fires the reset exactly once per user. */
+/* Keep the existing marker compatible with earlier builds. A missing
+   marker must never be treated as permission to erase user lists. */
 #define MENU_DATA_VERSION 1
 
 /**
@@ -218,44 +214,17 @@ static void menu_init (boot_params_t *boot_params) {
     rdpq_detach_show();
     bt_splash = get_ticks_ms();
 
-    /* Migrate reset: wipe favorites + history once so migrating users land on the empty-grid
-       greeting (which carries the how-to info), and a stale carried-over list can't drag out
-       boot or point at changed art codes. Gated by a DATA-VERSION marker file (.migrated.vN),
-       NOT the build number, so it fires exactly once per MENU_DATA_VERSION bump -- a user who
-       migrates from stock/an older build (or whose marker predates this version) gets the reset
-       on first boot, then never again. When it fires we also skip the legacy /menu/history.ini
-       migration so the lists stay empty. */
-    bool nuke_bk = false;
-    {
-        char marker[256];
-        snprintf(marker, sizeof(marker), "%smenu/n64ever/.migrated.v%d",
-                 menu->storage_prefix, MENU_DATA_VERSION);
-        /* CONFIRMED absent only. file_exists() reports false for an unreadable card too, and
-           acting on that unlinked the user's favorites.ini on a momentary SD read error -- the
-           marker is invisible for one boot and this reset fires as if they'd never migrated.
-           If we can't tell, do nothing: a migrating user keeping a stale list is recoverable,
-           a wiped favorites.ini is not. */
-        switch (file_presence(marker)) {
-            case FILE_PRESENCE_ABSENT: {
-                f_unlink(strip_fs_prefix(favorites_bk_path));
-                f_unlink(strip_fs_prefix(history_bk_path));
-                FILE *mk = fopen(marker, "wb");
-                if (mk) fclose(mk);
-                nuke_bk = true;
-                debugf("[MIGRATE] favorites/history reset for data v%d -> greeting\n", MENU_DATA_VERSION);
-                break;
-            }
-            case FILE_PRESENCE_UNKNOWN:
-                /* Don't write the marker either -- that would suppress a genuine reset later. */
-                debugf("[MIGRATE] marker unreadable; skipping reset to protect favorites/history\n");
-                break;
-            case FILE_PRESENCE_PRESENT:
-                break;
-        }
+    /* Preserve split files even after an interrupted first boot or when
+       the marker is missing. Do not import stale legacy data on first boot. */
+    char marker[256];
+    snprintf(marker, sizeof(marker), "%smenu/n64ever/.migrated.v%d",
+             menu->storage_prefix, MENU_DATA_VERSION);
+    menu->fresh_reset = file_presence(marker) == FILE_PRESENCE_ABSENT;
+    if (menu->fresh_reset) {
+        FILE *mk = fopen(marker, "wb");
+        if (mk) fclose(mk);
     }
-    menu->fresh_reset = nuke_bk;
-
-    bookkeeping_init(favorites_bk_path, history_bk_path, nuke_bk ? NULL : legacy_bk_path);
+    bookkeeping_init(favorites_bk_path, history_bk_path, menu->fresh_reset ? NULL : legacy_bk_path);
     bookkeeping_load(&menu->bookkeeping);
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;

@@ -27,6 +27,11 @@ typedef struct {
  */
 path_t *path_create(const char *string);
 
+/** Exact-size storage for persistent lists. NULL on allocation failure. */
+path_t *path_try_compact(const char *string);
+/** Like path_clone_push for a non-empty directory, without spare capacity. */
+path_t *path_try_child(path_t *dir, const char *name);
+
 /**
  * @brief Initialize a path object with a prefix and string
  * 

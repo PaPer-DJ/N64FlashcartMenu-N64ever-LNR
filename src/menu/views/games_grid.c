@@ -150,16 +150,16 @@ static uint32_t grid_art_clock = 0;
 static bool lib_scan_working = false;
 static int  lib_scan_tab     = -1;
 
-static int  fav_indices[FAVORITES_COUNT];
+static int16_t fav_indices[FAVORITES_COUNT];
 static int  fav_count = 0;
 
 /* ---- Flow layout, recomputed each frame from the favorites order ---- */
-static int  row_of[FAVORITES_COUNT];        /* flow row of each favorite */
-static int  xof[FAVORITES_COUNT];           /* tile x position */
-static int  wof[FAVORITES_COUNT];           /* tile width  */
-static int  hof[FAVORITES_COUNT];           /* tile height */
-static int  row_h[FAVORITES_COUNT + 1];     /* height of each flow row */
-static int  row_first[FAVORITES_COUNT + 1]; /* first favorite index of each row */
+static int16_t row_of[FAVORITES_COUNT];        /* flow row of each favorite */
+static int16_t xof[FAVORITES_COUNT];           /* tile x position */
+static int16_t wof[FAVORITES_COUNT];           /* tile width  */
+static int16_t hof[FAVORITES_COUNT];           /* tile height */
+static int16_t row_h[FAVORITES_COUNT + 1];     /* height of each flow row */
+static int16_t row_first[FAVORITES_COUNT + 1]; /* first favorite index of each row */
 static int  total_rows = 0;
 
 static void gm_invalidate_one_art(int fav_i, bool keep_info);   /* fwd decl (defined later) */
@@ -2570,9 +2570,10 @@ static int gm_name_casecmp(const char *a, const char *b) {
     return (unsigned char)gm_lc(*a) - (unsigned char)gm_lc(*b);
 }
 
-typedef struct { int idx; int empty; char key[48]; } gm_sort_ent_t;
+/* Slot indices (0..2047), rows and display coordinates fit in 16 bits. */
+_Static_assert(FAVORITES_COUNT < 32768, "grid index width");
+typedef struct { int16_t idx; bool empty; char key[48]; } gm_sort_ent_t;
 static gm_sort_ent_t      gm_sort_ents[FAVORITES_COUNT];
-static bookkeeping_item_t gm_sort_tmp[FAVORITES_COUNT];
 
 static int gm_sort_cmp(const void *a, const void *b) {
     const gm_sort_ent_t *x = a, *y = b;
@@ -2661,15 +2662,23 @@ static void gm_run_sort_az(menu_t *menu) {
         }
     }
     qsort(gm_sort_ents, FAVORITES_COUNT, sizeof(gm_sort_ent_t), gm_sort_cmp);
-    /* Permute the list to the sorted order (shallow move — each item's path
-       pointers travel exactly once). */
-    for (int i = 0; i < FAVORITES_COUNT; i++) {
-        gm_sort_tmp[i] = bk->favorite_items[gm_sort_ents[i].idx];
-        /* Capture the initial from the sort key, aligned with the new sorted order, so
-           A-Z C-jumps match exactly what the eye sees. */
-        az_letter[i]   = gm_sort_ents[i].empty ? '#' : first_initial(gm_sort_ents[i].key);
+    /* Apply the destination->source permutation in cycles. One temporary
+       item replaces a permanent second copy of the entire favorites array.
+       Mark each visited index as fixed, keeping the sorted keys intact. */
+    for (int i = 0; i < FAVORITES_COUNT; ++i) {
+        az_letter[i] = gm_sort_ents[i].empty ? '#' : first_initial(gm_sort_ents[i].key);
+        if (gm_sort_ents[i].idx == i) continue;
+        bookkeeping_item_t saved = bk->favorite_items[i];
+        int dst = i;
+        while (gm_sort_ents[dst].idx != i) {
+            int src = gm_sort_ents[dst].idx;
+            bk->favorite_items[dst] = bk->favorite_items[src];
+            gm_sort_ents[dst].idx = dst;
+            dst = src;
+        }
+        bk->favorite_items[dst] = saved;
+        gm_sort_ents[dst].idx = dst;
     }
-    memcpy(bk->favorite_items, gm_sort_tmp, sizeof(gm_sort_tmp));
     /* Persist each favorite's initial (so later boots skip the re-sort + re-reads) and count
        the real entries for the in-session cache-validity check. */
     az_letter_count = 0;
@@ -4062,6 +4071,11 @@ static void draw(menu_t *menu, surface_t *d) {
                                      "\n"
                                      "Z: File Browser");
         }
+    } else if (fav_count == 0 && bookkeeping_favorites_unavailable()) {
+        ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
+                                     "Could not load favorites.\n"
+                                     "The original file is protected.\n\n"
+                                     "Z: File Browser");
     } else if (fav_count == 0) {
         /* The greeting signoff flows through the rainbow like the inspect-border glow:
            recolour the spare style slots (STL_RAINBOW_BASE..+6 = ^07..^0D) every
@@ -4356,7 +4370,8 @@ static void gs_scan(menu_t *menu) {
         while (r == 0) {
             if (info.d_type != DT_DIR && info.d_name[0] != '.'   /* skip hidden + macOS ._ sidecars */
                 && file_has_extensions(info.d_name, auto_fav_rom_ext)) {
-                path_t *rom = path_clone_push(dir, info.d_name);
+                path_t *rom = path_try_child(dir, info.d_name);
+                if (!rom) break;
                 if (gs_total >= cap) {
                     int nc = cap ? cap * 2 : 64;
                     path_t **g = realloc(gs_roms, nc * sizeof(path_t *));
@@ -4398,7 +4413,7 @@ static void gs_step(menu_t *menu, int chunk) {
                 rom_info_free_meta(&qi);
             }
         }
-        bookkeeping_favorite_add_nosave(&menu->bookkeeping, rom, NULL, BOOKKEEPING_TYPE_ROM);
+        if (!bookkeeping_favorite_add_nosave(&menu->bookkeeping, rom, NULL, BOOKKEEPING_TYPE_ROM)) continue;
         if (code[0]) {   /* insert_top placed the new entry at index 0 */
             memcpy(menu->bookkeeping.favorite_items[0].game_code, code, 4);
             menu->bookkeeping.favorite_items[0].game_code[4] = '\0';
@@ -4520,7 +4535,7 @@ void view_games_grid_init(menu_t *menu) {
        the actual enumeration only runs when the user presses S/Z, so boot stays instant. */
     gs_pending = gs_working = gs_scanned = false;
     gs_can_scan = false;
-    if (grid_tab == 0 && fav_count == 0 && !is_reopen) {
+    if (grid_tab == 0 && fav_count == 0 && !is_reopen && !bookkeeping_favorites_unavailable()) {
         for (int di = 0; auto_fav_folder_names[di] && !gs_can_scan; di++) {
             path_t *d = path_init(menu->storage_prefix, "");
             path_push(d, (char *)auto_fav_folder_names[di]);

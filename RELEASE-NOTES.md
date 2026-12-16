@@ -1,10 +1,20 @@
-# N64ever-LNR v0.1.1-beta.3-r2 — Screensaver and Jumper Pak
+# N64ever-LNR v0.1.1-beta.3-r3 — Jumper Pak, favorites and history
 
 **Compilación experimental FULL para SummerCart64 / Experimental FULL test build**
 
 ## Español
 
-Esta revisión corrige el recuento de inactividad y la ruta de arranque que agotaba la memoria al cargar la presentación. Mantiene las mejoras de navegación de la beta.2, las 3.160 imágenes originales y la comprobación de memoria de 128 KiB en ambas configuraciones.
+**Novedades de r3 frente a r2**
+
+El informe de la consola con Jumper Pak situaba el bloqueo en la creación de rutas vacías al iniciar las listas. La r3 reserva espacio solo para las rutas que existen. Lee y guarda las listas por bloques, sin crear una segunda copia completa de los INI en RAM. Mantiene el límite de 2.048 favoritos y 64 entradas de historial. La ordenación alfabética reorganiza las entradas sin duplicar la lista entera.
+
+Si falla la lectura, el menú protege el archivo y bloquea la escritura de esa lista durante la sesión. Si se muestra «Could not load favorites», conserva la microSD tal cual e indica el tamaño de favorites.ini y history.ini. Una marca de migración ausente ya no provoca el borrado de las listas.
+
+**Prueba prioritaria**. Con la misma microSD, conserva una copia del menú y de tus datos. Sustituye solo sc64menu.n64. Arranca en frío con Jumper Pak, comprueba los favoritos y el historial, abre un juego, reinicia y verifica las listas. Repite con Expansion Pak. La validación en consola sigue pendiente.
+
+**Cambios de r2 que se conservan**
+
+La r2 cambió el temporizador y la carga de la presentación. Mantiene las mejoras de navegación de la beta.2, las 3.160 imágenes originales y la comprobación de memoria de 128 KiB en ambas configuraciones.
 
 - Con Jumper Pak (4 MiB) se omiten la presentación y su espera. Se conserva la preferencia para volver a usarla con Expansion Pak. Con 8 MiB se carga como máximo una imagen de inicio, se libera al terminar y se omite si está desactivada. No se restaura el antiguo fondo en caché al arrancar.
 - El temporizador cuenta desde la primera lectura sin actividad. Una dirección tiene prioridad incluso al cumplirse el plazo. Los intervalos sin lecturas de más de un segundo reinician la cuenta. El atajo utiliza el mismo reloj local.
@@ -21,6 +31,8 @@ Esta revisión corrige el recuento de inactividad y la ruta de arranque que agot
 **Pendiente:** validación en hardware real, activaciones repetidas, pruebas largas y 4 MiB. No se afirma que se haya demostrado o eliminado una fuga concreta en ejecución.
 
 ## English
+
+R3 uses exact-size paths and streaming list I/O for up to 2,048 favorites and 64 history entries. It protects unreadable lists from writeback, stages saves, and sorts in place. A missing migration marker no longer erases existing lists. Test a cold boot on the original card with the Jumper Pak, verify both lists and reboot after launching a game. Real hardware testing is pending.
 
 4 MiB systems skip the boot image and its delay without changing saved preferences. On 8 MiB systems the menu loads at most one enabled splash and releases it after use. Optional ROM sprites tolerate allocation failure. Idle and shortcut timing now use consecutive CPU counter samples, resetting after input or a long gap.
 

@@ -20,13 +20,47 @@
  * @param min_length Minimum length to accommodate.
  */
 static void path_resize (path_t *path, size_t min_length) {
-    path->capacity = min_length > PATH_CAPACITY_INITIAL ? min_length : PATH_CAPACITY_INITIAL;
-    size_t alignment = path->capacity % PATH_CAPACITY_ALIGNMENT;
-    if (alignment != (PATH_CAPACITY_ALIGNMENT - 1)) {
-        path->capacity += PATH_CAPACITY_ALIGNMENT - alignment;
-    }
-    path->buffer = realloc(path->buffer, (path->capacity + 1) * sizeof(char));
-    assert(path->buffer != NULL);
+    size_t root_offset = path->buffer ? (size_t)(path->root - path->buffer) : 0;
+    size_t capacity = min_length > PATH_CAPACITY_INITIAL ? min_length : PATH_CAPACITY_INITIAL;
+    capacity |= PATH_CAPACITY_ALIGNMENT - 1;
+    char *grown = realloc(path->buffer, capacity + 1);
+    assert(grown != NULL);
+    path->buffer = grown;
+    path->root = grown + root_offset;
+    path->capacity = capacity;
+}
+
+/* Persistent ROM paths rarely grow. Unlike path_create, neither allocation
+   asserts, so callers can reject a partial list without touching the SD. */
+static path_t *compact_alloc(size_t len) {
+    path_t *p = malloc(sizeof(*p));
+    if (!p) return NULL;
+    p->buffer = malloc(len + 1);
+    if (!p->buffer) { free(p); return NULL; }
+    p->capacity = len;
+    p->root = p->buffer;
+    return p;
+}
+
+path_t *path_try_compact(const char *string) {
+    if (!string) return NULL;
+    size_t len = strlen(string);
+    path_t *p = compact_alloc(len);
+    if (p) memcpy(p->buffer, string, len + 1);
+    return p;
+}
+
+path_t *path_try_child(path_t *dir, const char *name) {
+    size_t n = strlen(dir->buffer);
+    bool slash = !n || dir->buffer[n - 1] != '/';
+    if (*name == '/') name++;
+    path_t *p = compact_alloc(n + slash + strlen(name));
+    if (!p) return NULL;
+    memcpy(p->buffer, dir->buffer, n);
+    p->root += dir->root - dir->buffer;
+    if (slash) p->buffer[n++] = '/';
+    strcpy(p->buffer + n, name);
+    return p;
 }
 
 /**
@@ -176,7 +210,7 @@ void path_pop (path_t *path) {
  * @param string String to push to the path.
  */
 void path_push (path_t *path, char *string) {
-    if (path->buffer[strlen(path->buffer) - 1] != '/') {
+    if (!path->buffer[0] || path->buffer[strlen(path->buffer) - 1] != '/') {
         path_append(path, "/");
     }
     if (string[0] == '/') {

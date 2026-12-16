@@ -22,7 +22,7 @@ typedef enum {
 /** @brief Bookkeeping item structure */
 typedef struct {
     path_t *primary_path; /**< Primary path */
-    path_t *secondary_path; /**< Secondary path */
+    path_t *secondary_path; /**< Optional linked path, NULL if absent */
     bookkeeping_item_types_t bookkeeping_type; /**< Bookkeeping item type */
     char game_code[5];      /**< Cached 4-char ROM code (favorites; "" = unknown). Lets the
                                  grid skip the ROM header read on boot. */
@@ -60,6 +60,9 @@ void bookkeeping_init(const char *favorites_path, const char *history_path, cons
  * @param history Pointer to the bookkeeping structure to load.
  */
 void bookkeeping_load(bookkeeping_t *history);
+
+/** True when reading failed and writes are blocked to protect favorites.ini. */
+bool bookkeeping_favorites_unavailable(void);
 
 /**
  * @brief Save both favorites and history files.
@@ -102,8 +105,8 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
  */
 void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
-/** @brief Add a favorite WITHOUT persisting (bulk ops; caller saves once at the end). */
-void bookkeeping_favorite_add_nosave(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
+/** @brief Add a favorite WITHOUT persisting (bulk ops; caller saves once at the end). Returns false without changing the list on allocation failure. */
+bool bookkeeping_favorite_add_nosave(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
 /**
  * @brief Remove a ROM from the favorites.

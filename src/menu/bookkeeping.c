@@ -1,538 +1,391 @@
 /**
  * @file bookkeeping.c
- * @brief Bookkeeping functions for history and favorites
- * @ingroup menu
+ * @brief Persist favorites and history without building a second copy of the lists.
  */
-
 #include <libdragon.h>
+#include <fatfs/ff.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "ini_parser.h"
-
 #include "bookkeeping.h"
 #include "utils/fs.h"
-#include "path.h"
 
-static char *favorites_path = NULL;
-static char *history_path = NULL;
-static char *legacy_path = NULL;
+static char *favorites_path, *history_path, *legacy_path;
+static bool favorites_write_blocked, history_write_blocked;
+static bool paths_ready;
 
-/* Set when the corresponding file existed but couldn't be read/parsed at load time. The
-   in-RAM list is empty in that case, and writing it back would replace the user's real data
-   with nothing -- so every save is refused until a load succeeds. */
-static bool favorites_write_blocked = false;
-static bool history_write_blocked = false;
-
-/**
- * @brief Initialize the bookkeeping system with the favorites/history paths.
- *
- * @param fav     Path to the favorites file.
- * @param hist    Path to the history file.
- * @param legacy  Path to the pre-split combined file (or NULL).
- */
-void bookkeeping_init (const char *fav, const char *hist, const char *legacy) {
+void bookkeeping_init(const char *fav, const char *hist, const char *legacy) {
     free(favorites_path);
     free(history_path);
     free(legacy_path);
     favorites_path = fav ? strdup(fav) : NULL;
     history_path = hist ? strdup(hist) : NULL;
     legacy_path = legacy ? strdup(legacy) : NULL;
+    paths_ready = (!fav || favorites_path) && (!hist || history_path) && (!legacy || legacy_path);
+    favorites_write_blocked = history_write_blocked = true;
 }
 
-/**
- * @brief Load a list of bookkeeping items from an INI file.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param ini Pointer to the INI file structure.
- * @param group Name of the group in the INI file.
- */
-static void bookkeeping_clear_list(bookkeeping_item_t *list, uint16_t count);
-
-static void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
-    /* Start from a fully-empty list, then fill from the file. */
-    bookkeeping_clear_list(list, count);
-
-    /* Iterate the section's pairs ONCE (O(pairs)) instead of probing each of the
-       up-to-2048 slots with ini_get_* -- every ini_get_* is a linear find_pair scan,
-       so reading the list back that way is O(N^2) (the ~45 s favorites-load boot cost
-       that returns at high favorite counts). Keys are "<index>_<field>", where <field>
-       may itself contain underscores (e.g. "primary_path"). */
-    int n = ini_section_pair_count(ini, group);
-    for (int p = 0; p < n; p++) {
-        const char *key = NULL, *value = NULL;
-        if (!ini_section_get_pair(ini, group, p, &key, &value) || !key || !value) {
-            continue;
-        }
-        char *end = NULL;
-        long idx = strtol(key, &end, 10);
-        if (end == key || *end != '_' || idx < 0 || idx >= count) {
-            continue;   /* not an "<index>_..." key belonging to this list */
-        }
-        const char *field = end + 1;
-        bookkeeping_item_t *it = &list[idx];
-
-        if (strcmp(field, "primary_path") == 0) {
-            if (value[0]) { path_free(it->primary_path); it->primary_path = path_create(value); }
-        } else if (strcmp(field, "secondary_path") == 0) {
-            if (value[0]) { path_free(it->secondary_path); it->secondary_path = path_create(value); }
-        } else if (strcmp(field, "type") == 0) {
-            it->bookkeeping_type = (bookkeeping_item_types_t)atoi(value);
-        } else if (strcmp(field, "game_code") == 0) {
-            strncpy(it->game_code, value, sizeof(it->game_code) - 1);
-            it->game_code[sizeof(it->game_code) - 1] = '\0';
-        } else if (strcmp(field, "presents_as") == 0) {
-            it->presents_as = atoi(value);
-        } else if (strcmp(field, "sort_initial") == 0) {
-            it->sort_initial = value[0];
-        } else if (strcmp(field, "sort_name") == 0) {
-            strncpy(it->sort_name, value, sizeof(it->sort_name) - 1);
-            it->sort_name[sizeof(it->sort_name) - 1] = '\0';
-        }
-    }
+/* Empty items and unused secondary paths own no heap memory. This also
+   handles a reload after an aborted folder import, or a partial read. */
+static void clear_item(bookkeeping_item_t *it) {
+    path_free(it->primary_path);
+    path_free(it->secondary_path);
+    *it = (bookkeeping_item_t){0};
 }
 
-/**
- * @brief Fill a list with empty items.
- */
-static void bookkeeping_clear_list(bookkeeping_item_t *list, uint16_t count) {
-    for (uint16_t i = 0; i < count; i++) {
-        /* Free before replacing so bookkeeping_load() can be RE-CALLED without leaking the
-           existing list (used by the folder-fav abort to discard the in-RAM partial). NULL-safe,
-           so the first load on a calloc'd struct is fine. */
-        path_free(list[i].primary_path);
-        path_free(list[i].secondary_path);
-        list[i].primary_path = path_create("");
-        list[i].secondary_path = path_create("");
-        list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMPTY;
-        list[i].game_code[0] = '\0';
-        list[i].presents_as = 0;
-        list[i].sort_initial = 0;
-        list[i].sort_name[0] = '\0';
-    }
+static void clear_list(bookkeeping_item_t *list, int count) {
+    for (int i = 0; i < count; ++i) clear_item(&list[i]);
 }
 
-/** @brief Outcome of loading one list -- drives whether it's safe to write the file back. */
-typedef enum {
-    BK_LOAD_OK,          /**< File read and parsed. */
-    BK_LOAD_NO_FILE,     /**< Confirmed no such file; an empty list is the truth. */
-    BK_LOAD_UNREADABLE,  /**< File is there but couldn't be read/parsed -- DO NOT overwrite it. */
-} bk_load_result_t;
-
-/**
- * @brief Load a single list from a file.
- *
- * The list is always left in a valid (possibly empty) state. The return value tells the
- * caller whether an empty list means "there really is nothing" or "we couldn't read it" --
- * writing the list back in the latter case destroys the user's data.
- */
-static bk_load_result_t bookkeeping_load_list_from(bookkeeping_item_t *list, uint16_t count, const char *path, const char *group) {
-    if (!path) {
-        bookkeeping_clear_list(list, count);
-        return BK_LOAD_NO_FILE;
-    }
-
-    file_presence_t presence = file_presence((char *)path);
-    if (presence != FILE_PRESENCE_PRESENT) {
-        bookkeeping_clear_list(list, count);
-        if (presence == FILE_PRESENCE_ABSENT) return BK_LOAD_NO_FILE;
-        debugf("[BOOKKEEPING] %s unreadable -- keeping the file as-is\n", path);
-        return BK_LOAD_UNREADABLE;
-    }
-
-    ini_t *ini = ini_try_load(path);
-    if (!ini) {
-        /* Present but unparseable: a truncated read or a corrupted card. Show an empty list
-           this session, but never write that emptiness back over the real file. */
-        bookkeeping_clear_list(list, count);
-        debugf("[BOOKKEEPING] %s failed to parse -- keeping the file as-is\n", path);
-        return BK_LOAD_UNREADABLE;
-    }
-
-    bookkeeping_ini_load_list(list, count, ini, group);
-    ini_free(ini);
-    return BK_LOAD_OK;
+static char *skip_space(char *s) {
+    return s + strspn(s, " \t");
 }
 
-/**
- * @brief Load the bookkeeping history and favorites from their files.
- *
- * Favorites and history live in separate files. If a new file is missing, the
- * legacy combined file (if present) is used to migrate the list, after which
- * the new split files are written out.
- *
- * @param history Pointer to the bookkeeping structure.
- */
-void bookkeeping_load (bookkeeping_t *history) {
-    file_presence_t fav_presence = favorites_path ? file_presence(favorites_path) : FILE_PRESENCE_ABSENT;
-    file_presence_t hist_presence = history_path ? file_presence(history_path) : FILE_PRESENCE_ABSENT;
-
-    bool have_fav = (fav_presence == FILE_PRESENCE_PRESENT);
-    bool have_hist = (hist_presence == FILE_PRESENCE_PRESENT);
-    bool have_legacy = legacy_path && file_exists(legacy_path);
-
-    /* Only fall back to the legacy combined file when the split file is CONFIRMED missing.
-       If it's merely unreadable, loading legacy data would silently present a stale list. */
-    const char *hist_src = have_hist ? history_path
-                         : (hist_presence == FILE_PRESENCE_ABSENT && have_legacy ? legacy_path : NULL);
-    const char *fav_src = have_fav ? favorites_path
-                        : (fav_presence == FILE_PRESENCE_ABSENT && have_legacy ? legacy_path : NULL);
-
-    /* Favorites/history keys are unique by construction -- skip the per-insert
-       dedup scan so parsing the large favorites file is O(N), not O(N^2). */
-    ini_assume_unique_keys(true);
-    bk_load_result_t hist_res = bookkeeping_load_list_from(history->history_items, HISTORY_COUNT, hist_src, "history");
-    bk_load_result_t fav_res = bookkeeping_load_list_from(history->favorite_items, FAVORITES_COUNT, fav_src, "favorite");
-    ini_assume_unique_keys(false);
-
-    /* An unreadable file must survive the session untouched: block every later write too
-       (the browser flushes pending toggles on exit, the grid saves on sort/clear/reorder),
-       not just the create-on-first-boot below. Cleared on the next successful load. */
-    history_write_blocked = (hist_presence == FILE_PRESENCE_UNKNOWN) || (hist_res == BK_LOAD_UNREADABLE);
-    favorites_write_blocked = (fav_presence == FILE_PRESENCE_UNKNOWN) || (fav_res == BK_LOAD_UNREADABLE);
-
-    /* Create the new split files on first boot, or migrate from the legacy file. Guarded by
-       the blocks above so a read failure can never be written back as an empty list. */
-    if (!have_hist) {
-        bookkeeping_save_history(history);
-    }
-    if (!have_fav) {
-        bookkeeping_save_favorites(history);
-    }
+static void rtrim(char *s) {
+    size_t n = strlen(s);
+    while (n && (s[n-1] == ' ' || s[n-1] == '\t')) s[--n] = 0;
 }
 
-/**
- * @brief Save a list of bookkeeping items to an INI file.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param ini Pointer to the INI file structure.
- * @param group Name of the group in the INI file.
- */
-static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
-    char buf[64];
-    for(uint16_t i = 0; i < count; i++) {
-        /* The list is compacted (removals shift down), so the first empty slot is the
-           end. Writing only populated slots shrinks the file from ~6k pairs (every slot)
-           to a few per favorite -- the file size is what made load O(N^2). */
-        if (list[i].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) break;
-
-        snprintf(buf, sizeof(buf), "%d_primary_path", i);
-        path_t* path = list[i].primary_path;
-        ini_set_string(ini, group, buf, path != NULL ? path_get(path) : "");
-
-        snprintf(buf, sizeof(buf), "%d_secondary_path", i);
-        path = list[i].secondary_path;
-        ini_set_string(ini, group, buf, path != NULL ? path_get(path) : "");   
-
-        snprintf(buf, sizeof(buf), "%d_type", i);
-        ini_set_int(ini, group, buf, list[i].bookkeeping_type);
-
-        /* Only write the cached fields when set, to keep the file (and pair count)
-           small for entries that don't use them. */
-        if (list[i].game_code[0]) {
-            snprintf(buf, sizeof(buf), "%d_game_code", i);
-            ini_set_string(ini, group, buf, list[i].game_code);
-        }
-        if (list[i].presents_as != 0) {
-            snprintf(buf, sizeof(buf), "%d_presents_as", i);
-            ini_set_int(ini, group, buf, list[i].presents_as);
-        }
-        if (list[i].sort_initial) {
-            char sv[2] = { list[i].sort_initial, '\0' };
-            snprintf(buf, sizeof(buf), "%d_sort_initial", i);
-            ini_set_string(ini, group, buf, sv);
-        }
-        if (list[i].sort_name[0]) {
-            snprintf(buf, sizeof(buf), "%d_sort_name", i);
-            ini_set_string(ini, group, buf, list[i].sort_name);
-        }
+/* Same quoted values and inline comments as ini_parser, parsed in place.
+   Never silently truncate a path, even if an input line is malformed. */
+static char *parse_value(char *s) {
+    s = skip_space(s);
+    if (*s != '"' && *s != '\'') {
+        s[strcspn(s, ";#")] = 0;
+        rtrim(s);
+        return s;
     }
+    char quote = *s++;
+    char *start = s, *out = s;
+    while (*s && *s != quote) {
+        if (*s == '\\' && (s[1] == quote || s[1] == '\\')) ++s;
+        *out++ = *s++;
+    }
+    if (!*s) return NULL;
+    s = skip_space(s + 1);
+    if (*s && *s != ';' && *s != '#') return NULL;
+    *out = 0;
+    return start;
 }
 
-/**
- * @brief Save a single list to its own INI file.
- */
-static void bookkeeping_save_list_to(bookkeeping_item_t *list, uint16_t count, const char *path, const char *group) {
-    if (!path) {
-        return;
+static bool load_field(bookkeeping_item_t *it, const char *field, const char *value) {
+    if (!strcmp(field, "primary_path") || !strcmp(field, "secondary_path")) {
+        path_t **p = field[0] == 'p' ? &it->primary_path : &it->secondary_path;
+        path_free(*p);
+        *p = *value ? path_try_compact(value) : NULL;
+        return !*value || *p;
     }
-    ini_t *bookkeeping_ini = ini_create();
-    if (bookkeeping_ini == NULL) {
-        debugf("[BOOKKEEPING] Failed to create INI structure\n");
-        return;
-    }
-    /* Keys are generated uniquely (index-prefixed) -- skip the dedup scan so the
-       build is O(N). Without this, saving ~947 favorites was a multi-second freeze
-       (the History "favorite hangs" bug). */
-    ini_assume_unique_keys(true);
-    bookkeeping_ini_save_list(list, count, bookkeeping_ini, group);
-    ini_assume_unique_keys(false);
-    if (!ini_save(bookkeeping_ini, path)) {
-        debugf("[BOOKKEEPING] Failed to save to %s\n", path);
-    }
-    ini_free(bookkeeping_ini);
-}
-
-/**
- * @brief Save only the history file.
- *
- * @param history Pointer to the bookkeeping structure.
- */
-void bookkeeping_save_history (bookkeeping_t *history) {
-    if (history_write_blocked) {
-        debugf("[BOOKKEEPING] history.ini unreadable this session -- refusing to overwrite it\n");
-        return;
-    }
-    bookkeeping_save_list_to(history->history_items, HISTORY_COUNT, history_path, "history");
-}
-
-/**
- * @brief Save only the favorites file.
- *
- * @param history Pointer to the bookkeeping structure.
- */
-void bookkeeping_save_favorites (bookkeeping_t *history) {
-    if (favorites_write_blocked) {
-        debugf("[BOOKKEEPING] favorites.ini unreadable this session -- refusing to overwrite it\n");
-        return;
-    }
-    bookkeeping_save_list_to(history->favorite_items, FAVORITES_COUNT, favorites_path, "favorite");
-}
-
-/**
- * @brief Save both the history and favorites files.
- *
- * @param history Pointer to the bookkeeping structure.
- */
-void bookkeeping_save (bookkeeping_t *history) {
-    bookkeeping_save_history(history);
-    bookkeeping_save_favorites(history);
-}
-
-/**
- * @brief Check if two bookkeeping items match.
- * 
- * @param left Pointer to the first bookkeeping item.
- * @param right Pointer to the second bookkeeping item.
- * @return true if the items match, false otherwise.
- */
-static bool bookkeeping_item_match(bookkeeping_item_t *left, bookkeeping_item_t *right) {
-    if(left != NULL && right != NULL) {
-        return path_are_match(left->primary_path, right->primary_path) && path_are_match(left->secondary_path, right->secondary_path) && left->bookkeeping_type == right->bookkeeping_type;
-    }
-
-    return false;
-}
-
-/**
- * @brief Clear a bookkeeping item.
- * 
- * @param item Pointer to the bookkeeping item.
- * @param leave_null Flag indicating whether to leave the paths as NULL.
- */
-static void bookkeeping_clear_item(bookkeeping_item_t *item, bool leave_null) {
-    if(item->primary_path != NULL){
-        path_free(item->primary_path);
-
-        if(leave_null) {
-            item->primary_path = NULL;
+    if (!strcmp(field, "type") || !strcmp(field, "presents_as")) {
+        char *end;
+        errno = 0;
+        long v = strtol(value, &end, 10);
+        if (errno || end == value || *end || v < INT_MIN || v > INT_MAX) return false;
+        if (field[0] == 't') {
+            if (v < BOOKKEEPING_TYPE_EMPTY || v > BOOKKEEPING_TYPE_DISK) return false;
+            it->bookkeeping_type = (bookkeeping_item_types_t)v;
         } else {
-            item->primary_path = path_create("");
+            it->presents_as = (int)v;
         }
+    } else if (!strcmp(field, "game_code")) {
+        if (strlen(value) >= sizeof(it->game_code)) return false;
+        strcpy(it->game_code, value);
+    } else if (!strcmp(field, "sort_initial")) {
+        it->sort_initial = value[0];
+    } else if (!strcmp(field, "sort_name")) {
+        if (strlen(value) >= sizeof(it->sort_name)) return false;
+        strcpy(it->sort_name, value);
     }
-    if(item->secondary_path != NULL){
-        path_free(item->secondary_path);
+    return true;
+}
 
-        if(leave_null) {
-            item->secondary_path = NULL;
-        } else {
-            item->secondary_path = path_create("");
-        }
+typedef struct {
+    bookkeeping_item_t *items;
+    int count;
+    const char *group;
+    bool active, found, other;
+} list_reader_t;
+
+static bool read_line(list_reader_t *reader, char *line) {
+    char *s = skip_space(line);
+    if (!*s || *s == ';' || *s == '#') return true;
+    if (*s == '[') {
+        char *end = strchr(++s, ']');
+        if (!end) return false;
+        *end = 0;
+        reader->active = !strcmp(s, reader->group);
+        reader->found |= reader->active;
+        reader->other |= !strcmp(s, "history") || !strcmp(s, "favorite");
+        return true;
     }
-    item->bookkeeping_type = BOOKKEEPING_TYPE_EMPTY;
-    item->game_code[0] = '\0';
-    item->presents_as = 0;
-    item->sort_initial = 0;
-    item->sort_name[0] = '\0';
+    if (!reader->active) return reader->other;
+    char *field;
+    errno = 0;
+    long idx = strtol(s, &field, 10);
+    if (errno || field == s || *field != '_' || idx < 0 || idx >= reader->count) return false;
+    ++field;
+    char *eq = strchr(field, '=');
+    if (!eq) return false;
+    *eq = 0;
+    rtrim(field);
+    char *value = parse_value(eq + 1);
+    return value && load_field(&reader->items[idx], field, value);
 }
 
-/**
- * @brief Copy a bookkeeping item.
- *
- * @param source Pointer to the source bookkeeping item.
- * @param destination Pointer to the destination bookkeeping item.
- */
-static void bookkeeping_copy_item(bookkeeping_item_t *source, bookkeeping_item_t *destination) {
-    bookkeeping_clear_item(destination, true);
-
-    destination->primary_path =  source->primary_path != NULL ? path_clone(source->primary_path) : path_create("");
-    destination->secondary_path = source->secondary_path != NULL ? path_clone(source->secondary_path) : path_create("");
-    destination->bookkeeping_type = source->bookkeeping_type;
-    memcpy(destination->game_code, source->game_code, sizeof(destination->game_code));
-    destination->presents_as = source->presents_as;
-    destination->sort_initial = source->sort_initial;
-    memcpy(destination->sort_name, source->sort_name, sizeof(destination->sort_name));
-}
-
-/**
- * @brief Move bookkeeping items down in the list.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param start Start index.
- * @param end End index.
- */
-static void bookkeeping_move_items_down(bookkeeping_item_t *list, int start, int end) {
-    int current = end;
-
-    do {
-        if(current <= start || current < 0) {
-            break;
-        }        
-
-        bookkeeping_copy_item(&list[current - 1], &list[current]);
-        current--;
-    } while(true);
-}
-
-/**
- * @brief Move bookkeeping items up in the list.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param start Start index.
- * @param end End index.
- */
-static void bookkeeping_move_items_up(bookkeeping_item_t *list, int start, int end) {
-    int current = start;
-
-    do {
-        if(current >= end) {
-            break;
-        }        
-
-        bookkeeping_copy_item(&list[current + 1], &list[current]);
-        current++;
-    } while(true);
-}
-
-/**
- * @brief Insert a bookkeeping item at the top of the list.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param new_item Pointer to the new bookkeeping item.
- */
-static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeeping_item_t *new_item) {
-    // if it matches the top of the list already then nothing to do
-    if(bookkeeping_item_match(&list[0], new_item)) {
-        return;
-    }
-
-    // if the top isn't empty then we need to move things around
-    if(list[0].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        int found_at = -1;
-        for(int i = 1; i < count; i++) {
-            if(bookkeeping_item_match(&list[i], new_item)){
-                found_at = i;
-                break;
+/* Bound temporary storage even for a 2048-entry favorites.ini. Both
+   split files and the old combined file can have unordered keys. */
+#define LIST_LINE_SIZE 2048
+static bool read_list(FILE *file, list_reader_t *reader, bool legacy) {
+    char chunk[1024], line[LIST_LINE_SIZE];
+    size_t used = 0;
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof(chunk), file)) != 0) {
+        for (size_t i = 0; i < n; ++i) {
+            char c = chunk[i];
+            if (c == '\n' || c == '\r') {
+                line[used] = 0;
+                if (used && !read_line(reader, line)) return false;
+                used = 0;
+            } else {
+                if (!c || used == sizeof(line) - 1) return false;
+                line[used++] = c;
             }
         }
-
-        if(found_at == -1) {
-            bookkeeping_move_items_down(list, 0, count - 1);
-        } else {
-            bookkeeping_move_items_down(list, 0, found_at);
+    }
+    if (ferror(file) || !feof(file)) return false;
+    line[used] = 0;
+    if (used && !read_line(reader, line)) return false;
+    /* Empty lists were saved as zero-byte files by earlier builds. */
+    if (!reader->found && !(legacy && reader->other) && ftell(file) != 0) return false;
+    /* Keep live entries compact. A half-written item is never safe to save. */
+    int next = 0;
+    for (int i = 0; i < reader->count; i++) {
+        bookkeeping_item_t *it = &reader->items[i];
+        if (it->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) {
+            if (it->primary_path || it->secondary_path) return false;
+            continue;
         }
+        if (!it->primary_path) return false;
+        if (i != next) {
+            reader->items[next] = *it;
+            *it = (bookkeeping_item_t){0};
+        }
+        ++next;
     }
-    
-    bookkeeping_copy_item(new_item, &list[0]);
+    return true;
 }
 
-/**
- * @brief Add a new item to the bookkeeping history.
- * 
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param primary_path Pointer to the primary path.
- * @param secondary_path Pointer to the secondary path.
- * @param type The type of the bookkeeping item.
- */
-void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
-    bookkeeping_item_t new_item = {
-        .primary_path = primary_path,
-        .secondary_path = secondary_path,
-        .bookkeeping_type = type
-    };
-
-    bookkeeping_insert_top(bookkeeping->history_items, HISTORY_COUNT, &new_item);
-    bookkeeping_save_history(bookkeeping);
+/* A writer stages one complete list before replacing its predecessor.
+   FatFs rename does not replace an existing file. */
+#define LIST_FILE_SIZE 320
+static bool side_path(char *out, const char *path, const char *suffix) {
+    int len = snprintf(out, LIST_FILE_SIZE, "%s%s", path, suffix);
+    return len > 0 && len < LIST_FILE_SIZE;
 }
 
-/**
- * @brief Add a new item to the bookkeeping favorites.
- * 
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param primary_path Pointer to the primary path.
- * @param secondary_path Pointer to the secondary path.
- * @param type The type of the bookkeeping item.
- */
-/* In-RAM add, no SD write. Use for bulk operations (folder-fav) and save ONCE at
-   the end — favorites.ini is rewritten whole on each save, so per-item saving makes
-   a bulk add O(N^2). */
-void bookkeeping_favorite_add_nosave(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
-    bookkeeping_item_t new_item = {
-        .primary_path = primary_path,
-        .secondary_path = secondary_path,
-        .bookkeeping_type = type
-    };
-    bookkeeping_insert_top(bookkeeping->favorite_items, FAVORITES_COUNT, &new_item);
+static file_presence_t list_presence(char *path) {
+    if (!path) return FILE_PRESENCE_UNKNOWN;
+    file_presence_t present = file_presence(path);
+    if (present != FILE_PRESENCE_ABSENT) return present;
+    /* A power cut between the two renames leaves the old list here. */
+    char backup[LIST_FILE_SIZE];
+    if (!side_path(backup, path, ".lnr-bak")) return FILE_PRESENCE_UNKNOWN;
+    file_presence_t old = file_presence(backup);
+    if (old != FILE_PRESENCE_PRESENT) return old;
+    return f_rename(strip_fs_prefix(backup), strip_fs_prefix(path)) == FR_OK
+        ? FILE_PRESENCE_PRESENT : FILE_PRESENCE_UNKNOWN;
 }
 
-void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
-    bookkeeping_favorite_add_nosave(bookkeeping, primary_path, secondary_path, type);
-    bookkeeping_save_favorites(bookkeeping);
-}
-
-/* In-RAM remove, no SD write (see bookkeeping_favorite_add_nosave). */
-void bookkeeping_favorite_remove_nosave(bookkeeping_t *bookkeeping, int selection) {
-    if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        bookkeeping_move_items_up(bookkeeping->favorite_items, selection, FAVORITES_COUNT - 1);
-        bookkeeping_clear_item(&bookkeeping->favorite_items[FAVORITES_COUNT - 1], false);
+static bool load_list(bookkeeping_item_t *items, int count, char *path,
+                      const char *group, bool *migrate) {
+    clear_list(items, count);
+    *migrate = false;
+    if (!paths_ready) return false;
+    file_presence_t present = list_presence(path);
+    if (present == FILE_PRESENCE_UNKNOWN) return false;
+    if (present == FILE_PRESENCE_ABSENT) {
+        if (!legacy_path) return true;
+        file_presence_t old = file_presence(legacy_path);
+        if (old == FILE_PRESENCE_ABSENT) return true;
+        if (old == FILE_PRESENCE_UNKNOWN) return false;
+        path = legacy_path;
+        *migrate = true;
     }
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    list_reader_t reader = { .items = items, .count = count, .group = group };
+    bool ok = read_list(f, &reader, *migrate);
+    if (fclose(f) != 0) ok = false;
+    /* Leave working space for menus and audio on 4 MiB machines, even
+       when the last path just barely fitted. Release the probe immediately. */
+    if (ok && get_memory_size() < (8 << 20) && count == FAVORITES_COUNT) {
+        void *probe = malloc(96 * 1024);
+        if (!probe) ok = false;
+        free(probe);
+    }
+    if (!ok) {
+        clear_list(items, count);
+        debugf("[BOOKKEEPING] Incomplete %s, leaving file untouched\n", group);
+    }
+    return ok;
 }
 
-/**
- * @brief Remove an item from the bookkeeping favorites.
- *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param selection Index of the item to remove.
- */
-void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
-    if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        bookkeeping_favorite_remove_nosave(bookkeeping, selection);
-        bookkeeping_save_favorites(bookkeeping);
-    }
+bool bookkeeping_favorites_unavailable(void) {
+    return favorites_write_blocked;
 }
 
-/**
- * @brief Remove all favorites and persist the empty list.
- *
- * @param bookkeeping Pointer to the bookkeeping structure.
- */
-void bookkeeping_favorite_clear_all(bookkeeping_t *bookkeeping) {
-    for (int i = 0; i < FAVORITES_COUNT; i++) {
-        bookkeeping_clear_item(&bookkeeping->favorite_items[i], false);
-    }
-    bookkeeping_save_favorites(bookkeeping);
+void bookkeeping_load(bookkeeping_t *book) {
+    bool migrate_hist, migrate_fav;
+    history_write_blocked = !load_list(book->history_items, HISTORY_COUNT, history_path,
+                                       "history", &migrate_hist);
+    favorites_write_blocked = !load_list(book->favorite_items, FAVORITES_COUNT, favorites_path,
+                                         "favorite", &migrate_fav);
+    if (migrate_hist && !history_write_blocked) bookkeeping_save_history(book);
+    if (migrate_fav && !favorites_write_blocked) bookkeeping_save_favorites(book);
 }
 
-/**
- * @brief Remove all history entries and persist the empty list.
- *
- * @param bookkeeping Pointer to the bookkeeping structure.
- */
-void bookkeeping_history_clear_all(bookkeeping_t *bookkeeping) {
-    for (int i = 0; i < HISTORY_COUNT; i++) {
-        bookkeeping_clear_item(&bookkeeping->history_items[i], false);
+/* No in-memory key/value tree during a save. Quoting also preserves tabs,
+   delimiters, backslashes and quotes in filenames across old and new builds. */
+static bool write_string(FILE *f, int i, const char *key, const char *value) {
+    if (strpbrk(value, "\r\n")) return false;
+    size_t len = strlen(value);
+    if (len > (LIST_LINE_SIZE - 64) / 2) return false;
+    bool quote = strpbrk(value, ";#\"'") != NULL ||
+                 (len && (strchr(" \t", value[0]) || strchr(" \t", value[len-1])));
+    if (!quote) return fprintf(f, "%d_%s = %s\n", i, key, value) >= 0;
+    if (fprintf(f, "%d_%s = \"", i, key) < 0) return false;
+    for (; *value; ++value) {
+        if ((*value == '\\' || *value == '"') && fputc('\\', f) == EOF) return false;
+        if (fputc(*value, f) == EOF) return false;
     }
-    bookkeeping_save_history(bookkeeping);
+    return fputs("\"\n", f) >= 0;
+}
+
+static bool write_list(FILE *f, const bookkeeping_item_t *items, int count, const char *group) {
+    if (fprintf(f, "[%s]\n", group) < 0) return false;
+    for (int i = 0; i < count; ++i) {
+        const bookkeeping_item_t *it = &items[i];
+        if (it->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
+        if (!path_has_value(it->primary_path)) return false;
+        if (!write_string(f, i, "primary_path", path_get(it->primary_path)) ||
+            !write_string(f, i, "secondary_path", it->secondary_path ? path_get(it->secondary_path) : "") ||
+            fprintf(f, "%d_type = %d\n", i, (int)it->bookkeeping_type) < 0) return false;
+        if (it->game_code[0] && !write_string(f, i, "game_code", it->game_code)) return false;
+        if (it->presents_as && fprintf(f, "%d_presents_as = %d\n", i, it->presents_as) < 0) return false;
+        char initial[2] = {it->sort_initial, 0};
+        if (initial[0] && !write_string(f, i, "sort_initial", initial)) return false;
+        if (it->sort_name[0] && !write_string(f, i, "sort_name", it->sort_name)) return false;
+    }
+    return !ferror(f);
+}
+
+static bool save_list(const bookkeeping_item_t *items, int count, char *path, const char *group) {
+    char tmp[LIST_FILE_SIZE], backup[LIST_FILE_SIZE];
+    if (!path || !side_path(tmp, path, ".lnr-tmp") || !side_path(backup, path, ".lnr-bak")) return false;
+    file_presence_t present = list_presence(path);
+    if (present == FILE_PRESENCE_UNKNOWN) return false;
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return false;
+    bool ok = write_list(f, items, count, group);
+    if (fclose(f) != 0) ok = false;
+    char *dest = strip_fs_prefix(path), *stage = strip_fs_prefix(tmp), *old = strip_fs_prefix(backup);
+    if (!ok) { f_unlink(stage); return false; }
+    if (present == FILE_PRESENCE_PRESENT) {
+        if (file_presence(backup) == FILE_PRESENCE_PRESENT && f_unlink(old) != FR_OK) return false;
+        if (f_rename(dest, old) != FR_OK) return false;
+    }
+    if (f_rename(stage, dest) != FR_OK) {
+        if (present == FILE_PRESENCE_PRESENT) f_rename(old, dest);
+        return false;
+    }
+    if (present == FILE_PRESENCE_PRESENT) f_unlink(old);
+    return true;
+}
+
+void bookkeeping_save_history(bookkeeping_t *book) {
+    if (history_write_blocked || !save_list(book->history_items, HISTORY_COUNT, history_path, "history"))
+        debugf("[BOOKKEEPING] history not saved\n");
+}
+
+void bookkeeping_save_favorites(bookkeeping_t *book) {
+    if (favorites_write_blocked || !save_list(book->favorite_items, FAVORITES_COUNT, favorites_path, "favorite"))
+        debugf("[BOOKKEEPING] favorites not saved\n");
+}
+
+void bookkeeping_save(bookkeeping_t *book) {
+    bookkeeping_save_history(book);
+    bookkeeping_save_favorites(book);
+}
+
+/* Transfer ownership on reordering. Copying both paths in all 2048 slots
+   for every insertion caused heavy allocator churn even for short lists. */
+static bool insert_top(bookkeeping_item_t *list, int count, path_t *primary,
+                       path_t *secondary, bookkeeping_item_types_t type) {
+    if (!path_has_value(primary) || type == BOOKKEEPING_TYPE_EMPTY) return false;
+    int pos = 0;
+    while (pos < count && list[pos].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
+        if (list[pos].bookkeeping_type == type && path_are_match(list[pos].primary_path, primary)
+                && path_are_match(list[pos].secondary_path, secondary)) break;
+        pos++;
+    }
+    bookkeeping_item_t head;
+    if (pos < count && list[pos].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
+        if (!pos) return true;
+        head = list[pos];
+    } else {
+        /* Prepare both paths before evicting or shifting anything. */
+        head = (bookkeeping_item_t){ .bookkeeping_type = type };
+        head.primary_path = path_try_compact(path_get(primary));
+        if (!head.primary_path) return false;
+        if (path_has_value(secondary)) {
+            head.secondary_path = path_try_compact(path_get(secondary));
+            if (!head.secondary_path) { clear_item(&head); return false; }
+        }
+        if (pos == count) --pos;
+        clear_item(&list[pos]);
+    }
+    memmove(list + 1, list, pos * sizeof(*list));
+    list[0] = head;
+    return true;
+}
+
+void bookkeeping_history_add(bookkeeping_t *book, path_t *primary, path_t *secondary, bookkeeping_item_types_t type) {
+    if (!history_write_blocked && insert_top(book->history_items, HISTORY_COUNT, primary, secondary, type))
+        bookkeeping_save_history(book);
+}
+
+bool bookkeeping_favorite_add_nosave(bookkeeping_t *book, path_t *primary, path_t *secondary, bookkeeping_item_types_t type) {
+    return !favorites_write_blocked && insert_top(book->favorite_items, FAVORITES_COUNT, primary, secondary, type);
+}
+
+void bookkeeping_favorite_add(bookkeeping_t *book, path_t *primary, path_t *secondary, bookkeeping_item_types_t type) {
+    if (bookkeeping_favorite_add_nosave(book, primary, secondary, type))
+        bookkeeping_save_favorites(book);
+}
+
+void bookkeeping_favorite_remove_nosave(bookkeeping_t *book, int selection) {
+    if (selection < 0 || selection >= FAVORITES_COUNT) return;
+    bookkeeping_item_t *list = book->favorite_items;
+    if (list[selection].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) return;
+    clear_item(&list[selection]);
+    memmove(list + selection, list + selection + 1, (FAVORITES_COUNT - selection - 1) * sizeof(*list));
+    list[FAVORITES_COUNT - 1] = (bookkeeping_item_t){0};
+}
+
+void bookkeeping_favorite_remove(bookkeeping_t *book, int selection) {
+    if (selection < 0 || selection >= FAVORITES_COUNT ||
+            book->favorite_items[selection].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) return;
+    bookkeeping_favorite_remove_nosave(book, selection);
+    bookkeeping_save_favorites(book);
+}
+
+void bookkeeping_favorite_clear_all(bookkeeping_t *book) {
+    clear_list(book->favorite_items, FAVORITES_COUNT);
+    bookkeeping_save_favorites(book);
+}
+
+void bookkeeping_history_clear_all(bookkeeping_t *book) {
+    clear_list(book->history_items, HISTORY_COUNT);
+    bookkeeping_save_history(book);
 }

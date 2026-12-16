@@ -165,7 +165,8 @@ static int library_scan_cb (const char *fn, dir_t *dir, void *data) {
     library_t *lib = (library_t *)data;
     if (lib->count >= LIBRARY_ITEMS_MAX) return DIR_WALK_ABORT;
 
-    path_t *p = path_create(fn);
+    path_t *p = path_try_compact(fn);
+    if (!p) return DIR_WALK_ABORT;
     bool hidden = path_is_hidden(p);
 
     if (dir->d_type == DT_DIR) {
@@ -177,7 +178,7 @@ static int library_scan_cb (const char *fn, dir_t *dir, void *data) {
     if (!hidden && (is_disk || file_has_extensions(dir->d_name, n64_rom_extensions))) {
         bookkeeping_item_t *it = &lib->items[lib->count++];
         it->primary_path      = p;
-        it->secondary_path    = path_create("");
+        it->secondary_path    = NULL;
         it->bookkeeping_type  = is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM;
         it->game_code[0]      = '\0';
         it->presents_as       = 0;
