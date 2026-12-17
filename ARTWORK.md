@@ -10,7 +10,7 @@ N64ever-LNR is a software fork under GNU AGPL-3.0. See [LICENSE.md](LICENSE.md),
 | N64ever upstream fork | [Kunstbanause/N64FlashcartMenu-N64ever-fork](https://github.com/Kunstbanause/N64FlashcartMenu-N64ever-fork) | `ca63e0d67dfe321c69fb3119792436aa60420eed` |
 | Artwork input | [jsteez47/N64Ever-v2](https://github.com/jsteez47/N64Ever-v2) | `9d3e9d9ddec2ed9e405bcfae30a679f1bb821609` (v2.0) |
 | SDK | [libdragon](https://github.com/DragonMinded/libdragon) | `5cb976aab11eb30622c33b112c120a1107eedb5e` |
-| Tested LNR application code | [alpha.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/commit/df013f6f00b889c75f84b99160278418fc30ece4) | `df013f6f00b889c75f84b99160278418fc30ece4` |
+| Historical alpha baseline | [alpha.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/commit/df013f6f00b889c75f84b99160278418fc30ece4) | `df013f6f00b889c75f84b99160278418fc30ece4` |
 
 The FULL build imports exactly 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
 
@@ -25,7 +25,21 @@ git init /tmp/n64ever-boxart
 git -C /tmp/n64ever-boxart fetch --no-tags --depth=1 https://github.com/jsteez47/N64Ever-v2.git 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
 git -C /tmp/n64ever-boxart archive FETCH_HEAD assets/images/boxart | tar -xf -
 docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
-BAKE_BOXART=1 ./build-rom.sh sc64 MENU_VERSION=v0.1.1-beta.3-FULL MENU_BASE_VERSION=V0.3.2 LIBDRAGON_VERSION=5cb976a
+BAKE_BOXART=1 ./build-rom.sh sc64 MENU_VERSION=v0.1.1-beta.3-r7-FULL MENU_BASE_VERSION=V0.3.2 LIBDRAGON_VERSION=5cb976a
 ```
 
-See the release workflow for the exact build, verification and source packaging process. Build timestamps may differ; this is a source-reproducible build process, not a promise of bit-for-bit reproducibility.
+The standard build regenerates the graphics from the imported PNGs. Its timestamp and debug paths can change the binary hash.
+
+### Verify the exact beta.3 menu
+
+The public build pins the r7 timestamp, compiler digest and symbol paths. It recompiles the executable, description database and catalog, reusing the original compiled images, fonts and sounds. It checks the complete menu against the tested SHA-256 before packaging. The original source PNGs are also included in the named source archive.
+
+For the same check in a clean, disposable Linux environment, extract the complete source archive, put the public beta.3 `sc64menu.n64` and the [GCC 16.2.0 toolchain package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) alongside the extracted directory, and run from its root with build-essential, Python 3 and dpkg installed.
+
+```bash
+bash tests/reproduce_beta3.sh ../sc64menu.n64 ../gcc-toolchain-mips64-x86_64.deb
+```
+
+The script verifies the input digests before using them. The upstream continuous toolchain URL may change. The required package SHA-256 is `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. The script expects unused `/tmp/lnr-r6` and `/tmp/lnr-r7` directories and leaves the rebuilt file at `/tmp/lnr-r7/r7src/output/sc64menu.n64`.
+
+See the [build checks](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/.github/workflows/build-n64ever-screensaver-beta3.yml) and [publication workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/.github/workflows/release-n64ever-beta.yml).

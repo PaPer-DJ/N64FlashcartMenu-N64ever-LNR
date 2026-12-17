@@ -46,6 +46,8 @@ LaNaveRETRO fork modifications
   cached per-game presentation lookups, distance/recency-aware eviction,
   retained Favorites cache and cursor on the empty Library tab, and reproducible
   versioned CI/release packaging. See CHANGELOG.md and ARTWORK.md.
+  Beta.3 adds the 4 MiB gallery and startup fixes, two-way cover prefetch,
+  streamed favorites and history, on-demand descriptions and screensaver fixes.
   These modifications are distributed under GNU AGPL-3.0, with upstream and
   third-party notices preserved. No ownership of third-party game artwork is claimed.
   Complete corresponding source is available in the release source archive.

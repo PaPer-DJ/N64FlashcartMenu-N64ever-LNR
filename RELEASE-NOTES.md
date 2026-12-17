@@ -1,33 +1,62 @@
-# N64ever-LNR v0.1.1-beta.3-r7 FULL para SummerCart64
+# N64ever-LNR v0.1.1-beta.3 · SummerCart64 FULL
 
-**Versión del 17 de diciembre de 2026 probada en una Nintendo 64 con SummerCart64 y Jumper Pak. Al bajar despacio se ven todas las carátulas. Al recorrer varias filas deprisa aparecen en orden variable y se completan rápidamente.**
+**Tercera beta pública · 17 de diciembre de 2026 · Jumper Pak y Expansion Pak**
 
-## Cómo instalarla
+[Descargar el menú FULL para SC64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v0.1.1-beta.3/N64ever-LNR-v0.1.1-beta.3-FULL-SC64.zip) · [Código fuente completo](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v0.1.1-beta.3/N64ever-LNR-v0.1.1-beta.3-source.tar.gz) · [SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v0.1.1-beta.3/SHA256SUMS.txt)
 
-Con la consola apagada, guarda una copia del menú anterior. Extrae el ZIP y sustituye únicamente `sc64menu.n64` en la raíz de la microSD. Conserva los ajustes, las partidas y los favoritos. Para volver a la r6, restaura tu copia.
+## Español
 
-## Qué ha cambiado
+**Ya puedes disfrutar de la galería FULL con los 4 MiB de serie de Nintendo 64.** En nuestra prueba con SummerCart64 y Jumper Pak, al desplazarnos despacio veíamos todas las carátulas. Al mantener pulsada la cruceta para recorrer varias filas, las imágenes aparecían en distinto orden y se completaban muy rápido. La prueba describe la experiencia en la consola, sin mediciones de FPS.
 
-- **Jumper Pak, 4 MB.** La cuadrícula se calcula igual que con el Expansion Pak. La falta de RAM ya no suprime filas. Se reutilizan los píxeles de las casillas que salen de la zona de precarga. Si un juego sigue sin espacio, conserva el cartucho gris y su nombre. La selección puede usar la imagen original desde su memoria de trabajo.
-- **Expansion Pak, 8 MB.** La caché conserva hasta 48 carátulas. Al llenarse, las más lejanas dejan espacio para las siguientes. El orden de prioridad tiene en cuenta el sentido de desplazamiento y el salto entre el principio y el final.
-- **Ambos modos.** Primero se atiende la selección, después la zona visible y finalmente una fila adicional por cada lado. Tiene preferencia la dirección de la marcha. Si cambias de página rápidamente se aplaza la precarga. Al abrir el menú Z se pausa. Las imágenes PNG personalizadas y las búsquedas alternativas en la microSD se resuelven cuando la casilla entra en pantalla.
-- **Memoria.** Los textos largos de las fichas se leen de la ROM al abrirlas. El explorador y la galería comparten una zona temporal y los registros de favoritos ocupan menos RAM. No se ha modificado el formato de los archivos de usuario.
-- **Imágenes y temporizador.** La ROM conserva los 3.177 archivos internos de la r6, incluidos los 3.160 recursos gráficos de juegos y la foto del cartucho, idénticos byte a byte. Se ha añadido un archivo con las 445 descripciones. Se mantiene la lógica del salvapantallas.
+### Qué cambia desde la beta.2
 
-## Prueba recomendada en consola
+- **Arranque en 4 MiB.** Se evitan los dos bloqueos detectados al cargar la presentación y preparar las rutas de favoritos e historial. Con Jumper Pak se omite la presentación y su espera. El menú recuerda tu elección para cuando vuelvas a usar Expansion Pak.
+- **Las filas se mantienen.** Si con tu vista caben tres filas, la falta de RAM ya no reduce la galería a dos al bajar y volver a subir. El tamaño de las casillas, los títulos y la orientación de las portadas siguen influyendo en la distribución.
+- **Precarga en los dos sentidos.** Primero se atienden la selección y las casillas visibles. Cuando hay tiempo y memoria, el menú prepara una fila por arriba y otra por abajo, dando preferencia al sentido de la marcha. Si saltas varias páginas, se centra en el destino. También tiene en cuenta el paso del final al principio.
+- **Con Jumper Pak**, el menú reutiliza hasta 32 copias de las casillas al tamaño al que se dibujan. La selección y la ampliación usan la imagen original. El cartucho gris vuelve a ocupar el hueco mientras llega cada carátula. El menú deja de descomprimir la misma imagen en cada fotograma y pausa las cargas de la cuadrícula al abrir Z.
+- **Con Expansion Pak**, la caché conserva hasta 48 imágenes. Al llenarse puede sustituir las más alejadas para seguir anticipando las filas siguientes, sin sacrificar la página visible. Ambos límites dependen de la memoria disponible.
+- **Misma calidad gráfica.** Se mantienen los 640 × 480 y los 3.160 recursos gráficos integrados, entre ellos 765 portadas frontales. Se conservan sus píxeles y su compresión. Las imágenes personalizadas de la microSD se atienden al entrar en pantalla si hay memoria suficiente.
+- **Favoritos, historial y fichas.** Las listas se procesan por bloques y el guardado protege la copia anterior durante la sustitución. Se mantienen los límites de 2.048 favoritos y 64 entradas de historial. Las 445 descripciones se leen desde el propio menú al abrir una ficha con A. Se conserva la prioridad de las fichas personalizadas.
+- **Salvapantallas.** La cruceta mantenida, los botones y el stick de todos los mandos conectados reinician la cuenta. Con el ajuste de un minuto se esperan 60 segundos seguidos de inactividad en la galería. Para activarlo a mano, habilítalo y mantén solo **L + R durante 1,5 segundos** en el mismo mando. Para salir, suéltalos y pulsa un botón. El salvapantallas utiliza el catálogo integrado, sin buscar imágenes en la microSD.
 
-1. Arranca en frío con el Jumper Pak. Usa la misma vista y la misma lista de la r6. Baja despacio unas 15 filas, detente en cada una y vuelve hasta arriba. Comprueba que se mantiene la distribución en secciones con carátulas del mismo formato.
-2. Mantén pulsada la cruceta, invierte el sentido y salta de página con C. Comprueba que el mando responde y que se completan primero las carátulas visibles al parar.
-3. Pulsa Z durante la carga. Entra y sal del explorador. Abre varias fichas con A y comprueba la imagen, el título y el texto.
-4. Si el temporizador está en un minuto, deja el mando quieto 60 segundos. Vuelve y revisa la selección.
-5. Con el Expansion Pak, recorre más de 48 juegos distintos y continúa varias filas. Al invertir la marcha, revisa si la fila recién vista aparece de inmediato.
+### Cómo actualizar
 
-## Límites y verificación
+1. Descarga el archivo **N64ever-LNR-v0.1.1-beta.3-FULL-SC64.zip**. Si ya usas la r7, tienes exactamente el mismo `sc64menu.n64`. El identificador interno sigue siendo `v0.1.1-beta.3-r7-FULL`.
+2. Apaga la consola y haz una copia de seguridad de `sc64menu.n64`, la carpeta `menu/` y las partidas guardadas.
+3. Extrae el ZIP y sustituye **solo** `sc64menu.n64` en la raíz de la microSD. Conserva los demás archivos. Expulsa la tarjeta de forma segura, insértala en el SummerCart64 y enciende la consola.
+4. Si necesitas volver atrás, restaura tu copia o descarga la [beta.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.2).
 
-El número de filas sigue dependiendo del tamaño de casilla, los títulos y la orientación de las portadas japonesas. Las dos filas adicionales se intentan mantener cuando hay memoria disponible. Si queda poca, tiene prioridad la fila en el sentido de avance. Una cuadrícula de 5 × 3 necesita 25 posiciones para guardar también las dos filas adyacentes.
-
-Se verificaron el ejecutable para N64, las imágenes, los textos y los controles del salvapantallas. En las pruebas de ordenador se simuló la memoria, la entrada y salida de datos y el procesador gráfico. Se hicieron 140 desplazamientos por modo con tiempo para completar la precarga, 132 combinaciones de memoria y distribución, y pruebas de cambio de dirección, salto circular y pausa en ventanas. Estas pruebas cuentan operaciones y disponibilidad de imágenes. Quedan por medir los FPS y el tiempo de respuesta en una consola real.
+Esta edición FULL es para SummerCart64. Evita usarla en EverDrive-64 X-Series. Incluye las imágenes de la galería y se distribuye sin juegos comerciales.
 
 ## English
 
-The same FULL build supports either RAM configuration. Back up the existing menu, then copy only `sc64menu.n64` to the root of the microSD while the console is off. Gallery rows now depend on layout alone. Both configurations prepare one extra row in either direction when memory permits, with priority given to the direction of travel. The 8 MiB cache rotates after 48 entries. Original artwork and idle controls are unchanged. On a real Nintendo 64 with Jumper Pak, covers stayed visible at a slow scrolling pace. During fast scrolling they filled in quickly in varying order.
+**The FULL gallery now runs on a stock 4 MiB Nintendo 64 with a Jumper Pak.** In our SummerCart64 hardware test, all covers stayed visible when scrolling slowly. Fast scrolling filled the new rows quickly in varying order. These are hands-on observations. Frame rates were not measured.
+
+### Changes since beta.2
+
+- **4 MiB startup and navigation.** Skip the splash and its delay on Jumper Pak, retaining the preference for Expansion Pak. Allocate paths only for real entries. These changes address the two reported boot failures. Memory pressure no longer removes a row from the grid. Tile size, captions and artwork orientation still determine the layout.
+- **Two-way prefetch.** Prioritize the selected game, visible tiles, then one row ahead and one behind when time and RAM allow. Changing direction, jumping pages and wrapping around the list update these priorities. The Z menu pauses gallery loads.
+- **Jumper Pak.** Reuse up to 32 screen-sized tile copies and keep the original image for focus and zoom. Share a single empty-cartridge placeholder and avoid decompressing a missing tile on every redraw.
+- **Expansion Pak.** Keep up to 48 native images, replacing distant entries as needed so prefetch continues even when the cache fills. Both limits depend on available memory.
+- **Artwork.** Keep the original 640 × 480 display and all 3,160 integrated game artwork assets, including 765 front covers, at their original quality and compression. Custom SD images are handled on demand for visible tiles when memory permits.
+- **Lists and game details.** Stream favorites and history, stage writes and protect the old file during replacement. Limits remain 2,048 favorites and 64 history entries. Load 445 built-in descriptions from ROM on demand and preserve custom metadata priority.
+- **Screensaver.** Held buttons, D-pad and analog movement on all controllers reset inactivity. The one-minute setting waits for 60 uninterrupted idle seconds on the plain grid. With the saver enabled, hold only **L + R for 1.5 seconds** on one controller. Release the triggers and press a button to return. The saver reads artwork from the built-in catalog.
+
+### Install or roll back
+
+1. Download **N64ever-LNR-v0.1.1-beta.3-FULL-SC64.zip**. The internal build remains `v0.1.1-beta.3-r7-FULL`. If you already run r7, the menu file is identical.
+2. Power off. Back up `sc64menu.n64`, the `menu/` folder and your saves.
+3. Extract the ZIP and replace only `sc64menu.n64` in the microSD root. Safely eject, insert the card into SummerCart64 and power on. No additional artwork pack is required.
+4. Restore your backup or use [beta.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.2) to roll back. This FULL menu targets SummerCart64 only. Do not use it with EverDrive-64 X-Series.
+
+## Verificación / Verification
+
+`sc64menu.n64` · 48,693,248 bytes · SHA-256
+
+```text
+b137beba7f43fdad46a2f2e44155cad9f1068f24356563f03123551648a977b6
+```
+
+[Historial técnico / Changelog](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/CHANGELOG.md) · [Pruebas / Test coverage](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/BUILD-VERSIONS.md) · [Créditos y licencias / Credits and licenses](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/ARTWORK.md)
+
+N64ever-LNR by PaPer-DJ / LaNaveRETRO, based on Kunstbanause’s N64ever fork, N64ever and N64FlashcartMenu. Software under GNU AGPL-3.0. Third-party artwork and trademarks remain the property of their respective owners. No commercial games are included.

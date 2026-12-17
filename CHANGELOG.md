@@ -1,17 +1,37 @@
 # Changelog — N64ever-LNR
 
-## v0.1.1-beta.3 — Screensaver reliability (hardware test build)
+## v0.1.1-beta.3 — FULL gallery on 4 MiB and 8 MiB (2026-12-17)
 
-- Detect current and newly pressed buttons, D-pad and deadzone-filtered analog directions across connected controllers independently of menu auto-repeat; R now resets inactivity.
-- Exclusive same-controller L+R shortcut, 1500 ms wall-clock hold; any additional button, direction or other active controller cancels. Release latch ignores only the triggering port's residual L/R, not other input.
-- Suspend automatic/manual activation over menus, inspection, move, sort and scan operations; use 64-bit time.
-- Generate and validate a compact ROM-only index of exact integrated artwork records; preserve approximate front/other mix and Favorites-only filtering using cached ROM codes. LITE without integrated artwork does not start the saver.
-- Use an exact baked-only sprite loader, bypassing SD fallback/INI/custom probes. Cancel outstanding gallery PNG decodes on activation.
-- Count parked Favorites in the shared 24/48-cover budget, preserve current/recent page where possible, and bound the saver to up to 2 rows (4 MiB) or 3 rows (8 MiB), subject to budget and actual allocation checks.
-- Synchronize RSP/RDP before recycling/freeing textures, release index and tiles on normal exit, re-entry and view transitions; no silent pointer reset.
-- Rotate existing tile pointers, attempt at most one replacement/fill per frame; reuse art under pressure and back off failed loads for 750 ms. If the initial contiguous-memory preflight still fails after reclaiming gallery covers, do not enter a black saver.
-- Host regression tests for exact gesture timing, cancellation and wake behavior; CI checks index coverage against all 3,160 baked sprites.
-- Gallery cache/scheduler, artwork resolution/compression and public beta.2 tag unchanged. Physical hardware and long-idle validation remain pending.
+This public beta promotes the exact SummerCart64 menu tested as `v0.1.1-beta.3-r7-FULL`. The internal label stays the same so the ROM can be verified byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) include installation and rollback.
+
+### Gallery and scrolling
+
+- Calculate visible rows from the actual layout on both memory configurations. Earlier 4 MiB test builds could permanently lose a row after scrolling. Reclaim off-screen buffers first and leave a placeholder for an unavailable image without shrinking the grid.
+- Prioritize focus, visible covers, the next row in the direction of travel and then the row on the opposite side. Re-evaluate the window on direction changes, wrapping and layout changes. Hold off speculative loads during rapid navigation, moves and transitions. Pause while the Z menu, confirmations, scans and other blocking views are active.
+- Schedule work after presenting the frame. Header lookup, focus preparation and a new cover share the work budget. An uncached tile can no longer force a fresh decode during every draw of the grid or of a menu using it as a backdrop.
+- **Jumper Pak, 4 MiB.** Use two 50 KiB decode areas to separate focused artwork from preparation of the next tile. Keep up to 32 display copies at their actual drawing size, omit redundant border pixels and reuse outgoing buffers. Retain the native source for selection, zoom and inspection. Prepare the original 170 × 136 grey cartridge once per layout and share it across waiting tiles. Retry a missing display copy only when an off-screen buffer is available.
+- **Expansion Pak, 8 MiB.** Keep up to 48 native images. Allow the adjacent row to replace a more distant, lower-priority image when the cache is full. Preserve useful recently viewed covers for reverse scrolling. Check for 128 KiB of contiguous space before native loads and recheck after eviction.
+- Cache limits are ceilings. A 5 × 3 view needs 25 positions to keep both extra rows ready. Custom SD images and fallback lookups can wait until the game becomes visible. A fast jump can show partially populated rows while the visible covers catch up.
+- Keep the 640 × 480 display, original asset formats and compression. The tested binary retains all 3,177 existing DragonFS files byte for byte, including 3,160 game artwork sprites, the cartridge photo, sounds and the screensaver index. The only new file is `descriptions.bin`.
+
+### Startup, memory and saved lists
+
+- Skip the splash and its wait on 4 MiB to avoid the reported allocation failure in the background loader. Preserve the setting, load at most one splash when enabled on 8 MiB and release it after use. Avoid restoring an old cached background during startup.
+- Allocate paths only for populated entries and linked disks that actually exist. This addresses the second startup assertion in `path_resize`. Process INI lists incrementally and sort without duplicating an entire collection. Keep the existing file formats and limits of 2,048 favorites and 64 history entries.
+- Block writes to a list after a failed read during that session. Write to a temporary file before swapping, retain a recovery copy during replacement and handle an interrupted swap. A missing migration marker alone no longer clears the lists.
+- Reclaim 120 KiB of static staging space reserved for another cartridge in the explicit SC64 FULL build. Leave the EverDrive target and SC64 transfer path intact. Share a 32 KiB temporary buffer between the browser and the gallery and compact list records to 40 bytes on N64.
+- Optimize secondary views, archive code and PNG support for size. Store the 445 original long descriptions in an 80,998-byte indexed ROM file and fetch them on demand. Retain title, developer, date, region and custom metadata behavior. Static ELF text + data + BSS fell from 1,304,916 bytes in r6 to 1,143,612 in r7, a reduction of 161,304 bytes. This figure excludes dynamic allocations.
+
+### Screensaver and controller input
+
+- Count consecutive neutral samples on the plain gallery. Read held and newly pressed buttons, D-pad, filtered analog directions and navigation actions independently of auto-repeat across all four ports. A direction on the deadline wins. Handle counter rollover locally, accumulate time in 64 bits and restart after gaps longer than one second.
+- With the saver enabled, hold only L + R on one controller for 1,500 ms. Other buttons, directions or another active controller cancel the shortcut. Ignore the remaining trigger release on that controller only. Any other input wakes the gallery. Suppress activation during dialogs, inspection, moving, sorting and scanning.
+- Generate an exact ROM-only artwork index with 3,160 entries. Honor Favorites filtering with cached game codes. Cancel the pending gallery PNG decode on entry and avoid SD image, fallback and INI searches in the saver. A build without integrated images leaves the saver inactive.
+- Account for retained Favorites when entering the saver. Its own shared budget is 24/48 tiles with up to two/three moving rows on 4/8 MiB respectively. This is separate from the visible gallery layout. Recycle textures only after graphics synchronization, clean up on exit and retain recent gallery art where possible. Limit new loads to one per frame and delay failed retries by 750 ms.
+
+### Verification
+
+The owner tested r7 on a Nintendo 64 with SummerCart64 and Jumper Pak. Covers stayed visible when moving slowly and filled quickly in varying order during fast movement. The one-minute idle setting was observed at 60 seconds with Expansion Pak during beta.3 development. The final 8 MiB prefetch changes have host coverage. A separate r7 hardware result for that configuration is still welcome. [Detailed test scope and limitations](BUILD-VERSIONS.md#beta3-validation).
 
 ## v0.1.1-beta.2 — 4 MiB cache experiment
 
@@ -20,7 +40,7 @@
 - Keep the strict-priority eviction rules, optional prefetch without eviction, Favorites cache retention and per-game INI cache from beta.1.
 - No changes to the renderer, original 3,160 artwork images, compression, or non-gallery cover-loading probes.
 - Provide complete Spanish and English installation instructions on the main README and in the release package.
-- **Validation:** 4 MiB / Jumper Pak hardware testing is still pending. Beta.1 remains available as a rollback option. The 8 MiB behavior is intentionally unchanged.
+- At the time of beta.2, 4 MiB hardware verification was pending. The 8 MiB behavior was unchanged.
 
 ## v0.1.1-beta.1 — First public beta (2026-12-09)
 
@@ -94,7 +114,7 @@ reworks the front-end, bringing:
 room for `L`/`R` grid-tab switching); `L` alone is the remaining `L`/`Z` context actions
 (combined-boot, save-changes, etc.).
 
-**Read more in the docs:** **[README.md](README.md)**. Build notes: **[BUILD.md](BUILD.md)**
+[README.md](README.md) · [FULL build instructions](ARTWORK.md#reproduce-the-full-build)
 
 ### Based on N64FlashcartMenu V0.3.2
 - Upstream **V0.3.2** release notes: <https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/tag/V0.3.2>
