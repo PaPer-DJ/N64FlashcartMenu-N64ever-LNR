@@ -24,6 +24,11 @@ Mirad cómo queda el arranque con las cajas en 3D arriba y abajo y los cartuchos
 | **Vuestro primer favorito** | **El explorador en castellano** |
 | [![Guía en castellano e inglés para añadir el primer juego a Favoritos](screenshots/v1.1.0/bienvenida.webp)](screenshots/v1.1.0/bienvenida.webp) | [![Menú de carpetas del explorador con los botones del mando en color](screenshots/v1.1.0/explorador.webp)](screenshots/v1.1.0/explorador.webp) |
 
+<p align="center">
+  <strong>Ajustes en castellano</strong><br>
+  <a href="screenshots/v1.1.0/ajustes.webp"><img src="screenshots/v1.1.0/ajustes.webp" alt="Ajustes de N64ever-LNR con la fuente Classic, vibración normal y el salvapantallas al minuto" width="480"></a>
+</p>
+
 Pulsad en cualquier captura para verla a tamaño completo.
 
 ### Instalación en SummerCart64
@@ -86,7 +91,7 @@ En RAM, ordenar los favoritos sobre la propia lista ahorró **96 KiB** y compact
 
 **N64ever-LNR** is LaNaveRETRO's fork of N64ever for Nintendo 64. I tested this FULL build on a SummerCart64 with a Jumper Pak and an Expansion Pak. My favorite way to show it off is on a CRT. Set **Z → Grid settings → Selection Zoom → Extra Large**, pick a 3D box, then press **A**. The front cover gets room to breathe and the controller guide stays in view.
 
-[See all four console screenshots](#capturas-de-la-consola), including the animated startup screen, the bilingual guide to adding your first favorite and the file browser in Spanish.
+[See all five console screenshots](#capturas-de-la-consola), with the animated startup screen, the bilingual welcome guide, the file browser and the settings menu.
 
 ### Install and play
 
