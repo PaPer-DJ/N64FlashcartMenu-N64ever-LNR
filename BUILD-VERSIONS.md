@@ -13,20 +13,48 @@ LNR version numbers are independent of upstream N64ever's build number. LITE and
 | v0.1.1-alpha.3 | FULL | `df013f6` | [Build #4](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48208314916) | Hardware test confirmed by owner: responsive navigation; recently resident covers reused when scrolling back and returning from other screen; new loads mainly beyond ~3–4 pages in tested layout. |
 | v0.1.1-beta.1 | FULL | `5f15812` | [Published release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.1) · [CI](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48317672493) | CI and publication successful; runtime code identical to tested alpha.3; wider hardware validation pending. |
 | v0.1.1-beta.2 | FULL | `212cb6b` | [Published release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.2) · [CI](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48362498696) | 24/48 cover ceilings, unified 128 KiB preflight. Revised publication verified. 4 MiB testing was pending at the time. |
-| v0.1.1-beta.3 | FULL | [Release tag](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v0.1.1-beta.3) | [Public beta](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3) · [CI](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/release-n64ever-beta.yml) | Same menu as r7. Fast gallery on real SummerCart64 with Jumper Pak. Final 8 MiB prefetch covered by simulation. |
+| v0.1.1-beta.3 | FULL | [Release tag](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v0.1.1-beta.3) | [Public beta](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3) · [CI](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/49954160292) | The public menu matches r7 byte for byte. Tested on SummerCart64 with Jumper Pak and Expansion Pak. |
 
 The first three artifacts predate this naming convention. Their LNR version assignments above are retrospective; the original binary and artifact names have not been changed.
 
 ## Beta.3 validation
 
-### Console observations / Resultados en consola
+### Pruebas en mi Nintendo 64 / Console tests
 
-| Configuración | Observación |
-|---|---|
-| Nintendo 64 + SC64 + Jumper Pak, r7 | La galería responde con rapidez. Al bajar despacio se muestran todas las carátulas. Al recorrer varias filas rápidamente se completan en orden variable y con poca espera. |
-| Nintendo 64 + SC64 + Expansion Pak, durante el desarrollo de la beta.3 | El salvapantallas con el ajuste de un minuto se activó tras 60 segundos de inactividad. La última modificación de la precarga en 8 MiB se verificó en las pruebas de ordenador. |
+**Jumper Pak, 4 MB.** Con el SummerCart64, al bajar de fila en fila tengo las carátulas en pantalla cuando llego a ellas. Si mantengo pulsada la cruceta para ir más rápido, unas aparecen antes que otras y enseguida se completa la fila.
 
-These reports describe the tested console and collection. No instrumented frame rate, fixed load time or comparison with other forks is claimed.
+**Expansion Pak, 8 MB.** El menú vuela, literalmente. Las carátulas cargan enseguida y va todo tan fluido que tengo la sensación de estar navegando a **60 FPS estables** en todo momento. También comprobé que, al configurar el salvapantallas a un minuto, se activaba al cabo de 60 segundos sin tocar el mando.
+
+On my SummerCart64, moving one row at a time with the Jumper Pak kept the covers in view. During fast scrolling they filled in quickly in varying order. With the Expansion Pak, the menu felt like a steady 60 FPS throughout. I also checked the one-minute screensaver setting on the 8 MB system. It started after 60 seconds of inactivity.
+
+*Los 60 FPS describen la sensación de fluidez con el mando en la mano. No usé un contador de fotogramas.*
+
+*The 60 FPS figure describes how the menu felt to me. I didn’t record frame times.*
+
+### Memory comparison
+
+Comparando las dos betas públicas FULL para SummerCart64, el menú ocupa **598.720 bytes menos de RAM fija**. Eso equivale a **584,69 KiB**, un **34,36 %** de lo que ocupaba esa parte del menú en la beta.2. La memoria que queda libre al navegar también depende de la colección, de la vista y de las imágenes cargadas.
+
+The two public FULL builds report the following sizes in bytes for `N64FlashcartMenu.elf`. The total is the sum of text, data and BSS. It excludes dynamic allocations, such as the live artwork cache.
+
+| Build | Text | Data | BSS | Total |
+|---|---:|---:|---:|---:|
+| [beta.2 · 212cb6b](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/48362498696/job/148512560425) | 719,032 | 256,116 | 767,184 | **1,742,332** |
+| [beta.3 · f9be221](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/49954160292/job/153973105210) | 695,256 | 174,228 | 274,128 | **1,143,612** |
+| Reduction | 23,776 | 81,888 | 493,056 | **598,720** |
+
+Selected changes below explain part of that total. The individual figures refer to specific buffers and arrays. The overall reduction above already accounts for the new code and data.
+
+| Allocation | beta.2 | beta.3 | Difference |
+|---|---:|---:|---:|
+| Gallery records, 2,048 × `sizeof(grid_entry_t)` | 232 KiB | 40 KiB | 192 KiB |
+| EverDrive X-Series transfer buffer in the SC64 FULL build | 128 KiB | 8 KiB | 120 KiB |
+| Second array of 2,048 favorites for A–Z sorting | 96 KiB | Sorted in place | 96 KiB |
+| Dedicated temporary file-copy buffer | 32 KiB | Shared with gallery | 32 KiB |
+
+On the N64 target, each gallery record went from 116 bytes to 20. The old sorting array held 2,048 records of 48 bytes each. The new implementation reorders the existing list. Browser copies borrow the gallery’s scratch space while it is idle.
+
+The live favorites and history records are a separate allocation. Their size fell from 48 to 40 bytes per record. Across 2,048 favorites and 64 history entries, the two arrays save a further **16.5 KiB** in the heap-allocated menu structure. The 445 descriptions now live in an 80,998-byte ROM file and are read on demand. The size of that file is not a separate RAM saving.
 
 ### Host regression tests
 

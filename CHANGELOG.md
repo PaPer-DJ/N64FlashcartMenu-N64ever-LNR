@@ -4,6 +4,8 @@
 
 This public beta promotes the exact SummerCart64 menu tested as `v0.1.1-beta.3-r7-FULL`. The internal label stays the same so the ROM can be verified byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) include installation and rollback.
 
+The fixed memory footprint fell from 1,742,332 bytes in the public beta.2 build to 1,143,612 bytes in beta.3. That saves **598,720 bytes (584.7 KiB, 34.4%)** before dynamic allocations. [Build logs and memory breakdown](BUILD-VERSIONS.md#memory-comparison).
+
 ### Gallery and scrolling
 
 - Calculate visible rows from the actual layout on both memory configurations. Earlier 4 MiB test builds could permanently lose a row after scrolling. Reclaim off-screen buffers first and leave a placeholder for an unavailable image without shrinking the grid.
@@ -12,14 +14,15 @@ This public beta promotes the exact SummerCart64 menu tested as `v0.1.1-beta.3-r
 - **Jumper Pak, 4 MiB.** Use two 50 KiB decode areas to separate focused artwork from preparation of the next tile. Keep up to 32 display copies at their actual drawing size, omit redundant border pixels and reuse outgoing buffers. Retain the native source for selection, zoom and inspection. Prepare the original 170 × 136 grey cartridge once per layout and share it across waiting tiles. Retry a missing display copy only when an off-screen buffer is available.
 - **Expansion Pak, 8 MiB.** Keep up to 48 native images. Allow the adjacent row to replace a more distant, lower-priority image when the cache is full. Preserve useful recently viewed covers for reverse scrolling. Check for 128 KiB of contiguous space before native loads and recheck after eviction.
 - Cache limits are ceilings. A 5 × 3 view needs 25 positions to keep both extra rows ready. Custom SD images and fallback lookups can wait until the game becomes visible. A fast jump can show partially populated rows while the visible covers catch up.
-- Keep the 640 × 480 display, original asset formats and compression. The tested binary retains all 3,177 existing DragonFS files byte for byte, including 3,160 game artwork sprites, the cartridge photo, sounds and the screensaver index. The only new file is `descriptions.bin`.
+- Keep the 640 × 480 display, original asset formats and compression. The public binary retains all 3,177 DragonFS files from r6 byte for byte, including 3,160 game artwork sprites, the cartridge photo, sounds and the screensaver index. The only new file is `descriptions.bin`.
 
 ### Startup, memory and saved lists
 
 - Skip the splash and its wait on 4 MiB to avoid the reported allocation failure in the background loader. Preserve the setting, load at most one splash when enabled on 8 MiB and release it after use. Avoid restoring an old cached background during startup.
 - Allocate paths only for populated entries and linked disks that actually exist. This addresses the second startup assertion in `path_resize`. Process INI lists incrementally and sort without duplicating an entire collection. Keep the existing file formats and limits of 2,048 favorites and 64 history entries.
 - Block writes to a list after a failed read during that session. Write to a temporary file before swapping, retain a recovery copy during replacement and handle an interrupted swap. A missing migration marker alone no longer clears the lists.
-- Reclaim 120 KiB of static staging space reserved for another cartridge in the explicit SC64 FULL build. Leave the EverDrive target and SC64 transfer path intact. Share a 32 KiB temporary buffer between the browser and the gallery and compact list records to 40 bytes on N64.
+- Shrink the 2,048 gallery records from 116 to 20 bytes each, saving 192 KiB in that array. Sorting favorites in place removes another 96 KiB array.
+- Reclaim 120 KiB from the EverDrive X-Series buffer in the SC64 FULL build only. Share 32 KiB of scratch space between file copying and the gallery. The two live favorites and history arrays also use 16.5 KiB less heap space after shrinking their entries from 48 to 40 bytes.
 - Optimize secondary views, archive code and PNG support for size. Store the 445 original long descriptions in an 80,998-byte indexed ROM file and fetch them on demand. Retain title, developer, date, region and custom metadata behavior. Static ELF text + data + BSS fell from 1,304,916 bytes in r6 to 1,143,612 in r7, a reduction of 161,304 bytes. This figure excludes dynamic allocations.
 
 ### Screensaver and controller input
@@ -31,7 +34,7 @@ This public beta promotes the exact SummerCart64 menu tested as `v0.1.1-beta.3-r
 
 ### Verification
 
-The owner tested r7 on a Nintendo 64 with SummerCart64 and Jumper Pak. Covers stayed visible when moving slowly and filled quickly in varying order during fast movement. The one-minute idle setting was observed at 60 seconds with Expansion Pak during beta.3 development. The final 8 MiB prefetch changes have host coverage. A separate r7 hardware result for that configuration is still welcome. [Detailed test scope and limitations](BUILD-VERSIONS.md#beta3-validation).
+On my Nintendo 64 with SummerCart64 and Jumper Pak, scrolling a row at a time kept the covers in view. Holding the D-pad down made covers pop in at different times, but they filled in quickly. With the Expansion Pak, the whole menu felt like a steady 60 FPS. I also checked the one-minute screensaver setting on that system. It kicked in after 60 seconds of inactivity. [Console observations and automated tests](BUILD-VERSIONS.md#beta3-validation).
 
 ## v0.1.1-beta.2 — 4 MiB cache experiment
 
