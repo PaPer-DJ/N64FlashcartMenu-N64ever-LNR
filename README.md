@@ -14,6 +14,18 @@ Si tenéis un **SummerCart64** y una **Nintendo 64** conectada a un CRT, probad 
 
 Desde el principio quería exprimir los **640 × 480** de la Nintendo 64 y gastar la menor RAM posible en cada carátula. ¿De qué me servía que se viese de lujo si al bajar dos filas se me quedaba el menú a pedales? Pues bien, ya he probado la 1.1.0 con el **Expansion Pak** y con el **Jumper Pak**. Y lo que más ilusión me hace es que podáis disfrutar de todo esto con los **4 MB de serie**.
 
+### Capturas de la consola
+
+Mirad cómo queda el arranque con las cajas en 3D arriba y abajo y los cartuchos pasando por el centro. ¡A ver cuántos juegos reconocéis antes de pulsar un botón! 😄
+
+| Arranque con Mario Kart 64 | Otra vuelta del salvapantallas |
+| :---: | :---: |
+| [![Logo de N64ever-LNR entre las cajas de Mario Kart 64 y otros juegos de Nintendo 64](screenshots/v1.1.0/inicio.webp)](screenshots/v1.1.0/inicio.webp) | [![El logo con otra selección de juegos, entre ellos Donkey Kong 64 y Yoshi’s Story](screenshots/v1.1.0/inicio-cajas.webp)](screenshots/v1.1.0/inicio-cajas.webp) |
+| **Vuestro primer favorito** | **El explorador en castellano** |
+| [![Guía en castellano e inglés para añadir el primer juego a Favoritos](screenshots/v1.1.0/bienvenida.webp)](screenshots/v1.1.0/bienvenida.webp) | [![Menú de carpetas del explorador con los botones del mando en color](screenshots/v1.1.0/explorador.webp)](screenshots/v1.1.0/explorador.webp) |
+
+Pulsad en cualquier captura para verla a tamaño completo.
+
 ### Instalación en SummerCart64
 
 1. Descargad [N64ever-LNR-v1.1.0-FULL-SC64.zip](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-FULL-SC64.zip). Con la consola apagada, guardad una copia de `sc64menu.n64`, la carpeta `menu/` y vuestras partidas.
@@ -73,6 +85,8 @@ En RAM, ordenar los favoritos sobre la propia lista ahorró **96 KiB** y compact
 ## English
 
 **N64ever-LNR** is LaNaveRETRO's fork of N64ever for Nintendo 64. I tested this FULL build on a SummerCart64 with a Jumper Pak and an Expansion Pak. My favorite way to show it off is on a CRT. Set **Z → Grid settings → Selection Zoom → Extra Large**, pick a 3D box, then press **A**. The front cover gets room to breathe and the controller guide stays in view.
+
+[See all four console screenshots](#capturas-de-la-consola), including the animated startup screen, the bilingual guide to adding your first favorite and the file browser in Spanish.
 
 ### Install and play
 
