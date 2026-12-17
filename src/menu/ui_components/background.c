@@ -15,8 +15,6 @@
 
 #define CACHE_METADATA_MAGIC    (0x424B4731)
 
-#define BUILTIN_SPLASH_SPRITE   "rom:/splash.sprite"
-
 /**
  * @brief Structure representing the background component.
  */
@@ -24,7 +22,7 @@ typedef struct {
     char *cache_location;      /**< Path to the cache file location. */
     surface_t *image;          /**< Pointer to the loaded image surface (Files background). */
     rspq_block_t *image_display_list; /**< Display list for rendering the image. */
-    sprite_t  *splash_sprite;  /**< Built-in N64ever boot splash (rom:/splash.sprite). */
+    sprite_t  *splash_sprite;  /**< Small N64ever-LNR logo shared with credits. */
     surface_t *splash_override; /**< User /menu/n64ever/splash.png override (or NULL). */
 } component_background_t;
 
@@ -168,11 +166,11 @@ void ui_components_background_init(char *cache_location, bool splash_enabled, bo
     if (!background) return;
     if (cache_location) background->cache_location = strdup(cache_location);
 
-    /* 4 MiB: reserve memory for the actual menu. Do not change the stored
-       splash preferences when switching between Jumper and Expansion Pak. */
-    if (!splash_enabled || get_memory_size() < (8 << 20)) return;
+    /* Never allocate the old full-screen texture. The 4 MiB path keeps
+       its stored custom PNG preference for the next Expansion Pak boot. */
+    if (!splash_enabled) return;
 
-    if (decode_custom_splash) {
+    if (decode_custom_splash && get_memory_size() >= (8 << 20)) {
         char prefix[16] = "sd:";
         const char *colon = cache_location ? strchr(cache_location, ':') : NULL;
         if (colon) {
@@ -184,7 +182,7 @@ void ui_components_background_init(char *cache_location, bool splash_enabled, bo
         background->splash_override = decode_png_sync(splash_path, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     }
     if (!background->splash_override)
-        background->splash_sprite = ui_components_try_sprite(BUILTIN_SPLASH_SPRITE);
+        background->splash_sprite = ui_components_load_logo();
 }
 
 bool ui_components_background_has_splash(void) {
@@ -278,21 +276,16 @@ void ui_components_background_draw_splash(bool use_custom) {
     surface_t *img = use_custom ? background->splash_override : NULL;
     sprite_t  *spr = background->splash_sprite;
 
-    if (img || spr) {
+    if (img) {
         rdpq_clear(BACKGROUND_EMPTY_COLOR);
         rdpq_mode_push();
             rdpq_set_mode_copy(false);
-            if (img) {
-                int x = DISPLAY_CENTER_X - img->width / 2;
-                int y = DISPLAY_CENTER_Y - img->height / 2;
-                rdpq_tex_blit(img, x, y, NULL);
-            } else {
-                surface_t s = sprite_get_pixels(spr);
-                int x = DISPLAY_CENTER_X - s.width / 2;
-                int y = DISPLAY_CENTER_Y - s.height / 2;
-                rdpq_tex_blit(&s, x, y, NULL);
-            }
+            rdpq_tex_blit(img, DISPLAY_CENTER_X - img->width / 2,
+                           DISPLAY_CENTER_Y - img->height / 2, NULL);
         rdpq_mode_pop();
+    } else if (spr) {
+        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        ui_components_draw_logo(spr, DISPLAY_CENTER_Y - spr->height / 2);
     } else if (background->image_display_list) {
         rspq_block_run(background->image_display_list);
     } else {

@@ -2,6 +2,27 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## Stable 1.0.0
+
+**[v1.0.0 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0) · 2026-12-17**
+
+[Source tag](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.0.0) · [Verification and publication](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/release-n64ever-stable.yml)
+
+Esta es la primera versión estable del fork. He probado en mi Nintendo 64 el archivo que ahora publicamos como v1.0.0. Veréis `v0.1.1-beta.4-r1-FULL` en los créditos porque se ha conservado la compilación que usé en la consola. La versión anterior con distribución pública fue la beta.3.
+
+The release ships the hardware-tested **v0.1.1-beta.4-r1-FULL** menu unchanged. The SHA-256 of `sc64menu.n64` is `d27cc9d6a7f0af270845ec82278f4cafe033df0f51f7c05b00a0a860dafac025` (48,693,248 bytes). The workflow rebuilds the executable and checks this digest before packaging. The named source archive includes the original artwork and the pinned dependencies.
+
+| SummerCart64 FULL | Text | Data | BSS | Fixed total in bytes |
+|---|---:|---:|---:|---:|
+| beta.2 | 719,032 | 256,116 | 767,184 | 1,742,332 |
+| beta.3 | 695,256 | 174,228 | 274,128 | 1,143,612 |
+| **v1.0.0** | **696,120** | **174,740** | **274,520** | **1,145,380** |
+
+- The stable build uses 1,768 more bytes of fixed memory than beta.3 and **596,952 fewer bytes than beta.2** (582.96 KiB or 34.26%).
+- The old 8 MiB built-in splash allocation was 614,608 bytes. The new shared logo uses 75,728 bytes on either system, saving **538,880 bytes (526.25 KiB)** during that presentation. This is separate from the fixed figures. The 4 MiB beta.3 skipped the splash.
+- The one-time native logo composition adds 1,382 white and gray pixels inside the blank area of the original logo. Both screens use the same drawing path. All 3,178 DragonFS files match beta.3 byte for byte, including the 3,160 game images.
+- Host tests covered 206,868 simulated screensaver frames with 2 to 18 native buffers, 100 credits visits, 32 boot scenarios, failure handling, favorites filtering and the gallery and timer regression suite. The hardware result and simulated checks are recorded separately. See [the presentation tests](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.0.0/tests/run_presentation.sh).
+
 ## Baselines and experimental builds
 
 | LNR version | Variant | Source commit | CI build | Hardware status |
@@ -85,6 +106,8 @@ The tests exercise the real scheduler with simulated I/O, memory limits and grap
 The public release tag is `v0.1.1-beta.3`. The console displays `v0.1.1-beta.3-r7-FULL` because the binary was promoted unchanged. The SHA-256 of `sc64menu.n64` is `b137beba7f43fdad46a2f2e44155cad9f1068f24356563f03123551648a977b6`. The distribution ZIP includes its internal checksum, manifest and release commit. The separate checksum file covers both the ZIP and complete source archive.
 
 ## Versioning convention
+
+Stable releases start at **v1.0.0**. A compatible fix increments the patch number (for example **v1.0.1**). A compatible new feature increments the minor number (for example **v1.1.0**). A breaking change increments the major number. Prereleases of a feature may use **v1.1.0-beta.1** before **v1.1.0**.
 
 - LNR uses `vMAJOR.MINOR.PATCH` with `-alpha.N`, `-beta.N` or `-rc.N` for prereleases. Development revisions may append `-rN` before the build variant.
 - FULL includes integrated artwork and targets SummerCart64. LITE expects SD artwork. The SummerCart64 boot filename remains `sc64menu.n64`.

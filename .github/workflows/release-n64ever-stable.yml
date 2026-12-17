@@ -1,0 +1,204 @@
+name: Release N64ever-LNR v1.0.0 stable for SummerCart64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-n64ever-stable.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-n64ever-lnr-stable
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LNR_VERSION: 'v1.0.0'
+      ROM_SHA: 'd27cc9d6a7f0af270845ec82278f4cafe033df0f51f7c05b00a0a860dafac025'
+      BASE_HEAD: '6878530285c02618cc363b0a1b1ea8e564d58b27'
+      ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
+      ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
+    steps:
+      - name: Checkout release revision and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check scope against the last public main and verify pinned inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$BASE_HEAD" HEAD
+          git diff --exit-code "$BASE_HEAD" HEAD -- src assets libdragon filesystem tools .gitmodules Makefile build-rom.sh build-tools.sh .devcontainer \
+            ':(exclude)src/menu/views/credits.c' ':(exclude)src/menu/views/games_grid.c' \
+            ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/ui_components/background.c' \
+            ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components/common.c'
+          test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
+          git submodule status --recursive
+          test -z "$(git status --porcelain)"
+
+      - name: Run host regression tests for screensaver input
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Wall -Wextra -Werror -I src/menu tests/screensaver_controls_test.c -o "$RUNNER_TEMP/screensaver-controls-test"
+          "$RUNNER_TEMP/screensaver-controls-test"
+
+      - name: Exercise favorites and history under a bounded heap
+        run: |
+          set -euo pipefail
+          cc -std=gnu99 -Wall -Wextra -Werror -I tests/host -I src -fsanitize=address,undefined -no-pie tests/bookkeeping_test.c -o "$RUNNER_TEMP/bookkeeping-test"
+          "$RUNNER_TEMP/bookkeeping-test"
+
+      - name: Test native drawing geometry and separate decode buffers under sanitizers
+        run: |
+          set -euo pipefail
+          cc -std=gnu11 -Wall -Wextra -Werror -I src/menu -fsanitize=address,undefined -no-pie tests/cover_cache_test.c -o "$RUNNER_TEMP/cover-cache-test"
+          "$RUNNER_TEMP/cover-cache-test"
+          cc -std=gnu11 -O2 -I src/menu -idirafter libdragon/include tests/cover_assets_test.c -o "$RUNNER_TEMP/cover-assets-test"
+
+      - name: Assert no recurring cover reads during stationary and popup frames
+        run: |
+          set -euo pipefail
+          bash tests/run_gallery.sh
+          bash tests/run_descriptions.sh
+
+      - name: Import pinned artwork inputs
+        run: |
+          set -euo pipefail
+          art="$RUNNER_TEMP/n64ever-boxart"
+          git init -q "$art"
+          git -C "$art" fetch --no-tags --depth=1 "$ART_REPO" "$ART_COMMIT"
+          test "$(git -C "$art" rev-parse FETCH_HEAD)" = "$ART_COMMIT"
+          git -C "$art" archive FETCH_HEAD assets/images/boxart | tar -xf -
+          count="$(find assets/images/boxart -type f -name '*.png' | wc -l)"
+          echo "Imported $count PNG images"
+          test "$count" -eq 3160
+          git diff --exit-code HEAD
+          git -C "$art" show FETCH_HEAD:NOTICE > ART_SOURCE_NOTICE.txt
+
+      - name: Package complete corresponding source before build
+        run: |
+          set -euo pipefail
+          printf 'Stable release v1.0.0\nRelease commit: %s\nConsole build: v0.1.1-beta.4-r1-FULL\nMenu SHA256: %s\nArtwork source: %s\nArtwork commit: %s\n' "$GITHUB_SHA" "$ROM_SHA" "$ART_REPO" "$ART_COMMIT" > BUILD-SOURCE.txt
+          git submodule status --recursive >> BUILD-SOURCE.txt
+          tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./build' --exclude='./.hosttools' --exclude='./.n64inst' -czf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" .
+          tar -tzf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" > "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './src/menu/views/games_grid.c' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './libdragon/Makefile' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './LICENSE.md' "$RUNNER_TEMP/source-files.txt"
+          test "$(grep -Ec '^\./assets/images/boxart/.*\.png$' "$RUNNER_TEMP/source-files.txt")" -eq 3160
+
+          grep -Fx './tools/pack_descriptions.c' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './tests/reproduce_beta4_r1.sh' "$RUNNER_TEMP/source-files.txt"
+
+          grep -Fx './tests/run_presentation.sh' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './screenshots/N64ever-LNR.png' "$RUNNER_TEMP/source-files.txt"
+
+      - name: Obtain verified beta.3 resources and the pinned compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          gh release download v0.1.1-beta.3 -R "$GITHUB_REPOSITORY" -p N64ever-LNR-v0.1.1-beta.3-FULL-SC64.zip -O beta3.zip
+          echo "394ea4f5f29a1f9dee2abeced0a61a5481140352e61f548461d9f9f1e228dcfc  beta3.zip" | sha256sum -c -
+          unzip -p beta3.zip sc64menu.n64 > original.n64
+          curl --retry 3 -fsSL "https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb" -o toolchain.deb
+
+      - name: Reproduce the hardware-tested menu and test its artwork, credits and boot screen
+        run: |
+          set -euo pipefail
+          bash tests/reproduce_beta4_r1.sh "$RUNNER_TEMP/original.n64" "$RUNNER_TEMP/toolchain.deb"
+          target=/tmp/lnr-b4/srcbase
+          echo "$ROM_SHA  $target/output/sc64menu.n64" | sha256sum -c -
+          (cd "$target" && "$RUNNER_TEMP/cover-assets-test" filesystem/boxart/*/*.sprite)
+          ln -s "$target/filesystem" ./filesystem
+          bash tests/run_presentation.sh
+          git diff --exit-code HEAD
+
+      - name: Package the stable menu, notices and matching source
+        run: |
+          set -euo pipefail
+          mkdir dist release
+          cp /tmp/lnr-b4/srcbase/output/sc64menu.n64 dist/
+          cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md BUILD-VERSIONS.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md dist/
+          cp BUILD-SOURCE.txt dist/SOURCE_COMMIT.txt
+          printf 'N64ever-LNR %s stable FULL SC64\nInternal version: v0.1.1-beta.4-r1-FULL\nSource: %s\n' "$LNR_VERSION" "$GITHUB_SHA" > dist/VERSION.txt
+          printf '%s\n' 'N64ever-LNR v1.0.0 · SummerCart64 FULL · Jumper Pak y Expansion Pak' '' \
+            'Con la consola apagada, guarda una copia del menú, los ajustes y las partidas.' \
+            'Sustituye solo sc64menu.n64 en la raíz de la microSD. Conserva la carpeta menu/.' \
+            'En Menu Information verás v0.1.1-beta.4-r1-FULL. Es el mismo archivo que se probó en consola.' '' \
+            'Power off, back up your menu, settings and saves. Replace only sc64menu.n64 in the microSD root.' \
+            'Keep the menu/ folder. Menu Information shows v0.1.1-beta.4-r1-FULL, the exact build tested on hardware.' '' \
+            'README.md | RELEASE-NOTES.md | CHANGELOG.md' > dist/README.txt
+          (cd dist && echo "$ROM_SHA  sc64menu.n64" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
+          mv "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" release/
+          (cd release && unzip -tq ./*.zip && sha256sum *.zip *.tar.gz | tee SHA256SUMS.txt)
+          cp RELEASE-NOTES.md release/
+
+      - name: Upload the checked public distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: N64ever-LNR-v1.0.0-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  publish:
+    needs: verify
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Fetch verified zips and notes from this run only
+        uses: actions/download-artifact@v4
+        with:
+          name: N64ever-LNR-v1.0.0-release
+          path: release
+
+      - name: Check both archives and publish the stable release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v1.0.0
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          menu="N64ever-LNR-$TAG-FULL-SC64.zip"
+          source="N64ever-LNR-$TAG-source.tar.gz"
+          sha256sum -c SHA256SUMS.txt
+          test "$(unzip -p "$menu" sc64menu.n64 | sha256sum | cut -d' ' -f1)" = d27cc9d6a7f0af270845ec82278f4cafe033df0f51f7c05b00a0a860dafac025
+          unzip -p "$menu" SOURCE_COMMIT.txt | grep -Fx "Release commit: $GITHUB_SHA"
+          tar -xOzf "$source" ./BUILD-SOURCE.txt | grep -Fx "Release commit: $GITHUB_SHA"
+          cmp RELEASE-NOTES.md <(unzip -p "$menu" RELEASE-NOTES.md)
+          cmp RELEASE-NOTES.md <(tar -xOzf "$source" ./RELEASE-NOTES.md)
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          # Never move an existing tag or overwrite any earlier public build.
+          gh api "repos/$repo/git/matching-refs/tags/$TAG" > "$RUNNER_TEMP/refs.json"
+          jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)' "$RUNNER_TEMP/refs.json"
+          gh release create "$TAG" "$menu" "$source" SHA256SUMS.txt \
+            -R "$repo" --target "$GITHUB_SHA" --latest \
+            --title "N64ever-LNR $TAG · SummerCart64 FULL | Jumper Pak + Expansion Pak" \
+            --notes-file RELEASE-NOTES.md
+          test "$(gh api "repos/$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view "$TAG" -R "$repo" --json url,isPrerelease,isDraft,tagName,assets
+          gh api "repos/$repo/releases/tags/$TAG" > "$RUNNER_TEMP/stable.json"
+          jq -e --arg tag "$TAG" --arg zip "$menu" --arg src "$source" '
+            .tag_name == $tag and (.draft == false) and (.prerelease == false)
+            and ([.assets[].name] | sort) == ([$zip, $src, "SHA256SUMS.txt"] | sort)
+            and all(.assets[]; .state == "uploaded" and .size > 0)
+          ' "$RUNNER_TEMP/stable.json"

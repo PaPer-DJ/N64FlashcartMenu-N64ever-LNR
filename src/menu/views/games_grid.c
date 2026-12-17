@@ -239,10 +239,9 @@ static int          inspect_logo_fav    = -1;
 static bool         splash_active       = false;
 static bool         splash_shown        = false; /* true after first display; never shows again this boot */
 
-/* ---- Screensaver: random cover-art marquee ----
-   A full-screen wall of RANDOM library cover-art. Each row scrolls horizontally,
-   alternate rows in opposite directions, recycling tiles with fresh random art as
-   they leave the screen (infinite). Engages after the Screensaver Timer idle period
+/* ---- Screensaver: 3D boxes, 3D cartridges, 3D boxes ----
+   Alternate directions. Recycle art only as it leaves the screen.
+   Engages after the Screensaver Timer idle period
    (ss_idle_timeout_ms) of no input on the plain grid, OR by holding L+R for SS_LR_MS.
    Any input wakes it. The gallery shares its cover budget with the saver.
    Use CPU ticks between samples: neither frame rate nor the shared wall clock
@@ -264,29 +263,39 @@ static uint32_t ss_idle_timeout_ms(menu_t *menu) {
     return (uint32_t)s * 1000u;
 }
 /* SS_LR_MS (1500) is shared with the host-tested control state machine. */
-#define SS_CELL_W         152  /* five visible columns and two buffer slots per row */
+#define SS_CELL_W         152
 #define SS_CELL_H         160
-#define SS_MAX_ROWS         3
-#define SS_MAX_ROWS_4MB     2
+#define SS_ROWS             3
+/* At any phase the last visible column starts before x=640. The extra
+   slot enters from either edge as the row rotates. */
+#define SS_COLS ((DISPLAY_WIDTH + SS_CELL_W - 1) / SS_CELL_W + 1)
+#define SS_MAX_TILES (SS_ROWS * SS_COLS)
 #define SS_RETRY_MS       750u
 #define SS_INDEX_PATH     "rom:/screensaver.idx"
 #define SS_INDEX_LIMIT    8192
-#define SS_MAX_TILES       24  /* three rows of seven, including off-screen tiles */
-#define SS_SCROLL_PX     0.3f  /* per-frame row scroll speed (px); halved for the 60fps render */
-#define SS_INTRO_START    640  /* px each row starts off-screen (slides in on entry) */
-#define SS_INTRO_STAGGER  200  /* extra off-screen px per row -> rows cascade in one by one */
-#define SS_INTRO_SPEED   20.0f /* per-frame slide-in speed (px) */
+#define SS_SCROLL_PX     0.3f
+#define SS_BOX             '2'  /* SS01 type bytes, independent of file_image_type_t */
+#define SS_CART            '4'
+_Static_assert(SS_MAX_TILES <= COVER_SLOT_COUNT, "marquee must fit the shared budget");
 
-static int   ss_rows = 0;                  /* marquee rows (computed at entry) */
-static int   ss_per_row = 0;               /* tiles stored per row (visible cols + 2) */
-static float ss_off[SS_MAX_ROWS];          /* per-row scroll offset, kept in [0, SS_CELL_W) */
-static float ss_intro[SS_MAX_ROWS];        /* per-row slide-in offset (start screen black, rows
-                                              enter from their side; animates to 0 then scrolls) */
-static component_boxart_t *ss_tile[SS_MAX_TILES];  /* row-major: row*ss_per_row + slot */
 typedef struct { char code[4]; char type; } ss_art_entry_t;
 _Static_assert(sizeof(ss_art_entry_t) == 5, "Screensaver index record must be 5 bytes");
 static ss_art_entry_t *ss_index = NULL;
-static int ss_index_count = 0, ss_front_count = 0;
+static int ss_index_count = 0, ss_box_count = 0;
+
+/* Only the pool owns storage. Multiple cells can display one pool entry.
+   In particular the two outer rows can always share the last remaining
+   box without borrowing a cart or freeing the same pixels twice. */
+typedef struct {
+    cover_scratch_t *storage;
+    const ss_art_entry_t *art;
+    surface_t image;
+    char kind;
+} ss_picture_t;
+static ss_picture_t ss_pool[SS_MAX_TILES];
+static int ss_pool_count;
+static ss_picture_t *ss_cells[SS_ROWS][SS_COLS];
+static float ss_off[SS_ROWS];
 static bool ss_index_unavailable = false;
 
 static uint8_t grid_hue      = 0;    /* selected-cell rainbow hue */
@@ -3266,65 +3275,111 @@ static bool ss_load_index(menu_t *menu) {
     int kept = 0;
     for (int i = 0; i < count; i++) {
         int key = ss_code_key(index[i].code);
-        if (key < 0 || index[i].type < '0' || index[i].type > '5') continue;
+        if (key < 0 || ss_code_key(index[i].code + 1) < 0) continue;
+        if (index[i].type != SS_BOX && index[i].type != SS_CART) continue;
         if (favorite_codes && !(favorite_codes[key >> 3] & (1u << (key & 7)))) continue;
         index[kept++] = index[i];
     }
     free(favorite_codes);
     if (!kept) { free(index); return false; }
 
-    /* Keep the original approximate 50/50 front/other visual mix, drawing
-       only from known exact entries. Partition in place, no second catalog. */
-    int fronts = 0;
+    /* Partition the filtered catalog in place. If a favorite has no 3D
+       cart or box it cannot leak a front, back, logo or unrelated game. */
+    int boxes = 0;
     for (int i = 0; i < kept; i++) {
-        if (index[i].type == '0') {
-            ss_art_entry_t temp = index[fronts];
-            index[fronts++] = index[i];
+        if (index[i].type == SS_BOX) {
+            ss_art_entry_t temp = index[boxes];
+            index[boxes++] = index[i];
             index[i] = temp;
         }
     }
-    ss_index = index;
+    ss_art_entry_t *small = realloc(index, (size_t)kept * sizeof(*index));
+    ss_index = small ? small : index;
     ss_index_count = kept;
-    ss_front_count = fronts;
+    ss_box_count = boxes;
     return true;
 }
 
-static component_boxart_t *ss_load_random(void) {
-    if (!ss_index_count) return NULL;
-    static const file_image_type_t types[] = {
-        IMAGE_BOXART_FRONT, IMAGE_BOXART_BACK, IMAGE_BOXART_3D,
-        IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO
-    };
-    ss_rng = ss_rng * 1103515245u + 12345u;
-    int first = 0, count = ss_index_count;
-    if (ss_front_count > 0 && ss_front_count < ss_index_count) {
-        if (ss_rng & 0x10000u) count = ss_front_count;
-        else { first = ss_front_count; count -= first; }
+/* The grid is idle during the marquee. After the RDP has finished its
+   previous reads, the gallery's two native decode lanes alone guarantee
+   a box and a cart, even if the remaining heap is fragmented. Add more
+   pictures column by column while preserving room for UI and file I/O. */
+static void ss_prepare_tiles(int budget) {
+    rspq_wait();
+    ui_components_boxart_forget_focus();
+    int available[2] = {ss_box_count, ss_index_count - ss_box_count};
+    int used[SS_ROWS] = {0};
+    void *guard = malloc(grid_decoder() ? 48 * 1024 : 128 * 1024);
+    bool extra = guard != NULL;
+    for (int c = 0; c < SS_COLS; c++) {
+        for (int r = 0; r < SS_ROWS; r++) {
+            int group = r == 1;
+            if (!available[group] || ss_pool_count >= budget) continue;
+            cover_scratch_t *storage = NULL;
+            if (ss_pool_count == 0) storage = &grid_work.draw.next;
+            else if (ss_pool_count == 1) storage = &grid_work.draw.focus;
+            else if (extra) {
+                storage = memalign(64, sizeof(*storage));
+                if (!storage) extra = false;
+            }
+            if (!storage) continue;
+            ss_picture_t *pic = &ss_pool[ss_pool_count++];
+            pic->storage = storage;
+            pic->kind = group ? SS_CART : SS_BOX;
+            ss_cells[r][used[r]++] = pic;
+            available[group]--;
+        }
     }
-    ss_rng = ss_rng * 1103515245u + 12345u;
-    const ss_art_entry_t *art = &ss_index[first + (ss_rng >> 9) % (uint32_t)count];
-    char code[5];
-    memcpy(code, art->code, 4);
-    code[4] = '\0';
-    return ui_components_boxart_init_baked(code, types[art->type - '0']);
+    free(guard);
+    for (int r = 0; r < SS_ROWS; r++) {
+        ss_off[r] = (float)r * SS_CELL_W / SS_ROWS;
+        /* Short favorites lists or low RAM: fill only with this format.
+           If the filter removed a whole type its row stays empty. */
+        int source = (!used[r] && r == 2) ? 0 : r;
+        if (!used[source]) continue;
+        for (int c = used[r]; c < SS_COLS; c++)
+            ss_cells[r][c] = ss_cells[source][c % used[source]];
+    }
 }
 
-static void ss_free_tiles(void) {
-    for (int i = 0; i < SS_MAX_TILES; i++) {
-        if (ss_tile[i]) { rspq_wait(); break; }
+/* Pick a different game if possible, then a different regional sprite.
+   A bounded scan also handles a catalog with a single eligible favorite. */
+static const ss_art_entry_t *ss_pick(char kind) {
+    int first = kind == SS_CART ? ss_box_count : 0;
+    int count = kind == SS_CART ? ss_index_count - ss_box_count : ss_box_count;
+    if (!count) return NULL;
+    ss_rng = ss_rng * 1103515245u + 12345u;
+    int start = (int)((ss_rng >> 9) % (uint32_t)count);
+    const ss_art_entry_t *alternate = NULL;
+    for (int i = 0; i < count; i++) {
+        const ss_art_entry_t *choice = &ss_index[first + (start + i) % count];
+        bool seen = false, exact = false;
+        for (int k = 0; k < ss_pool_count; k++) {
+            const ss_art_entry_t *old = ss_pool[k].art;
+            if (!old || old->type != kind) continue;
+            if (old == choice) { exact = true; break; }
+            if (memcmp(old->code, choice->code, 3) == 0) seen = true;
+        }
+        if (exact) continue;
+        if (!seen) return choice;
+        if (!alternate) alternate = choice;
     }
-    for (int i = 0; i < SS_MAX_TILES; i++) {
-        ui_components_boxart_free(ss_tile[i]);
-        ss_tile[i] = NULL;
-    }
+    return alternate;
 }
 
 static void ss_free_resources(void) {
-    ss_free_tiles();
+    if (ss_pool_count) rspq_wait();
+    for (int i = 0; i < ss_pool_count; i++) {
+        cover_scratch_t *storage = ss_pool[i].storage;
+        if (storage != &grid_work.draw.next && storage != &grid_work.draw.focus)
+            free(storage);
+        ss_pool[i] = (ss_picture_t){0};
+    }
+    memset(ss_cells, 0, sizeof(ss_cells));
+    ss_pool_count = 0;
     free(ss_index);
     ss_index = NULL;
-    ss_index_count = ss_front_count = 0;
-    ss_rows = ss_per_row = 0;
+    ss_index_count = ss_box_count = 0;
     ss_next_load_ms = 0;
     ss_manual_port = -1;
 }
@@ -3332,7 +3387,7 @@ static void ss_free_resources(void) {
 /* The gallery and saver share one cover-count ceiling. Preserve the current
    page where possible; parked Favorites must be considered even when the
    + Library view has fav_count == 0. Cancel pending gallery PNG reads. */
-static int ss_reclaim_gallery(int shared_cap, int row_slots) {
+static int ss_reclaim_gallery(int shared_cap, int tile_slots) {
     bool keep[FAVORITES_COUNT] = {0};
     int selected = -1;
     if (favorites_cache_parked) {
@@ -3361,9 +3416,8 @@ static int ss_reclaim_gallery(int shared_cap, int row_slots) {
             boxart_cache_attempted[i] = false;
         } else retained++;
     }
-    /* Leave room for at least one full marquee row, not a second cache
-       on top of the full 24/48 gallery cache. */
-    while (retained > shared_cap - row_slots ||
+    /* Make room for the marquee inside the combined 24/48 picture cap. */
+    while (retained > shared_cap - tile_slots ||
            (retained > 1 && !grid_decoder() && !art_can_fit())) {
         int victim = -1;
         for (int i = 0; i < FAVORITES_COUNT; i++) {
@@ -3392,42 +3446,18 @@ static bool ss_activate(menu_t *menu, int manual_port) {
     }
     if (!ss_load_index(menu)) return false;
 
+    int shared_cap = grid_decoder() ? COVER_SLOT_COUNT : 48;
+    int retained = ss_reclaim_gallery(shared_cap, SS_MAX_TILES);
+    ss_prepare_tiles(shared_cap - retained);
+    if (!ss_pool_count) { ss_free_resources(); return false; }
     ss_saved_sel = sel_fav;
     ss_saved_scroll = scroll_row;
     ss_rng ^= ((uint32_t)get_ticks() | 1u);
-    bool expanded = get_memory_size() >= (8 << 20);
-    const int shared_cap = expanded ? 48 : COVER_SLOT_COUNT;
-    ss_per_row = (DISPLAY_WIDTH + SS_CELL_W - 1) / SS_CELL_W + 2;
-    if (ss_per_row > 12) ss_per_row = 12;
-    int retained = ss_reclaim_gallery(shared_cap, ss_per_row);
-    /* If even one cover-sized allocation cannot fit, stay in the gallery
-       rather than enter a black screen and retry indefinitely. */
-    if (expanded && !art_can_fit()) { ss_free_resources(); return false; }
-    int rows = expanded ? SS_MAX_ROWS : SS_MAX_ROWS_4MB;
-    if (!expanded) {
-        /* Reserve enough for one native row before starting. Add a
-           second only if the heap can support the extra full originals. */
-        void *probe = malloc((size_t)ss_per_row * COVER_WORK_BYTES * rows + 40 * 1024);
-        if (!probe) rows = 1;
-        free(probe);
-        probe = malloc(COVER_WORK_BYTES + 40 * 1024);
-        if (!probe) { ss_free_resources(); return false; }
-        free(probe);
-    }
-    int available_rows = (shared_cap - retained) / ss_per_row;
-    if (rows > available_rows) rows = available_rows;
-    while (rows > 0 && rows * ss_per_row > SS_MAX_TILES) rows--;
-    if (rows <= 0) { ss_free_resources(); return false; }
-    ss_rows = rows;
-    for (int r = 0; r < ss_rows; r++) {
-        ss_off[r] = (float)r * SS_CELL_W / ss_rows;
-        ss_intro[r] = 0.0f;
-    }
     ss_manual_port = manual_port;
     ss_active = true;
     ss_timer_reset(&ss_timer);
-    debugf("[SCREENSAVER] start: %d indexed assets, %d retained gallery covers, %d rows\n",
-           ss_index_count, retained, ss_rows);
+    debugf("[SCREENSAVER] %d 3D boxes, %d 3D carts, %d retained covers, %d native buffers\n",
+           ss_box_count, ss_index_count - ss_box_count, retained, ss_pool_count);
     return true;
 }
 
@@ -3443,57 +3473,49 @@ static void ss_deactivate(void) {
     ensure_visible();
 }
 
-/* Rotate existing pointers first. At most ONE new sprite load per frame,
-   even when filling a hole and recycling a row coincide. If the allocator
-   cannot fit another cover, keep reusing existing art and back off. */
+/* Rotate references, never the owning buffers. Recycle at most one
+   off-screen original per frame. A shared picture may still be visible
+   elsewhere, so leave it intact and just move the reference. */
 static void ss_step(menu_t *menu) {
     (void)menu;
-    int replace = -1;
-    for (int r = 0; r < ss_rows; r++) {
+    ss_picture_t *replace = NULL;
+    for (int r = 0; r < SS_ROWS; r++) {
         ss_off[r] += SS_SCROLL_PX;
         if (ss_off[r] < SS_CELL_W) continue;
         ss_off[r] -= SS_CELL_W;
-        component_boxart_t **row = &ss_tile[r * ss_per_row];
-        if ((r & 1) == 0) {
-            component_boxart_t *old = row[0];
-            for (int k = 0; k < ss_per_row - 1; k++) row[k] = row[k + 1];
-            row[ss_per_row - 1] = old;
-            if (replace < 0) replace = r * ss_per_row + ss_per_row - 1;
-        } else {
-            component_boxart_t *old = row[ss_per_row - 1];
-            for (int k = ss_per_row - 1; k > 0; k--) row[k] = row[k - 1];
-            row[0] = old;
-            if (replace < 0) replace = r * ss_per_row;
+        ss_picture_t **row = ss_cells[r];
+        int out = r == 1 ? SS_COLS - 1 : 0;
+        ss_picture_t *old = row[out];
+        if (r == 1) memmove(row + 1, row, (SS_COLS - 1) * sizeof(*row));
+        else memmove(row, row + 1, (SS_COLS - 1) * sizeof(*row));
+        row[SS_COLS - 1 - out] = old;
+        if (!old || replace) continue;
+        int refs = 0;
+        for (int y = 0; y < SS_ROWS; y++)
+            for (int x = 0; x < SS_COLS; x++) refs += ss_cells[y][x] == old;
+        if (refs == 1) replace = old;
+        else {
+            /* When every picture is shared, rotating the same six aliases
+               forever would prevent any new game from entering the row.
+               Repeat the penultimate picture at the off-screen edge so the
+               last copy of an older one can leave on a later rotation. */
+            row[SS_COLS - 1 - out] = row[r == 1 ? 2 : SS_COLS - 3];
         }
     }
 
     uint64_t now = get_ticks_ms();
     if (now < ss_next_load_ms) return;
-    int slot = -1;
-    for (int i = 0; i < ss_rows * ss_per_row; i++) {
-        if (!ss_tile[i]) { slot = i; break; }
+    for (int i = 0; i < ss_pool_count; i++) {
+        if (!ss_pool[i].art) { replace = &ss_pool[i]; break; }
     }
-    if (slot < 0) slot = replace;
-    if (slot < 0) return;
-    if (!grid_decoder() && !art_can_fit()) {
-        ss_next_load_ms = now + SS_RETRY_MS;
-        return;
-    }
-    if (ss_tile[slot]) {
-        rspq_wait();
-        ui_components_boxart_free(ss_tile[slot]);
-        ss_tile[slot] = NULL;
-    }
-    ss_tile[slot] = ss_load_random();
-    if (grid_decoder() && ss_tile[slot]) {
-        void *guard = malloc(40 * 1024);
-        if (!guard) {
-            ui_components_boxart_free(ss_tile[slot]);
-            ss_tile[slot] = NULL;
-        }
-        free(guard);
-    }
-    ss_next_load_ms = ss_tile[slot] ? 0 : get_ticks_ms() + SS_RETRY_MS;
+    if (!replace) return;
+    const ss_art_entry_t *art = ss_pick(replace->kind);
+    if (!art) return; /* All eligible originals are already on screen. */
+    if (replace->art) rspq_wait();
+    file_image_type_t type = art->type == SS_CART ? IMAGE_GAMEPAK_3D : IMAGE_BOXART_3D;
+    bool ok = ui_components_boxart_load_baked(art->code, type, replace->storage, &replace->image);
+    replace->art = ok ? art : NULL;
+    ss_next_load_ms = ok ? 0 : get_ticks_ms() + SS_RETRY_MS;
 }
 
 /* First alphanumeric character (uppercased) of a favorite's sorted name — used for
@@ -4053,62 +4075,30 @@ static void process(menu_t *menu) {
     }
 }
 
-/* Render the active screensaver: a full-screen marquee of random cover-art, rows
-   scrolling in alternating directions. Kept fully separate from the normal grid draw
-   so it can never perturb the regular path (which only runs while !ss_active). */
+/* The credits and full-screen views use exactly the same three rows. */
 static void draw_screensaver(menu_t *menu) {
     (void)menu;
-    int grid_h = ss_rows * SS_CELL_H;
-    int y0 = (DISPLAY_HEIGHT - grid_h) / 2;            /* centre; may be slightly negative */
-
-    /* Inset 4px top/bottom: with 3 rows the marquee is exactly 480px tall (no margin), so any
-       edge sliver (top-row cover top, or a VI/overscan wrap of the bottom line) shows at the
-       screen edge. Clipping the tiles to y=4..476 leaves a thin black band that masks it. */
+    int y0 = (DISPLAY_HEIGHT - SS_ROWS * SS_CELL_H) / 2;
     rdpq_set_scissor(0, 4, DISPLAY_WIDTH, DISPLAY_HEIGHT - 4);
-    for (int r = 0; r < ss_rows; r++) {
-        int dir = (r & 1) ? +1 : -1;
-        float phase = (dir < 0) ? ss_off[r] : (SS_CELL_W - ss_off[r]);
-        /* Slide-in: a row off-screen on its entry side (dir<0 = from the right, dir>0 = from
-           the left) until ss_intro reaches 0. */
-        int introx = (dir < 0) ? (int)ss_intro[r] : -(int)ss_intro[r];
-        int ry = y0 + r * SS_CELL_H;
-        component_boxart_t **row = &ss_tile[r * ss_per_row];
-        for (int i = 0; i < ss_per_row; i++) {
-            component_boxart_t *b = row[i];
-            /* Borrow a resident original at draw time if a new slot could
-               not be filled. Only the original slot releases the pixels. */
-            if (!b && grid_decoder()) {
-                for (int k = 1; k < ss_per_row && !b; k++)
-                    b = row[(i + k) % ss_per_row];
+    rdpq_mode_push();
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_mode_alphacompare(128); /* crisp cartridge silhouettes */
+        for (int r = 0; r < SS_ROWS; r++) {
+            float phase = r == 1 ? SS_CELL_W - ss_off[r] : ss_off[r];
+            for (int i = 0; i < SS_COLS; i++) {
+                const ss_picture_t *pic = ss_cells[r][i];
+                if (!pic || !pic->art) continue;
+                int x = (int)(i * SS_CELL_W - phase) + 2;
+                if (x >= DISPLAY_WIDTH || x + SS_CELL_W - 4 <= 0) continue;
+                const surface_t *src = &pic->image;
+                cover_fit_t fit = cover_fit(src->width, src->height, SS_CELL_W - 4, SS_CELL_H - 4);
+                rdpq_tex_blit(src, x + fit.x, y0 + r * SS_CELL_H + 2 + fit.y,
+                              &(rdpq_blitparms_t){.scale_x = fit.scale, .scale_y = fit.scale});
             }
-            if (!b || b->loading || !b->image || !b->image->width || !b->image->height) continue;
-            int cx = (int)(i * SS_CELL_W - phase) + introx;
-            int cell_w = SS_CELL_W - 4, cell_h = SS_CELL_H - 4;
-            int cellx = cx + 2, celly = ry + 2;
-            float sx = (float)cell_w / b->image->width;
-            float sy = (float)cell_h / b->image->height;
-            /* Fit WITHIN the cell (aspect-correct, no crop). Cover-fit hugged the cell but
-               mangled transparent/angled art (3D carts, logos); letterbox gaps on black are
-               fine, and rdpq_tex_blit tolerates off-screen coords, so no per-cell scissor. */
-            float scale = (sx < sy) ? sx : sy;
-            int dw = (int)(b->image->width  * scale);
-            int dh = (int)(b->image->height * scale);
-            int dx = cellx + (cell_w - dw) / 2;
-            int dy = celly + (cell_h - dh) / 2;
-            rdpq_mode_push();
-                rdpq_set_mode_standard();
-                rdpq_mode_filter(FILTER_BILINEAR);
-                /* Cutout at the MID alpha (128), not 1: a 3D cart's irregular silhouette
-                   under bilinear leaves a fuzzy interpolated fringe (alpha 1..254) that
-                   reads as a rough/eroded edge. Clipping at 128 keeps only the solid core
-                   -> clean hard silhouette. (Boxes/labels are solid so they were unaffected;
-                   user reported only the carts' edges as funky.) */
-                rdpq_mode_alphacompare(128);
-                rdpq_tex_blit(b->image, dx, dy,
-                              &(rdpq_blitparms_t){ .scale_x = scale, .scale_y = scale });
-            rdpq_mode_pop();
         }
-    }
+    rdpq_mode_pop();
+    rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
 }
 
 /* ---- Screensaver as a reusable animated background for OTHER views (e.g. the credits popup).

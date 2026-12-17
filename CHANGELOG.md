@@ -1,8 +1,18 @@
 # Changelog — N64ever-LNR
 
+## v1.0.0 — First stable SummerCart64 FULL release (2026-12-17)
+
+The first stable release promotes the console-tested `v0.1.1-beta.4-r1-FULL` menu byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) · [Build and memory figures](BUILD-VERSIONS.md#stable-100)
+
+- Add PaPer-DJ / LaNaveRETRO, the fork URL and its contribution to Extra → Menu Information. Preserve the upstream credits and cache the text layout only while this popup is open.
+- Draw the approved white LNR glyphs below the original red “ever” when loading the shared 242 × 78 sprite. Show the same centered logo on boot when enabled on 4 or 8 MiB. Keep optional custom PNGs on 8 MiB. The native built-in logo allocation is 75,728 bytes instead of 614,608 for the old 8 MiB splash.
+- Show 3D boxes, 3D cartridges and 3D boxes in that order. Partition the existing ROM index after applying the favorites filter. Never substitute flat art, back covers or logos. Keep all other gallery, Inspect and loader artwork options available.
+- Use the two idle gallery buffers first, then up to 16 optional native buffers. Recycle only off-screen pictures, with a maximum of one decode per frame. Share images under pressure. No changes to the timer, input rules, gallery prefetch, save format or integrated images.
+- Host regression tests cover 206,868 simulated marquee frames, repeated menu visits and 32 boot combinations. The SC64 ELF occupies 1,145,380 bytes of text, data and BSS, up 1,768 bytes from beta.3. The owner confirmed the tested build works on the console.
+
 ## v0.1.1-beta.3 — FULL gallery on 4 MiB and 8 MiB (2026-12-17)
 
-This public beta promotes the exact SummerCart64 menu tested as `v0.1.1-beta.3-r7-FULL`. The internal label stays the same so the ROM can be verified byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) include installation and rollback.
+This public beta promotes the exact SummerCart64 menu tested as `v0.1.1-beta.3-r7-FULL`. The internal label stays the same so the ROM can be verified byte for byte. [Archived beta.3 release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3) include installation and rollback.
 
 The fixed memory footprint fell from 1,742,332 bytes in the public beta.2 build to 1,143,612 bytes in beta.3. That saves **598,720 bytes (584.7 KiB, 34.4%)** before dynamic allocations. [Build logs and memory breakdown](BUILD-VERSIONS.md#memory-comparison).
 

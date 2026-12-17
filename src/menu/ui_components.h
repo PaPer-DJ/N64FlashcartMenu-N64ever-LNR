@@ -228,6 +228,9 @@ void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const 
 /** Optional ROM image. On success the caller owns the sprite. */
 sprite_t *ui_components_try_sprite(const char *path);
 sprite_t *ui_components_try_sprite_into(const char *path, void *buf, int capacity);
+/** Shared native logo for Menu Information and the built-in boot splash. */
+sprite_t *ui_components_load_logo(void);
+void ui_components_draw_logo(sprite_t *logo, int top);
 /** Prepare shared final-size cartridge pixels on 4 MiB before attaching the display. */
 void ui_components_prepare_grid_cart(void *buf, int capacity, int w, int h, int pw, int ph);
 
@@ -375,8 +378,9 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
 /** Gallery request with explicit RAM policy and a distinguishable failure reason. */
 component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom, cover_request_t *request);
 
-/** Exact integrated sprite only, no SD-card fallback. */
-component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type);
+/** Exact integrated sprite only. The surface borrows its pixels from slot. */
+bool ui_components_boxart_load_baked(const char code[4], file_image_type_t type,
+                                      cover_scratch_t *slot, surface_t *out);
 
 /** Draw resident pixels only. False requests the normal placeholder. */
 bool ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h, bool zoom);

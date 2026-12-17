@@ -25,21 +25,21 @@ git init /tmp/n64ever-boxart
 git -C /tmp/n64ever-boxart fetch --no-tags --depth=1 https://github.com/jsteez47/N64Ever-v2.git 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
 git -C /tmp/n64ever-boxart archive FETCH_HEAD assets/images/boxart | tar -xf -
 docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
-BAKE_BOXART=1 ./build-rom.sh sc64 MENU_VERSION=v0.1.1-beta.3-r7-FULL MENU_BASE_VERSION=V0.3.2 LIBDRAGON_VERSION=5cb976a
+BAKE_BOXART=1 ./build-rom.sh sc64 MENU_VERSION=v0.1.1-beta.4-r1-FULL MENU_BASE_VERSION=V0.3.2 LIBDRAGON_VERSION=5cb976a
 ```
 
 The standard build regenerates the graphics from the imported PNGs. Its timestamp and debug paths can change the binary hash.
 
-### Verify the exact beta.3 menu
+### Verify the exact v1.0.0 menu
 
-The public build pins the r7 timestamp, compiler digest and symbol paths. It recompiles the executable, description database and catalog, reusing the original compiled images, fonts and sounds. It checks the complete menu against the tested SHA-256 before packaging. The original source PNGs are also included in the named source archive.
+The public build pins the beta.4-r1 timestamp, compiler digest and symbol paths. It recompiles the executable, description database and catalog, reusing the original compiled images, fonts and sounds. It checks the complete menu against the tested SHA-256 before packaging. The original source PNGs are also included in the named source archive.
 
-For the same check in a clean, disposable Linux environment, extract the complete source archive, put the public beta.3 `sc64menu.n64` and the [GCC 16.2.0 toolchain package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) alongside the extracted directory, and run from its root with build-essential, Python 3 and dpkg installed.
+For the same check in a clean, disposable Linux environment, extract the complete source archive, put the [public beta.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3) `sc64menu.n64` and the [GCC 16.2.0 toolchain package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) alongside the extracted directory, and run from its root with build-essential, Python 3 and dpkg installed.
 
 ```bash
-bash tests/reproduce_beta3.sh ../sc64menu.n64 ../gcc-toolchain-mips64-x86_64.deb
+bash tests/reproduce_beta4_r1.sh ../sc64menu.n64 ../gcc-toolchain-mips64-x86_64.deb
 ```
 
-The script verifies the input digests before using them. The upstream continuous toolchain URL may change. The required package SHA-256 is `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. The script expects unused `/tmp/lnr-r6` and `/tmp/lnr-r7` directories and leaves the rebuilt file at `/tmp/lnr-r7/r7src/output/sc64menu.n64`.
+The script verifies the input digests before using them. The upstream continuous toolchain URL may change. The required package SHA-256 is `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. The script expects unused `/tmp/lnr-r6` and `/tmp/lnr-b4` directories and leaves the rebuilt file at `/tmp/lnr-b4/srcbase/output/sc64menu.n64`.
 
-See the [build checks](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/.github/workflows/build-n64ever-screensaver-beta3.yml) and [publication workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v0.1.1-beta.3/.github/workflows/release-n64ever-beta.yml).
+The stable release runs the [verification and publication workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.0.0/.github/workflows/release-n64ever-stable.yml). For the exact binary check, use beta.3 as the donor of compiled resources. The compiled v1.0.0 program composites the white LNR glyphs below the original red lettering at load time. The source graphics in the integrated library are unchanged.

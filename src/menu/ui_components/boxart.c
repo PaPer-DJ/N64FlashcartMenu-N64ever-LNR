@@ -374,7 +374,7 @@ bool ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h
 }
 
 static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code,
-                                     file_image_type_t t, bool exact_only, cover_request_t *request) {
+                                     file_image_type_t t, cover_request_t *request) {
     cover_scratch_t *scratch = request ? request->scratch : NULL;
     const char *tn = dfs_type_name(t);
     if (!tn) return COVER_MISSING;
@@ -384,7 +384,7 @@ static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_cod
     char order[1 + sizeof(region_candidates)];
     int no = 0;
     order[no++] = game_code[3];
-    for (size_t i = 0; !exact_only && i < sizeof(region_candidates); i++) {
+    for (size_t i = 0; i < sizeof(region_candidates); i++) {
         if (region_candidates[i] != game_code[3]) order[no++] = region_candidates[i];
     }
 
@@ -560,7 +560,7 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
         }
 
         /* 2. Built-in ROM DFS sprite (special-edition redirect applied). */
-        cover_result_t result = try_dfs_sprite(b, dfs_code, t, false, request);
+        cover_result_t result = try_dfs_sprite(b, dfs_code, t, request);
         if (result == COVER_OK) return b;
         if (result != COVER_MISSING) {
             request->result = result;
@@ -588,15 +588,16 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
 
 /* Screensaver-only exact ROM lookup: never calls custom or SD metadata
    loaders, the PNG decoder, or the per-game INI system. */
-component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type) {
-    if (!game_code || !game_code[0]) return NULL;
-    component_boxart_t *b = calloc(1, sizeof(*b));
-    if (!b) return NULL;
-    b->type = type;
-    b->is_dd = game_code[0] == 'D' || game_code[0] == 'E';
-    if (try_dfs_sprite(b, game_code, type, true, NULL) == COVER_OK) return b;
-    free(b);
-    return NULL;
+bool ui_components_boxart_load_baked(const char code[4], file_image_type_t type,
+                                      cover_scratch_t *slot, surface_t *out) {
+    const char *name = dfs_type_name(type);
+    if (!name || !slot || !out) return false;
+    char path[64];
+    snprintf(path, sizeof(path), DFS_BOXART_DIRECTORY"/%.4s/%s.sprite", code, name);
+    sprite_t *spr = ui_components_try_sprite_into(path, slot->bytes, sizeof(*slot));
+    if (!spr) return false;
+    *out = sprite_get_pixels(spr);
+    return out->width && out->height && surface_get_format(out) == FMT_RGBA16;
 }
 
 /**

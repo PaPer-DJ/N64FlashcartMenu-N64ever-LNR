@@ -11,6 +11,72 @@
 #include "../fonts.h"
 #include "constants.h"
 
+/* Native 1-bit glyphs sampled from the approved white LNR wordmark.
+   The original 242x78 artwork stays in ROM, including all its scanlines.
+   Draw the three glyphs once at load time in the blank area below "ever".
+   Bit zero is the left edge of a glyph. */
+sprite_t *ui_components_load_logo(void) {
+    static const uint32_t glyphs[25][3] = {
+        {0x00001ffu, 0x3fc03ffu, 0x03fffffu},
+        {0x00001ffu, 0x3fc03ffu, 0x07fffffu},
+        {0x00001ffu, 0x3fc07ffu, 0x0ffffffu},
+        {0x00001ffu, 0x3fc0fffu, 0x0ffffffu},
+        {0x00001ffu, 0x3fc0fffu, 0x1ffffffu},
+        {0x00001ffu, 0x3fc1fffu, 0x1ff81ffu},
+        {0x00001ffu, 0x3fc3fffu, 0x1ff01ffu},
+        {0x00001ffu, 0x3fc7fffu, 0x1ff01ffu},
+        {0x00001ffu, 0x3fc7fffu, 0x1ff01ffu},
+        {0x00001ffu, 0x3fcffffu, 0x0ff81ffu},
+        {0x00001ffu, 0x3fdffffu, 0x0ffffffu},
+        {0x00001ffu, 0x3fdffffu, 0x0ffffffu},
+        {0x00001ffu, 0x3ffffffu, 0x07fffffu},
+        {0x00001ffu, 0x3ffffffu, 0x01fffffu},
+        {0x00001ffu, 0x3ffffffu, 0x00fffffu},
+        {0x00001ffu, 0x3fffcffu, 0x007ffffu},
+        {0x00001ffu, 0x3fff8ffu, 0x00fffffu},
+        {0x01fffffu, 0x3fff8ffu, 0x01ff9ffu},
+        {0x01fffffu, 0x3fff0ffu, 0x03ff9ffu},
+        {0x01fffffu, 0x3ffe1ffu, 0x07ff1ffu},
+        {0x01fffffu, 0x3ffc0ffu, 0x0ffe1ffu},
+        {0x01fffffu, 0x3ffc0ffu, 0x0ffc1ffu},
+        {0x01fffffu, 0x3ff80ffu, 0x1ffc1ffu},
+        {0x01fffffu, 0x3ff00ffu, 0x1ff81ffu},
+        {0x01fffffu, 0x3ff00ffu, 0x3ff01ffu},
+    };
+    static const uint8_t offsets[] = {155, 178, 206};
+    sprite_t *logo = ui_components_try_sprite("rom:/credits_logo.sprite");
+    if (!logo) return NULL;
+    surface_t s = sprite_get_pixels(logo);
+    if (s.width != 242 || s.height != 78 || surface_get_format(&s) != FMT_RGBA32)
+        return logo;
+    uint8_t *start = (uint8_t *)s.buffer + 41 * s.stride;
+    for (int y = 0; y < 25; y++) {
+        uint8_t *line = start + y * s.stride;
+        /* Match the even/odd brightness of the neighboring wordmark. */
+        uint8_t level = (y & 1) ? 244 : 174;
+        for (int g = 0; g < 3; g++) {
+            uint8_t *pixel = line + 4 * offsets[g];
+            for (uint32_t bits = glyphs[y][g]; bits; bits >>= 1, pixel += 4) {
+                if (!(bits & 1u)) continue;
+                pixel[0] = pixel[1] = pixel[2] = level;
+                pixel[3] = 255;
+            }
+        }
+    }
+    data_cache_hit_writeback(start, 25 * s.stride);
+    return logo;
+}
+
+void ui_components_draw_logo(sprite_t *logo, int top) {
+    if (!logo) return;
+    rdpq_mode_push();
+        /* Standard mode also supports the RGBA32 sprite on a 16-bit VI. */
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_sprite_blit(logo, DISPLAY_CENTER_X - logo->width / 2, top, NULL);
+    rdpq_mode_pop();
+}
+
 /* Shared animated rainbow effects (defined alongside the dialog code below). */
 static void draw_rainbow_rim(int x0, int y0, int x1, int y1, uint8_t hue);
 static void draw_rainbow_border_inset(int x0, int y0, int x1, int y1, uint8_t hue);

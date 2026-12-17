@@ -48,6 +48,8 @@ LaNaveRETRO fork modifications
   versioned CI/release packaging. See CHANGELOG.md and ARTWORK.md.
   Beta.3 adds the 4 MiB gallery and startup fixes, two-way cover prefetch,
   streamed favorites and history, on-demand descriptions and screensaver fixes.
+  Version 1.0.0 ships the tested beta.4-r1 menu with PaPer-DJ / LaNaveRETRO
+  credits, the matching boot logo and three rows of 3D boxes and cartridges.
   These modifications are distributed under GNU AGPL-3.0, with upstream and
   third-party notices preserved. No ownership of third-party game artwork is claimed.
   Complete corresponding source is available in the release source archive.
