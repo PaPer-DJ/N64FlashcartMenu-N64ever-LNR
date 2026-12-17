@@ -214,6 +214,8 @@ rom_err_t rom_config_load(path_t *path, rom_info_t *rom_info);
  * @return rom_err_t Error code
  */
 rom_err_t rom_info_load_quick(path_t *path, rom_info_t *rom_info);
+/** Like rom_info_load_quick, optionally reporting the already-open file's size. */
+rom_err_t rom_info_load_quick_sized(path_t *path, rom_info_t *rom_info, unsigned *size);
 
 /**
  * @brief Get the CIC type for the ROM.

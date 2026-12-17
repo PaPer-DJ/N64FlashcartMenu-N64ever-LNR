@@ -25,6 +25,8 @@ static const game_special_t specials[] = {
         .release_jp = "2002-11-28",
         .release_us = "2002-11-28",
         .release_eu = "2002-11-28",
+        .genre_en = "Adventure", .genre_es = "Aventura",
+        .description_es = "Link regresa a Hyrule con las mazmorras rediseñadas. Viaja entre dos épocas con la ocarina y resuelve nuevos puzles para impedir que Ganondorf se haga con la Trifuerza.",
         .description = "A new adventure awaits in a mirrored world. " OOT_FULL_DESC,
     },
     {   /* Smash Remix -- a gameplay mod of Super Smash Bros. 64; ships under the base game's
@@ -37,6 +39,8 @@ static const game_special_t specials[] = {
         .release_jp = "2019-05-13",
         .release_us = "2019-05-13",
         .release_eu = "2019-05-13",
+        .genre_en = "Fighting", .genre_es = "Lucha",
+        .description_es = "Nuevos luchadores y escenarios para Super Smash Bros. de N64. Esta modificación conserva las mecánicas del original para que los recién llegados puedan medirse con los veteranos en torneo.",
         .description = "Smash Remix is a gameplay mod for Super Smash Bros. on the Nintendo 64. "
                        "The goal is to expand Smash 64 with new characters, stages, etc. while "
                        "staying true to its core gameplay. New mechanics from the other Smash Bros. "

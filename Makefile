@@ -168,7 +168,7 @@ $(SMALL_OBJS): N64_CFLAGS+=-Os
 ROM_DESCRIPTIONS := $(FILESYSTEM_DIR)/descriptions.bin
 $(BUILD_DIR)/menu/game_metadata.o: FLAGS+=-DLNR_SC64_FULL -iquote $(BUILD_DIR)/menu
 $(BUILD_DIR)/menu/game_metadata.o: $(BUILD_DIR)/menu/game_metadata_rom.h
-$(BUILD_DIR)/menu/game_metadata_rom.h $(ROM_DESCRIPTIONS) &: tools/pack_descriptions.c src/menu/game_metadata_db.h
+$(BUILD_DIR)/menu/game_metadata_rom.h $(ROM_DESCRIPTIONS) &: tools/pack_descriptions.c src/menu/game_metadata_db.h src/menu/game_catalog_es.h
 	@mkdir -p $(BUILD_DIR)/menu $(FILESYSTEM_DIR)
 	@$(HOSTCC) -std=c11 -O2 tools/pack_descriptions.c -o $(BUILD_DIR)/pack_descriptions
 	@$(BUILD_DIR)/pack_descriptions $(BUILD_DIR)/menu/game_metadata_rom.h.tmp $(ROM_DESCRIPTIONS).tmp

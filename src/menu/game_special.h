@@ -24,6 +24,7 @@ typedef struct {
     const char *release_us;
     const char *release_eu;
     const char *description;
+    const char *description_es, *genre_en, *genre_es;
 } game_special_t;
 
 /* Match a ROM filename (basename, any case) against the table. Returns the index, or -1. */

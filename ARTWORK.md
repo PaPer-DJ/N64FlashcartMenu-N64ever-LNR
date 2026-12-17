@@ -12,7 +12,7 @@ N64ever-LNR is a software fork under GNU AGPL-3.0. See [LICENSE.md](LICENSE.md),
 | SDK | [libdragon](https://github.com/DragonMinded/libdragon) | `5cb976aab11eb30622c33b112c120a1107eedb5e` |
 | Historical alpha baseline | [alpha.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/commit/df013f6f00b889c75f84b99160278418fc30ece4) | `df013f6f00b889c75f84b99160278418fc30ece4` |
 
-The v1.1.1 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
+The v1.1.2 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
 
 The project software license does not establish a separate redistribution license for third-party cover images, trademarks or logos. The artwork supplier's repository is publicly accessible and has the original software notice, but separate artwork-specific permissions have not been independently established. All marks and artwork remain subject to the rights of their respective owners. No endorsement or ownership is implied. Rights holders can contact the maintainers through the repository.
 
@@ -21,6 +21,21 @@ The project software license does not establish a separate redistribution licens
 Classic uses Firple Bold by negset. Atkinson uses an adaptation of Atkinson Hyperlegible Bold (Copyright 2020 Braille Institute of America, Inc.) with 59 additional glyphs from Firple, including menu symbols. The adapted font has the family name LNR Access. See the [Firple license](assets/fonts/Firple-LICENSE.txt), [Atkinson license](assets/fonts/Atkinson-LICENSE.txt) and [NOTICE](NOTICE). Both licenses are also included at the root of the SC64 ZIP.
 
 The source tree contains the original [Google Fonts Atkinson file](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) (Git blob `ca3f613847de62b8da83d2dab500ec391c8fe477`), the original Firple, the derived TTF and `assets/fonts/menu-latin.txt`. To regenerate the adaptation, use fontTools 4.61.1 and `python3 tools/build_menu_font.py`. Normal builds use the prepared TTF. The optional full Classic is the unmodified Firple-Bold.font64 asset from the v1.1.0 menu. The release checks its SHA-256 before packaging it as `Opcional/Classic-JP.font64`.
+
+## Reproduce v1.1.2
+
+Extract the [complete v1.1.2 source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-source.tar.gz), including the pinned libdragon directory. Use the same GCC 16.2.0 package and prerequisites as v1.1.1 below. Use a fresh Linux environment with unused paths `/tmp/lnr-r6` and `/tmp/lnr-112b1`. Place the [v1.1.1 FULL menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.1) (extracted `sc64menu.n64`) and the pinned toolchain package alongside the extracted directory. From the v1.1.2 source root, run
+
+~~~bash
+set -e
+bash tests/reproduce_112b1.sh ../sc64menu.n64 ../gcc-toolchain-mips64-x86_64.deb
+ln -s /tmp/lnr-112b1/srcbase/filesystem filesystem
+ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 bash tests/run_beta2.sh
+~~~
+
+The script uses the v1.1.1 cartridge as a source of unchanged data assets and checks the output binary and all 2,777 DragonFS files. See `BUILD-SOURCE.txt` for hashes. To repeat the optional glyph comparison, set `REFERENCE_CLASSIC` to the absolute path of the optional Classic-JP.font64 in the FULL ZIP. With ImageMagick installed, set `PREVIEW_DIR` to an output directory to write four 640 × 480 software reference images during the tests. See `HOST-TESTS.txt` in the FULL ZIP and [the test report](BUILD-VERSIONS.md#stable-112). The application version string deliberately remains `v1.1.2-beta.1-FULL`.
+
+The older instructions below apply to their respective release sources.
 
 ## Reproduce v1.1.1
 

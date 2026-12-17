@@ -16,9 +16,12 @@
  *   [meta]
  *   title=Super Mario 64
  *   developer=Nintendo
+ *   genre_es=Plataformas
+ *   genre_en=Platformer
  *   release_jp=1996-06-23
  *   release_us=1996-09-29
  *   release_eu=1997-03-01
+ *   description_es=Aventura de plataformas en el castillo.
  *   description=The landmark 3D platformer that defined an era.
  *
  * All fields are optional; missing fields fall through to the DB or rom_info.
@@ -37,10 +40,11 @@ typedef struct {
     const char *release_us;   /**< North America release "YYYY-MM-DD"    */
     const char *release_eu;   /**< Europe/PAL release  "YYYY-MM-DD"      */
     const char *description;  /**< Short description (1–3 sentences)     */
+    const char *genre;
     unsigned description_offset; /**< Deferred ROM text, zero for inline/custom data. */
 } game_meta_t;
 
-/** Resolve a deferred description once, on opening Inspect. Text is valid
+/** Resolve deferred developer, dates, genre and description in the current language. Text is valid
  *  until the next such call. Ordinary title lookups do not access DragonFS. */
 void game_metadata_resolve_description(game_meta_t *meta);
 
@@ -49,8 +53,7 @@ void game_metadata_resolve_description(game_meta_t *meta);
  *
  * Checks the user's custom file first, then the built-in database.
  * The returned pointers are valid until the next call to this function
- * (static internal buffers back custom-file strings; DB strings are
- * in ROM and are permanently valid).
+ * (static internal buffers back custom-file strings; DB titles are permanent, other fields must be resolved once on opening Inspect).
  *
  * @param storage_prefix   SD card prefix (e.g. "sd:/")
  * @param game_code        4-char game code from ROM header (e.g. "NSME")
@@ -66,7 +69,7 @@ bool game_metadata_get(const char *storage_prefix, const char *game_code, game_m
  * it's instant. Used when "Use custom files" is off.
  *
  * @param game_code 4-char game code from ROM header
- * @param out       Filled with DB metadata (pointers into ROM; valid forever)
+ * @param out       Filled with DB metadata (FULL returns title and offset until resolved)
  * @return true if the game was found in the database
  */
 bool game_metadata_db_lookup(const char *game_code, game_meta_t *out);

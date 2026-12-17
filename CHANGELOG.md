@@ -1,8 +1,17 @@
 # Changelog — N64ever-LNR
 
+## v1.1.2 · La ficha de juego / Inspect (2026-12-17)
+
+**Stable · SummerCart64 FULL.** [Español / English](RELEASE-NOTES.md) · [Guía](GUIA-1.1.2.md) · [Checks](BUILD-VERSIONS.md#stable-112)
+
+- Show one centered title, scaling the existing font by 1.25 when space allows. Preserve the 272 × 296 picture area, border, zoom, footer, original images and menu fonts.
+- Keep the selected gallery image for the first 500 ms when available. Switch to the configured Inspect view once ready. Game changes, back, launch and options cancel the timer. Existing prefetch and image loading policies stay in place.
+- Add a Spanish adaptation for each of the 445 base entries and two file-specific editions. Show the selected language, bilingual genre, developer, ROM market and video, regional release date and file size with localized captions. Respect file overrides. Scroll long text with C up/down and show progress when needed.
+- Package localized details in DragonFS. The FULL menu keeps IDs, titles and offsets in the search index and loads the active record in the existing 1 KiB buffer. Compared with v1.1.1, the linked static footprint falls by 12,224 bytes and the menu file grows by 96 KiB. PaPer-DJ tested this build with both the Jumper Pak and the Expansion Pak. The stable binary retains its internal identifier `v1.1.2-beta.1-FULL`.
+
 ## v1.1.1 — Classic, Atkinson and a faster gallery on 4 MB (2026-12-17)
 
-**Stable · SummerCart64 FULL.** [Español / English](RELEASE-NOTES.md) · [Guía](GUIA-1.1.1.md) · [Measurements](BUILD-VERSIONS.md#stable-111)
+**Stable · SummerCart64 FULL.** [Español / English](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.1) · [Guía](GUIA-1.1.1.md) · [Measurements](BUILD-VERSIONS.md#stable-111)
 
 - Keep both bundled fonts and their styles resident. Switching updates the active font and invalidates text measurements without allocating a replacement font or dropping covers. Save a changed choice only after a successful switch. Fall back to Classic if the optional second face cannot be loaded at startup.
 - Preserve the exact pixels and metrics of all 339 retained Classic characters. Replace both Pixel sizes with a 14 pt Atkinson Hyperlegible Bold adaptation with 59 supplemental Firple glyphs. Map existing Pixel selections to Atkinson. Preserve the default Classic setting and SD override priority. Provide the previous full Classic for Japanese filenames as a separate optional file.

@@ -8,10 +8,12 @@
 #include <stdio.h>
 
 #include "game_metadata.h"
+#include "ui_language.h"
 #ifdef LNR_SC64_FULL
 #include "game_metadata_rom.h"
 #else
 #include "game_metadata_db.h"
+#include "game_catalog_es.h"
 #endif
 #include "ini_parser.h"
 #include "utils/fs.h"
@@ -19,35 +21,58 @@
 /* Static buffers for custom-file results (overwritten on each custom lookup). */
 static char cm_title[64];
 static char cm_developer[64];
+static char cm_genre[32];
 static char cm_release_jp[16];
 static char cm_release_us[16];
 static char cm_release_eu[16];
 static char cm_description[512];
 
-static void db_attach_description(game_meta_t *meta, const game_db_entry_t *item) {
+static void attach_details(game_meta_t *meta, const game_db_entry_t *item) {
 #ifdef LNR_SC64_FULL
     meta->description_offset = item->description_offset;
 #else
-    meta->description = item->description;
+    const catalog_es_t *es = &catalog_es[item - game_db];
+    if (!meta->developer)   meta->developer = item->developer;
+    if (!meta->release_jp)  meta->release_jp = item->release_jp;
+    if (!meta->release_us)  meta->release_us = item->release_us;
+    if (!meta->release_eu)  meta->release_eu = item->release_eu;
+    if (!meta->description) meta->description = UI(item->description, es->description);
+    if (!meta->genre) meta->genre = UI(es->genre_en, es->genre_es);
 #endif
 }
 
 void game_metadata_resolve_description(game_meta_t *meta) {
 #ifdef LNR_SC64_FULL
+    /* One active card. The same 1 KiB as the original English-only buffer. */
     static char text[1024];
-    if (!meta || meta->description || !meta->description_offset) return;
+    if (!meta || !meta->description_offset) return;
     FILE *f = fopen("rom:/descriptions.bin", "rb");
     if (!f) return;
     setbuf(f, NULL);
-    unsigned char len[2];
-    if (fseek(f, meta->description_offset, SEEK_SET) == 0 &&
-        fread(len, 1, 2, f) == 2) {
-        size_t n = ((unsigned)len[0] << 8) | len[1];
-        if (n && n < sizeof(text) && fread(text, 1, n, f) == n) {
-            text[n] = 0;
-            meta->description = text;
-        }
+    unsigned char len[4];
+    if (fseek(f, meta->description_offset, SEEK_SET) || fread(len,1,4,f)!=4) goto out;
+    size_t en = ((unsigned)len[0]<<8) | len[1], es = ((unsigned)len[2]<<8) | len[3];
+    size_t n = UI(en, es);
+    if (en>sizeof(text) || n<6 || n>sizeof(text)) goto out;
+    if (ui_spanish && fseek(f, meta->description_offset + 4 + en, SEEK_SET)) goto out;
+    if (fread(text,1,n,f)!=n) goto out;
+    const char *fields[6], *p = text;
+    for (int i=0; i<6; ++i) {
+        const char *end = memchr(p, 0, text+n-p);
+        if (!end) goto out;
+        fields[i] = p==end ? NULL : p;
+        p = end+1;
     }
+    if (p!=text+n) goto out;
+    /* Preserve partial user overrides. Never replace a custom description. */
+    if (!meta->developer)   meta->developer = fields[0];
+    if (!meta->release_jp)  meta->release_jp = fields[1];
+    if (!meta->release_us)  meta->release_us = fields[2];
+    if (!meta->release_eu)  meta->release_eu = fields[3];
+    if (!meta->genre)       meta->genre = fields[4];
+    if (!meta->description) meta->description = fields[5];
+    meta->description_offset = 0;
+out:
     fclose(f);
 #else
     (void)meta;
@@ -65,11 +90,7 @@ bool game_metadata_db_lookup(const char *game_code, game_meta_t *out) {
         game_code, game_db, GAME_DB_COUNT, sizeof(game_db[0]), db_compare);
     if (!db_entry) return false;
     out->title       = db_entry->title;
-    out->developer   = db_entry->developer;
-    out->release_jp  = db_entry->release_jp;
-    out->release_us  = db_entry->release_us;
-    out->release_eu  = db_entry->release_eu;
-    db_attach_description(out, db_entry);
+    attach_details(out, db_entry);
     return true;
 }
 
@@ -107,20 +128,21 @@ bool game_metadata_get(const char *storage_prefix, const char *game_code, game_m
             if (v && v[0]) { strncpy(cm_title,       v, sizeof(cm_title)       - 1); out->title       = cm_title;       found_custom = true; }
             v = ini_get_string(ini, "meta", "developer",   NULL);
             if (v && v[0]) { strncpy(cm_developer,   v, sizeof(cm_developer)   - 1); out->developer   = cm_developer;   found_custom = true; }
+            v = ini_get_string(ini, "meta", UI("genre_en", "genre_es"), NULL);
+            if (!v || !v[0]) v = ini_get_string(ini, "meta", "genre", NULL);
+            if (v && v[0]) { strncpy(cm_genre, v, sizeof(cm_genre) - 1); out->genre = cm_genre; found_custom = true; }
             v = ini_get_string(ini, "meta", "release_jp",  NULL);
             if (v && v[0]) { strncpy(cm_release_jp,  v, sizeof(cm_release_jp)  - 1); out->release_jp  = cm_release_jp;  }
             v = ini_get_string(ini, "meta", "release_us",  NULL);
             if (v && v[0]) { strncpy(cm_release_us,  v, sizeof(cm_release_us)  - 1); out->release_us  = cm_release_us;  }
             v = ini_get_string(ini, "meta", "release_eu",  NULL);
             if (v && v[0]) { strncpy(cm_release_eu,  v, sizeof(cm_release_eu)  - 1); out->release_eu  = cm_release_eu;  }
-            v = ini_get_string(ini, "meta", "description", NULL);
+            v = ini_get_string(ini, "meta", UI("description_en", "description_es"), NULL);
+            if (!v || !v[0]) v = ini_get_string(ini, "meta", "description", NULL);
             if (v && v[0]) { strncpy(cm_description, v, sizeof(cm_description) - 1); out->description = cm_description; }
             ini_free(ini);
         }
     }
-
-    /* If custom file filled everything we need, return early. */
-    if (found_custom && out->title && out->developer) return true;
 
     /* ------------------------------------------------------------------ */
     /* 2. Built-in database (binary search on 3-char base code)           */
@@ -131,13 +153,9 @@ bool game_metadata_get(const char *storage_prefix, const char *game_code, game_m
     if (db_entry) {
         /* Custom file takes precedence field-by-field; DB fills the rest. */
         if (!out->title)       out->title       = db_entry->title;
-        if (!out->developer)   out->developer   = db_entry->developer;
-        if (!out->release_jp)  out->release_jp  = db_entry->release_jp;
-        if (!out->release_us)  out->release_us  = db_entry->release_us;
-        if (!out->release_eu)  out->release_eu  = db_entry->release_eu;
-        if (!out->description) db_attach_description(out, db_entry);
+        attach_details(out, db_entry);
         return true;
     }
 
-    return found_custom; /* custom partial match still counts */
+    return found_custom || out->description || out->release_us || out->release_jp || out->release_eu; /* custom partial match still counts */
 }

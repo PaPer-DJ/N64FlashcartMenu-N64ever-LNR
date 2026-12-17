@@ -8,6 +8,8 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <string.h>
 #include <libdragon.h>
 #include <miniz.h>
@@ -1388,6 +1390,11 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
 }
 
 rom_err_t rom_info_load_quick (path_t *path, rom_info_t *rom_info) {
+    return rom_info_load_quick_sized(path, rom_info, NULL);
+}
+
+rom_err_t rom_info_load_quick_sized(path_t *path, rom_info_t *rom_info, unsigned *size) {
+    if (size) *size=0;
     /* Lightweight load for the favorites grid: ROM header + built-in database only.
        Skips the per-game .ini, the external .meta and the embedded-zip metadata
        scan — each is one or more SD file-opens, and doing them for every favorite
@@ -1405,6 +1412,13 @@ rom_err_t rom_info_load_quick (path_t *path, rom_info_t *rom_info) {
     if (fread(&rom_header, sizeof(rom_header), 1, f) != 1) {
         fclose(f);
         return ROM_ERR_LOAD_IO;
+    }
+    /* FatFs supplies the size from the open FIL. No path lookup, re-open
+       or seek to the end of the ROM. The gallery never requests this. */
+    if (size) {
+        struct stat st;
+        if (!fstat(fileno(f), &st) && st.st_size>0 && st.st_size<=0x7fffffff)
+            *size=(unsigned)st.st_size;
     }
     if (fclose(f)) {
         return ROM_ERR_LOAD_IO;

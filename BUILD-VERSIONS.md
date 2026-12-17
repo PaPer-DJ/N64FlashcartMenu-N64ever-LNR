@@ -2,6 +2,26 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## Stable 1.1.2
+
+**[v1.1.2 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.2) · 2026-12-17** · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-source.tar.gz) · [Reproduction](ARTWORK.md#reproduce-v112) · [Workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.2/.github/workflows/release-n64ever-stable.yml)
+
+PaPer-DJ ha confirmado el buen funcionamiento de la ficha en una Nintendo 64 con SummerCart64, tanto con el Jumper Pak como con el Expansion Pak. La versión estable mantiene el identificador `v1.1.2-beta.1-FULL`. La comprobación de SHA-256 garantiza que la ROM publicada coincide con la que probó en la consola.
+
+| Medición / Measurement | v1.1.1 | v1.1.2 |
+|---|---:|---:|
+| `sc64menu.n64` (bytes) | 43,384,832 | 43,483,136 |
+| `descriptions.bin` (bytes) | 80,794 | 184,289 |
+| `__text_start` | `0x80000400` | `0x80000400` |
+| `__bss_end` | `0x80120A08` | `0x8011DA48` |
+| Artwork assets | 2,759 | 2,759 |
+
+La diferencia entre los símbolos de los dos ejecutables da **12.224 bytes menos de RAM estática**. El archivo del menú crece **96 KiB**. El índice de la galería conserva códigos, nombres y posiciones. Al abrir la ficha se lee de DragonFS el registro del idioma activo en el búfer de 1 KiB existente. El temporizador de la transición ocupa ocho bytes y reutiliza las imágenes disponibles.
+
+**Host verification.** The 12,224-byte reduction covers the linked code and data through BSS. Peak heap usage, frame rate and on-console latency remain unmeasured. The host checks cover 445 entries × 2 languages × 3 region inputs × 2 bundled fonts, or 5,340 layouts. Each language fits all 445 built-in descriptions in the allotted area with either font. Custom text can scroll. The 500 ms timer tests include counter wrap, slow loads and early exit. Two clean application builds yielded the same SHA-256. Only `descriptions.bin` differs among the 2,777 DragonFS entries. The four images in `screenshots/v1.1.2` are PC previews.
+
+SHA-256 of `sc64menu.n64` is `71444a0fb4e802bc890869f5669abfc06c626130284091b226d3c6d1d233a5d4`.
+
 ## Stable 1.1.1
 
 **[v1.1.1 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.1) · 2026-12-17** · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.1/N64ever-LNR-v1.1.1-source.tar.gz) · [Reproduction](ARTWORK.md#reproduce-v111) · [Workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.1/.github/workflows/release-n64ever-stable.yml)

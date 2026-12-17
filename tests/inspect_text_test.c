@@ -13,10 +13,11 @@ bool ui_spanish;
 #include "rdpq_text.h"
 #include "rdpq_paragraph.h"
 #include "game_metadata_db.h"
+#include "game_catalog_es.h"
 #include "ui_components/constants.h"
 #include "geometry.inc"
 #include "cover_cache.h"
-typedef struct {} sprite_t;
+typedef struct { int hslices; } sprite_t;
 typedef uint32_t color_t;
 #define assertf(cond,...) assert(cond)
 #define UNLIKELY(x) (x)
@@ -42,7 +43,7 @@ static void read_font(const char *file) {
     FILE *f=fopen(file,"rb"); assert(f);
     size_t n=fread(data,1,sizeof data,f); fclose(f);
     assert(n>100 && !memcmp(data,"FNT\x0b",4));
-    font.point_size=u32(data+8); font.ascent=u32(data+12);
+    font.flags=u32(data+4); font.point_size=u32(data+8); font.ascent=u32(data+12);
     font.descent=u32(data+16); font.line_gap=u32(data+20);
     font.ellipsis_width=u16(data+28); font.ellipsis_glyph=u16(data+30);
     font.ellipsis_reps=u16(data+32); font.ellipsis_advance=u16(data+34);
@@ -77,8 +78,9 @@ void rdpq_paragraph_free(rdpq_paragraph_t *p) { free(p); }
 
 static struct { cover_work_t draw; } grid_work;
 static int caption_h_cached[TEXT_LINES_MAX+1], desc_scroll;
+static int inspect_desc_top, inspect_desc_last;
 static int track,first,last_y,rendered,draws;
-enum { W = INSPECT_W-3*INSPECT_PAD-INSPECT_LEFT_W-2, H = INSPECT_BOXART_H };
+enum { W = INSPECT_W-3*INSPECT_PAD-INSPECT_LEFT_W-2, H = INSPECT_BOXART_H - INSPECT_SYN_H };
 #define RGBA32(r,g,b,a) 0
 static void ui_components_box_draw(int x,int y,int r,int b,int color) {
     (void)color;
@@ -327,7 +329,7 @@ int main(int argc,char **argv) {
     ui_spanish=true;
     test_menu();
     ui_spanish=false;
-    assert(W==270 && H==296 && INSPECT_BOXART_W==272);
+    assert(W==270 && H==272 && INSPECT_BOXART_H==296 && INSPECT_BOXART_W==272);
     assert(INSPECT_W==568 && INSPECT_H==392);
     /* Even the largest possible Extra Large tile has less room in both axes.
        Compare fitted image sizes across landscape, square and JP art. */
@@ -340,14 +342,15 @@ int main(int argc,char **argv) {
     assert(INSPECT_CENTER_X+INSPECT_W/2+GLOW_OUTER==GRID_X1);
     assert(INSPECT_CENTER_Y-INSPECT_H/2-GLOW_OUTER==VISIBLE_AREA_Y0);
     assert(INSPECT_CENTER_Y+INSPECT_H/2+GLOW_OUTER==VISIBLE_AREA_Y1-KEY_D-8);
-    int meta=INSPECT_H-3*INSPECT_PAD-H-1;
-    assert(meta==71 && text_lines_that_fit(meta)>=3);
+    int meta=INSPECT_H-INSPECT_HEAD_H-INSPECT_BOXART_H-7;
+    printf("Footer %dpx, single row min %dpx, 3 lines: %dpx.\n",meta,caption_box_h(1)-2,caption_box_h(3)-2);
+    assert(meta==60 && meta/3>=caption_box_h(1)-2 && text_lines_that_fit(meta)>=3);
     int before=0,after=0,checked=0;
     int pitch=caption_box_h(2)-caption_box_h(1);
     assert(pitch==font.ascent-font.descent+font.line_gap);
     memset(&grid_work.draw.focus,0x55,sizeof grid_work.draw.focus);
-    for(int i=0;i<GAME_DB_COUNT;i++){
-        const char *d=game_db[i].description;
+    for(int lang=0;lang<2;lang++)for(int i=0;i<GAME_DB_COUNT;i++){
+        const char *d=lang ? catalog_es[i].description : game_db[i].description;
         if(!d||!*d)continue;
         int n;
         before+=height(d,164,&n)<=160;
@@ -370,7 +373,7 @@ int main(int argc,char **argv) {
         }
         ++checked;
     }
-    assert(checked==445 && after==checked);
+    assert(checked==890 && after==checked);
     char long_text[1024]={0};
     for(int i=0;i<44;i++) strcat(long_text,"Full line of text.\n");
     strcat(long_text,"Last line $01 ^99");
@@ -385,6 +388,6 @@ int main(int argc,char **argv) {
     draw("Short description",1);
     assert(!track && !desc_scroll && rendered>0);
     for(int i=0;i<COVER_WORK_BYTES;i++)assert(grid_work.draw.focus.bytes[i]==0x55);
-    printf("%s: %d descriptions, %d fit at 164x160, %d fit at 270x296. %d complete lines. Scroll and focus OK.\n",
+    printf("%s: %d descriptions, %d fit at 164x160, %d fit at 270x272. %d complete lines. Scroll and focus OK.\n",
         argv[2],checked,before,after,(H-1)/pitch);
 }

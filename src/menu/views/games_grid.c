@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <malloc.h>
 
 #include "../bookkeeping.h"
@@ -23,6 +24,8 @@
 #include "utils/fs.h"
 #include "views.h"
 #include "../rumble.h"
+#include "../inspect_card.h"
+#include "../inspect_heading.h"
 
 /* ---------- Grid area ----------
    The tab bar is always shown now: Favorites plus either the pinned libraries, or (when none
@@ -79,6 +82,11 @@ static int grid_y0(void) {
 #define INSPECT_LEFT_W      272
 #define INSPECT_BOXART_W    INSPECT_LEFT_W
 #define INSPECT_BOXART_H    296
+#define INSPECT_HEAD_H       29
+#define INSPECT_SYN_H        24
+#define INSPECT_FIELD_SPLIT 317
+#define INSPECT_KEY_LEFT    108
+#define INSPECT_KEY_RIGHT   118
 /* Rainbow glow layers (px outside dialog edge) */
 #define GLOW_OUTER          4
 #define GLOW_INNER          2
@@ -225,6 +233,10 @@ static bool         grid_sq             = false;
 static bool         grid_large          = false;  /* Tile size: false=Small (default), true=Large */
 static bool         grid_caption_favs   = false;  /* Favorites-tab caption opt-in (library tabs always show it) */
 static int          inspect_fav_i_cached = -1;
+static bool         inspect_spanish;
+static unsigned     inspect_bytes;
+static inspect_intro_t inspect_intro = {.slot=-1};
+static int          inspect_desc_top, inspect_desc_last;
 static rom_custom_t inspect_custom;
 static bool         inspect_has_custom  = false;
 static game_meta_t  inspect_meta;
@@ -544,13 +556,6 @@ static void sanitize_display_name(char *s) {
     s[w] = '\0';
 }
 
-/* Neutralise rdpq_text inline-escape introducers ('$'=font, '^'=style) in place, replacing
-   each with a space. Unlike sanitize_display_name this KEEPS '\n' and other chars, so it's
-   safe for multi-line composed strings (inspect info block) and descriptions. */
-static void neutralize_rdpq_escapes(char *s) {
-    for (; *s; s++) if (*s == '$' || *s == '^') *s = ' ';
-}
-
 /* Draw one layer of the glow border as a continuous clockwise rainbow gradient. */
 static void draw_glow_layer(int x0, int y0, int x1, int y1,
                              int pad, uint8_t base_hue, uint8_t brightness) {
@@ -802,7 +807,8 @@ static bool gm_special_fill(int special, game_meta_t *out) {
     out->release_jp  = s->release_jp;
     out->release_us  = s->release_us;
     out->release_eu  = s->release_eu;
-    out->description = s->description;
+    out->description = UI(s->description,s->description_es);
+    out->genre = UI(s->genre_en,s->genre_es);
     return true;
 }
 
@@ -1583,6 +1589,9 @@ static void grid_switch_tab(menu_t *menu, int dir) {
 }
 
 static void refresh_grid(menu_t *menu) {
+    /* Slots may now refer to other files after a sort, edit or library change. */
+    inspect_fav_i_cached = -1;
+    inspect_logo_fav = -1;
     grid_repoint_items(menu);
     rebuild_fav_list(menu);
     if (sel_fav > fav_count - 1) sel_fav = fav_count - 1;
@@ -1809,11 +1818,108 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
     free(guard);
 }
 
+/* Build literal, single-line spans in the idle lane. A title/field
+   containing '$' or '^' must never be treated as font/style markup. */
+static void inspect_line(const char *text, int x, int y, int w, int h,
+                         int style, int align, bool heading) {
+    if (!text || !*text || w<=0 || h<=0) return;
+    rdpq_paragraph_t *p = (rdpq_paragraph_t *)(void *)grid_work.draw.next.bytes;
+    p->flags=0;
+    p->capacity=512;
+    size_t n=strcspn(text,"\r\n");
+    if (n>255) n=255;
+    /* A handful of catalog titles/studio names need tighter tracking. */
+    int tracking=((heading && n>=59) || (style==STL_DEFAULT && n>=29)) ? -1 : 0;
+    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
+        .style_id=style, .width=w, .height=h, .align=align,
+        .valign=VALIGN_CENTER, .wrap=WRAP_ELLIPSES, .char_spacing=tracking
+    }, FNT_DEFAULT,p);
+    rdpq_paragraph_builder_span(text,n);
+    p=rdpq_paragraph_builder_end();
+    if (p->nchars && !(heading && inspect_enlarged(p,x,y,w,h)))
+        rdpq_paragraph_render(p,x,y);
+}
+
+static bool inspect_name_field(const char *s) {
+    return !strcasecmp(s,"name") || !strcasecmp(s,"title") || !strcasecmp(s,"nombre") ||
+           !strcasecmp(s,"título") || !strcasecmp(s,"titulo") || !strcmp(s,"TÍTULO");
+}
+
+/* Keep the filename visible on the shelf and in destructive prompts.
+   Explicit user titles and filename-keyed editions take precedence here. */
+static const char *inspect_title(int fav_i, char fallback[128]) {
+    if (inspect_has_custom) {
+        for (int i=0;i<inspect_custom.field_count;++i) {
+            const rom_custom_field_t *v=&inspect_custom.fields[i];
+            if (v->value[0] && inspect_name_field(v->label)) return v->value;
+        }
+    }
+    if (inspect_has_meta && inspect_meta.title && inspect_meta.title[0])
+        return inspect_meta.title;
+    fav_name_from_filename(grid_items[fav_i].primary_path,fallback,128);
+    if (!fallback[0]) game_display_name(fav_i,fallback,128);
+    return fallback;
+}
+
+typedef struct { const char *label, *value; } inspect_field_t;
+
+static void inspect_fields(const grid_entry_t *e, int x, int y, int w, int h) {
+    const game_meta_t *m=&inspect_meta;
+    const inspect_region_t region=inspect_region(e->game_code[3],m);
+    char date[11], size[24];
+    inspect_size(inspect_bytes,size);
+    const char *build=game_build_label(inspect_build);
+    if (inspect_build==GAME_BUILD_PROTO) build=UI("Prototype","Prototipo");
+    const char *platform=inspect_platform==GAME_PLATFORM_ALECK64 ? "Aleck64" :
+                         inspect_platform==GAME_PLATFORM_IQUE ? "iQue" : e->is_disk ? "64DD" : NULL;
+    inspect_field_t fields[6]={
+        {UI("Developer","Desarrollo"),m->developer},
+        {UI("Genre","Género"),m->genre},
+        {UI("Region","Región"),region.market},
+        {"ROM",size},
+        {UI("Release","Lanzamiento"),inspect_date(region.date,date)},
+        {UI("Video","Vídeo"),region.video}
+    };
+    if (platform) fields[3]=(inspect_field_t){UI("Platform","Plataforma"),platform};
+    if (build) fields[1]=(inspect_field_t){UI("Edition","Edición"),build};
+    int count=6, rows=3;
+    bool custom=false;
+    if (inspect_has_custom && inspect_custom.field_count) {
+        int n=0;
+        for (int i=0;i<inspect_custom.field_count && n<6;++i) {
+            const rom_custom_field_t *v=&inspect_custom.fields[i];
+            if (inspect_name_field(v->label) && v->value[0]) continue;
+            fields[n++]=(inspect_field_t){v->label,v->value};
+        }
+        if (n) { custom=true; count=n; rows=(n+1)/2; }
+    }
+    int fit=text_lines_that_fit(h);
+    if (fit>rows) fit=rows;
+    int row_h=h/fit;
+    int split=custom ? w/2 : INSPECT_FIELD_SPLIT;
+    for (int i=0;i<count;++i) {
+        int row=i%rows;
+        if (row>=fit) continue;
+        bool right=i>=rows;
+        int xx=right ? x+split+6 : x;
+        int ww=(right ? w-split : split)-6;
+        int key=custom ? 108 : right ? INSPECT_KEY_RIGHT : INSPECT_KEY_LEFT;
+        /* Short ROM label leaves room for the longest studio names. */
+        if (!custom && !platform && i==0) ww+=94;
+        const char *v=fields[i].value;
+        inspect_line(fields[i].label,xx,y+row*row_h,key-5,row_h,STL_BLUE,
+                     right && !custom ? ALIGN_RIGHT : ALIGN_LEFT,false);
+        inspect_line(v && *v ? v : "-",xx+key,y+row*row_h,ww-key,row_h,STL_DEFAULT,ALIGN_LEFT,false);
+    }
+}
+
 /* Lay out literal text in the transient half of grid_work. It is idle during
    drawing, unlike the focused original. The RDP consumes font textures, not
    the paragraph, so background loads can reuse this space after the draw.
    Literal spans also keep '$' and '^' from being interpreted as markup. */
 static void draw_inspect_description(const char *desc, int x, int y, int w, int h) {
+    inspect_desc_top=y;
+    inspect_desc_last=0;
     enum { CAPACITY = 2048 };  /* DB < 1024 bytes, custom descriptions < 512 */
     _Static_assert(sizeof(rdpq_paragraph_t) + (CAPACITY + 1) * sizeof(rdpq_paragraph_char_t)
                    <= sizeof(grid_work.draw.next.bytes), "Inspect layout must fit in the idle lane");
@@ -1845,6 +1951,8 @@ static void draw_inspect_description(const char *desc, int x, int y, int w, int 
     int last = height > h ? (height - h + pitch - 1) / pitch : 0;
     if (desc_scroll > last) desc_scroll = last;
     int visible = height - last * pitch;
+    inspect_desc_top=y+(h-visible)/2;
+    inspect_desc_last=last;
     int offset = desc_scroll * pitch;
     if (last) {
         /* libdragon groups glyphs by atlas, so filter by baseline rather
@@ -1884,7 +1992,10 @@ static void draw_inspect(menu_t *menu) {
         inspect_fav_i_cached = -1;   /* force the metadata lookup below to re-run */
     }
 
-    if (fav_i != inspect_fav_i_cached) {
+    if (fav_i != inspect_fav_i_cached || inspect_spanish != ui_spanish) {
+        inspect_spanish=ui_spanish;
+        inspect_bytes=0;
+        memset(&inspect_meta,0,sizeof(inspect_meta));
         inspect_fav_i_cached = fav_i;
         desc_scroll = 0;
         bookkeeping_item_t *item = &grid_items[fav_i];
@@ -1902,7 +2013,7 @@ static void draw_inspect(menu_t *menu) {
                lookup -> "Unknown". Disk codes come from disk_info.id / the filename, not here. */
             rom_info_t hi;
             if (item->bookkeeping_type != BOOKKEEPING_TYPE_DISK &&
-                rom_info_load_quick(item->primary_path, &hi) == ROM_OK) {
+                rom_info_load_quick_sized(item->primary_path, &hi, &inspect_bytes) == ROM_OK) {
                 /* Apply the 64DD-conversion remap to the freshly-read code BEFORE comparing,
                    or a conversion (header NDDJ) always looks "changed" vs the remapped cache
                    (e.g. DKDJ) -- which clobbered the remap and broke the metadata lookup. */
@@ -1914,6 +2025,7 @@ static void draw_inspect(menu_t *menu) {
                     memcpy(fav_entry_cache[fav_i].game_code, hc, 4);
                     fav_entry_cache[fav_i].game_code[4] = '\0';
                     fav_entry_cache[fav_i].info_loaded = false;
+                    inspect_cancel(&inspect_intro);
                     gm_invalidate_one_art(fav_i, false);
                     bookkeeping_save_favorites(&menu->bookkeeping);
                 }
@@ -1924,7 +2036,7 @@ static void draw_inspect(menu_t *menu) {
         }
         grid_entry_t *ec = &fav_entry_cache[fav_i];
         inspect_has_meta = gm_meta_lookup(menu, ec->game_code, ec->special, &inspect_meta);
-        if (inspect_has_meta && !(inspect_has_custom && inspect_custom.has_description))
+        if (inspect_has_meta)
             game_metadata_resolve_description(&inspect_meta);
         /* Flag non-N64 hardware variants (may not run on a stock N64 / SC64). Filename first;
            a 'Z'-media game code (Seta Aleck64) is a reliable secondary signal. */
@@ -1957,15 +2069,24 @@ static void draw_inspect(menu_t *menu) {
     ui_components_box_draw(dlg_x0, dlg_y0, dlg_x1, dlg_y1,
                            RGBA32(0x0C, 0x0C, 0x14, 0xFF));
 
-    /* ---- Left column: boxart (Inspect view, not the grid cover) ---- */
+    /* Keep one art rectangle for the gallery cover and the configured detail. */
     int art_x = dlg_x0 + INSPECT_PAD;
-    int art_y = dlg_y0 + INSPECT_PAD;
+    int art_y = dlg_y0 + INSPECT_HEAD_H;
 
     if (!grid_decoder()) gm_load_inspect_boxart(menu, fav_i);
-    component_boxart_t *b = insp_boxart_fav == fav_i ? insp_boxart : NULL;
-    /* Borrow only for drawing. The grid retains ownership across Inspect. */
-    if (!b) b = boxart_cache[fav_i];
-    if (ui_components_boxart_blit(b, art_x, art_y, INSPECT_BOXART_W, INSPECT_BOXART_H, true)) {
+    component_boxart_t *detail = insp_boxart_fav == fav_i ? insp_boxart : NULL;
+    component_boxart_t *tile = boxart_cache[fav_i];
+    /* Do not change the prefetch, load or free schedule. Only choose which
+       resident surface to draw. Missing or late custom PNGs never blank a tile. */
+    bool grid_ready = tile && !tile->loading && tile->image &&
+                      (tile->image->buffer || tile->source_path);
+    bool detail_ready = detail && !detail->loading && detail->image && detail->image->buffer;
+    bool use_grid = inspect_use_grid(&inspect_intro,fav_i,grid_ready,detail_ready,
+                                     TICKS_READ(),TICKS_PER_SECOND/2u);
+    component_boxart_t *b = use_grid ? tile : detail ? detail : tile;
+    if (ui_components_boxart_blit(b, art_x, art_y, INSPECT_BOXART_W, INSPECT_BOXART_H, true) ||
+        (use_grid && detail_ready && ui_components_boxart_blit(detail,art_x,art_y,
+                                                    INSPECT_BOXART_W,INSPECT_BOXART_H,true))) {
         /* Already drawn from a resident original. */
     } else if (b && b->loading) {
         ui_components_box_draw(art_x, art_y,
@@ -1981,111 +2102,17 @@ static void draw_inspect(menu_t *menu) {
                                art_x + INSPECT_BOXART_W, art_y + INSPECT_BOXART_H);
     }
 
-    /* ---- Layout regions ---- */
-    /* Computed before the metadata strings below, which size themselves to meta_h. */
-    int top_h   = INSPECT_BOXART_H;                              /* top band = art height */
-    int div_x   = art_x + INSPECT_LEFT_W + INSPECT_PAD / 2;      /* vertical divider x */
-    int right_x = div_x + INSPECT_PAD / 2 + 2;
-    int right_w = dlg_x1 - INSPECT_PAD - right_x;
-    int right_y = art_y;
-    int right_h = top_h;                                         /* description = top band height */
-    int hdiv_y  = art_y + top_h + INSPECT_PAD / 2;               /* horizontal divider y */
-    int meta_y  = hdiv_y + 1 + INSPECT_PAD / 2;
-    int meta_h  = dlg_y1 - INSPECT_PAD - meta_y;
-
-    /* Dividers removed per request — div_x (column split) and hdiv_y (metadata-strip baseline)
-       are still used for layout below, just no longer drawn as lines. */
-
-    /* ---- Metadata for the bottom 2+2 strip ---- */
-    char left_info[256];
-    char right_info[256];
-    if (inspect_has_custom && inspect_custom.field_count > 0) {
-        /* User custom fields ("up to 6"): distribute 2+2 -- first half under the art,
-           the rest under the description. */
-        int n = inspect_custom.field_count;
-        int half = (n + 1) / 2;
-        int off = 0; left_info[0] = '\0';
-        for (int fi = 0; fi < half && off < (int)sizeof(left_info) - 2; fi++)
-            off += snprintf(left_info + off, sizeof(left_info) - off, "%s: %s\n",
-                            inspect_custom.fields[fi].label, inspect_custom.fields[fi].value);
-        off = 0; right_info[0] = '\0';
-        for (int fi = half; fi < n && off < (int)sizeof(right_info) - 2; fi++)
-            off += snprintf(right_info + off, sizeof(right_info) - off, "%s: %s\n",
-                            inspect_custom.fields[fi].label, inspect_custom.fields[fi].value);
-    } else {
-        char name_buf[64];
-        game_display_name(fav_i, name_buf, sizeof(name_buf));
-
-        /* Title: DB meta > rom header */
-        const char *display_name = (inspect_has_meta && inspect_meta.title)
-                                   ? inspect_meta.title : name_buf;
-        /* Developer: DB meta, else fallback */
-        const char *author = (inspect_has_meta && inspect_meta.developer)
-                             ? inspect_meta.developer : UI("Developer unknown", "Autor desconocido");
-        const char *standard = e->destination_code ? region_label(e->destination_code) : UI("Unknown", "Desconocido");
-        /* Hardware-variant carts read better as their platform than a region byte. */
-        if (inspect_platform == GAME_PLATFORM_ALECK64) standard = "Aleck64 (arcade)";
-        else if (inspect_platform == GAME_PLATFORM_IQUE) standard = "iQue (China)";
-
-        /* Release date: regional date from DB, else fallback */
-        const char *date = NULL;
-        if (inspect_has_meta) {
-            char region = e->game_code[3];
-            if (region == 'J')      date = inspect_meta.release_jp;   /* Japan */
-            else if (region == 'E') date = inspect_meta.release_us;   /* North America */
-            else                    date = inspect_meta.release_eu;   /* P/D/F/I/S/U/X/Y/Z -- PAL */
-        }
-        if (!date || !date[0]) date = UI("Date unknown", "Fecha desconocida");
-
-        /* Narrow LEFT column (under the art) holds the SHORT fields: Date + Region.
-           Wide RIGHT column (under the description) holds the LONG ones: Name + Developer
-           -- titles/developers can be arbitrarily long, so they get the room to wrap. */
-        /* Demo / Prototype / Beta marker sits directly under the release date. */
-        const char *build_lbl = game_build_label((game_build_t)inspect_build);
-        if (build_lbl)
-            snprintf(left_info, sizeof(left_info), "%s\n%s\n%s", date, build_lbl, standard);
-        else
-            snprintf(left_info, sizeof(left_info), "%s\n%s", date, standard);
-
-        /* Filename FIRST: display_name comes from the metadata DB, which keys on the first
-           three game-code chars, so a hack inherits its base game's title and this popup
-           used to name the wrong game. The DB title stays as a subtitle -- it's still the
-           nicer label for a legit ROM with an ugly filename -- but drop it when there's no
-           DB hit, when it repeats the filename, or when a custom font leaves
-           less than three lines. Keep the developer visible in that case. */
-        char file_label[64];
-        grid_file_label(fav_i, file_label, sizeof(file_label));
-        if (!file_label[0]) {
-            strncpy(file_label, display_name, sizeof(file_label) - 1);
-            file_label[sizeof(file_label) - 1] = '\0';
-        }
-        bool show_db_title = display_name[0]
-                             && strcmp(display_name, file_label) != 0
-                             && text_lines_that_fit(meta_h) >= 3;
-        if (show_db_title)
-            snprintf(right_info, sizeof(right_info), "%.60s\n%.40s\n%.40s",
-                     file_label, display_name, author);
-        else
-            snprintf(right_info, sizeof(right_info), "%.60s\n%.40s", file_label, author);
-    }
-    neutralize_rdpq_escapes(left_info);    /* any field may carry a '$'/'^' (title, code) */
-    neutralize_rdpq_escapes(right_info);
-
-    /* ---- Bottom 2+2 metadata strip (both columns vertically centred in the strip) ---- */
-    rdpq_text_printn(
-        &(rdpq_textparms_t){ .width = INSPECT_LEFT_W, .height = meta_h,
-                             .align = ALIGN_LEFT, .valign = VALIGN_CENTER, .wrap = WRAP_WORD },
-        FNT_DEFAULT, art_x, meta_y, left_info, strlen(left_info));
-    /* WRAP_ELLIPSES, not WRAP_WORD: this column can now carry three entries (filename, DB
-       title, developer) and a filename is long enough to wrap to two lines on its own, which
-       would push the developer out of the box entirely. rdpq re-evaluates its fits-in-box
-       test at every explicit newline, so ellipsising each entry to one line keeps them all
-       visible. The 71px strip holds at least three lines with either stock font.
-       Keep the measured line check for custom fonts. */
-    rdpq_text_printn(
-        &(rdpq_textparms_t){ .width = right_w, .height = meta_h,
-                             .align = ALIGN_LEFT, .valign = VALIGN_CENTER, .wrap = WRAP_ELLIPSES },
-        FNT_DEFAULT, right_x, meta_y, right_info, strlen(right_info));
+    int art_h=INSPECT_BOXART_H;
+    int right_x=art_x+INSPECT_LEFT_W+INSPECT_PAD+2;
+    int right_w=dlg_x1-INSPECT_PAD-right_x;
+    int right_y=art_y;
+    int right_h=art_h;
+    int hdiv_y=art_y+art_h+2;
+    char fallback[128];
+    inspect_line(inspect_title(fav_i,fallback),art_x,dlg_y0,INSPECT_W-2*INSPECT_PAD,
+                 INSPECT_HEAD_H,STL_YELLOW,ALIGN_CENTER,true);
+    ui_components_box_draw(art_x,hdiv_y,dlg_x1-INSPECT_PAD,hdiv_y+1,RGBA32(54,73,96,255));
+    inspect_fields(e,art_x,hdiv_y+3,INSPECT_W-2*INSPECT_PAD,dlg_y1-hdiv_y-5);
 
     /* ---- Right column: scrollable description (top band) ---- */
 
@@ -2113,7 +2140,7 @@ static void draw_inspect(menu_t *menu) {
         /* No description at all: show the game's logo centred in the box if one is
            baked in, otherwise a short notice. Cached per inspected game. */
         if (inspect_logo_fav != fav_i) {
-            if (inspect_logo) { sprite_free(inspect_logo); inspect_logo = NULL; }
+            if (inspect_logo) { rspq_wait(); sprite_free(inspect_logo); inspect_logo = NULL; }
             char lp[64];
             snprintf(lp, sizeof(lp), "rom:/boxart/%c%c%c%c/logo.sprite",
                      e->game_code[0], e->game_code[1], e->game_code[2], e->game_code[3]);
@@ -2140,7 +2167,16 @@ static void draw_inspect(menu_t *menu) {
             );
         }
     } else {
-        draw_inspect_description(desc, right_x, right_y, right_w, right_h);
+        draw_inspect_description(desc,right_x,right_y+INSPECT_SYN_H,right_w,right_h-INSPECT_SYN_H);
+        int heading_y=inspect_desc_top-INSPECT_SYN_H;
+        inspect_line(UI("Synopsis","Sinopsis"),right_x,heading_y,right_w/2,INSPECT_SYN_H,
+                     STL_BLUE,ALIGN_LEFT,false);
+        if (inspect_desc_last) {
+            char progress[32];
+            snprintf(progress,sizeof(progress),"C  %d/%d",desc_scroll+1,inspect_desc_last+1);
+            inspect_line(progress,right_x+right_w/2,heading_y,right_w/2,INSPECT_SYN_H,
+                         STL_GRAY,ALIGN_RIGHT,false);
+        }
     }
 
     /* The button guide remains outside the card. */
@@ -3709,6 +3745,7 @@ static void process(menu_t *menu) {
     if (!ss_active && fav_count > 0) ensure_visible();
 
     /* Inspect closed since last frame -> release its dedicated cover (reclaim memory). */
+    if (!show_inspect || grid_more_active) inspect_cancel(&inspect_intro);
     if (!show_inspect && (insp_boxart || insp_boxart_fav >= 0)) {
         gm_free_inspect_boxart();
     }
@@ -3986,7 +4023,9 @@ static void process(menu_t *menu) {
 
     /* -------- INSPECT POPUP (modal) -------- */
     if (show_inspect) {
-        if (fav_count == 0) { show_inspect = false; return; }
+        if (fav_count == 0) { inspect_cancel(&inspect_intro); show_inspect = false; return; }
+        if (menu->actions.back || menu->actions.enter || menu->actions.settings || menu->actions.options)
+            inspect_cancel(&inspect_intro);
 
         /* B: close inspect popup */
         if (menu->actions.back) {
@@ -4025,7 +4064,7 @@ static void process(menu_t *menu) {
             else if (menu->actions.go_down)  { int r = row_of[sel_fav] + 1; if (r >= total_rows) r = 0; int t = nearest_in_row(r, cx); if (t >= 0) sel_fav = t; }
             else if (menu->actions.go_left)  { if (sel_fav > 0 && row_of[sel_fav - 1] == row_of[sel_fav]) sel_fav--; }
             else if (menu->actions.go_right) { if (sel_fav + 1 < fav_count && row_of[sel_fav + 1] == row_of[sel_fav]) sel_fav++; }
-            if (sel_fav != before) { desc_scroll = 0; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
+            if (sel_fav != before) { inspect_cancel(&inspect_intro); desc_scroll = 0; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
         }
         return;
     }
@@ -4112,6 +4151,7 @@ static void process(menu_t *menu) {
         launch_favorite(menu, fav_indices[sel_fav], true);
     } else if (menu->actions.enter) {
         show_inspect          = true;
+        inspect_begin(&inspect_intro,fav_indices[sel_fav]);
         show_confirm_remove   = false;
         desc_scroll           = 0;
         sound_play_effect(SFX_GRID_ENTER);
@@ -4679,6 +4719,7 @@ void view_games_grid_init(menu_t *menu) {
     /* Returning from the Z "Info" page reopens the popup we left from;
        any other entry (cold boot, tab switch) starts on the bare grid. */
     bool is_reopen       = reopen_inspect;
+    inspect_cancel(&inspect_intro);
     show_inspect         = reopen_inspect;
     reopen_inspect       = false;
     show_confirm_remove  = false;
@@ -4713,7 +4754,7 @@ void view_games_grid_init(menu_t *menu) {
     for (int i = 0; i <= TEXT_LINES_MAX; i++) caption_h_cached[i] = 0;
     gv_is_box            = is_box_view(menu->settings.image_view_grid);
     inspect_fav_i_cached = -1;
-    if (inspect_logo) { sprite_free(inspect_logo); inspect_logo = NULL; }
+    if (inspect_logo) { rspq_wait(); sprite_free(inspect_logo); inspect_logo = NULL; }
     inspect_logo_fav     = -1;
     splash_active        = !is_reopen && !splash_shown && ui_components_background_has_splash();
 
