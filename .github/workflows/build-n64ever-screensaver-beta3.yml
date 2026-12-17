@@ -1,50 +1,33 @@
-name: N64ever-LNR v0.1.1-beta.3-r5 FULL Jumper Pak native cover test
+name: N64ever-LNR v0.1.1-beta.3-r7 FULL adaptive gallery prefetch
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: ['experimental/screensaver-beta3']
     paths:
       - '.github/workflows/build-n64ever-screensaver-beta3.yml'
-      - 'src/menu/views/games_grid.c'
-      - 'src/menu/ui_components/boxart.c'
-      - 'src/menu/ui_components/common.c'
-      - 'src/menu/ui_components/background.c'
-      - 'src/menu/ui_components.h'
-      - 'src/menu/menu.c'
-      - 'src/menu/screensaver_controls.h'
-      - 'tests/screensaver_controls_test.c'
-      - 'src/menu/bookkeeping.c'
-      - 'src/menu/bookkeeping.h'
-      - 'src/menu/path.c'
-      - 'src/menu/path.h'
-      - 'src/menu/library.c'
-      - 'src/menu/views/browser.c'
-      - 'tests/bookkeeping_test.c'
-      - 'tests/host/libdragon.h'
-      - 'tests/host/fatfs/ff.h'
-      - 'src/menu/cover_cache.h'
-      - 'tests/cover_cache_test.c'
-      - 'tests/cover_assets_test.c'
+      - 'src/**'
+      - 'tests/**'
+      - 'tools/pack_descriptions.c'
       - 'Makefile'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: n64ever-lnr-v0.1.1-beta.3-r5
+  group: verify-n64ever-beta3-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/experimental/screensaver-beta3'
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && (github.ref == 'refs/heads/experimental/screensaver-beta3' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
-      LNR_VERSION: 'v0.1.1-beta.3-r5'
-      LNR_VARIANT: 'FULL'
-      BAKE_BOXART: '1'
-      TESTED_ALPHA: 'df013f6f00b889c75f84b99160278418fc30ece4'
+      LNR_VERSION: 'v0.1.1-beta.3'
+      ROM_SHA: 'b137beba7f43fdad46a2f2e44155cad9f1068f24356563f03123551648a977b6'
       BASE_BETA: '212cb6bc3b95fe327ae72babfc398b0894d17da7'
       ART_REPO: https://github.com/jsteez47/N64Ever-v2.git
       ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
@@ -60,9 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor "$TESTED_ALPHA" HEAD
+          git merge-base --is-ancestor 5a042b6c08d9043c05b8c2b9eab94c278827275c HEAD
           git merge-base --is-ancestor "$BASE_BETA" HEAD
-          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c' ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components/background.c' ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/menu.c' ':(exclude)src/menu/screensaver_controls.h' ':(exclude)src/menu/bookkeeping.c' ':(exclude)src/menu/bookkeeping.h' ':(exclude)src/menu/path.c' ':(exclude)src/menu/path.h' ':(exclude)src/menu/library.c' ':(exclude)src/menu/views/browser.c' ':(exclude)src/menu/cover_cache.h' ':(exclude)src/menu/ui_components/common.c'
+          git diff --exit-code "$BASE_BETA" HEAD -- src assets libdragon filesystem tools .gitmodules build-rom.sh build-tools.sh .devcontainer ':(exclude)src/menu/views/games_grid.c' ':(exclude)src/menu/ui_components/boxart.c' ':(exclude)src/menu/ui_components/background.c' ':(exclude)src/menu/ui_components.h' ':(exclude)src/menu/menu.c' ':(exclude)src/menu/screensaver_controls.h' ':(exclude)src/menu/bookkeeping.c' ':(exclude)src/menu/bookkeeping.h' ':(exclude)src/menu/path.c' ':(exclude)src/menu/path.h' ':(exclude)src/menu/library.c' ':(exclude)src/menu/views/browser.c' ':(exclude)src/menu/cover_cache.h' ':(exclude)src/menu/ui_components/common.c' ':(exclude)src/flashcart/ed64/ed64_xseries.c' ':(exclude)src/menu/views/views.h' ':(exclude)src/menu/game_metadata.c' ':(exclude)src/menu/game_metadata.h' ':(exclude)tools/pack_descriptions.c'
           git diff --stat "$BASE_BETA" HEAD -- src Makefile tests
           test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
           git submodule status --recursive
@@ -87,6 +70,12 @@ jobs:
           "$RUNNER_TEMP/cover-cache-test"
           cc -std=gnu11 -O2 -I src/menu -idirafter libdragon/include tests/cover_assets_test.c -o "$RUNNER_TEMP/cover-assets-test"
 
+      - name: Assert no recurring cover reads during stationary and popup frames
+        run: |
+          set -euo pipefail
+          bash tests/run_gallery.sh
+          bash tests/run_descriptions.sh
+
       - name: Import pinned artwork inputs
         run: |
           set -euo pipefail
@@ -104,7 +93,7 @@ jobs:
       - name: Package complete corresponding source before build
         run: |
           set -euo pipefail
-          printf 'Release commit: %s\nHardware-tested alpha baseline: %s\nArtwork source: %s\nArtwork commit: %s\n' "$GITHUB_SHA" "$TESTED_ALPHA" "$ART_REPO" "$ART_COMMIT" > BUILD-SOURCE.txt
+          printf 'Release commit: %s\nConsole build: v0.1.1-beta.3-r7-FULL\nMenu SHA256: %s\nArtwork source: %s\nArtwork commit: %s\n' "$GITHUB_SHA" "$ROM_SHA" "$ART_REPO" "$ART_COMMIT" > BUILD-SOURCE.txt
           git submodule status --recursive >> BUILD-SOURCE.txt
           tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./build' --exclude='./.hosttools' --exclude='./.n64inst' -czf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" .
           tar -tzf "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" > "$RUNNER_TEMP/source-files.txt"
@@ -113,71 +102,52 @@ jobs:
           grep -Fx './LICENSE.md' "$RUNNER_TEMP/source-files.txt"
           test "$(grep -Ec '^\./assets/images/boxart/.*\.png$' "$RUNNER_TEMP/source-files.txt")" -eq 3160
 
-      - name: Build original Docker environment
-        run: docker build -t n64flashcartmenu-dev:latest -f .devcontainer/flashcart/Dockerfile.sc64deployer .
+          grep -Fx './tools/pack_descriptions.c' "$RUNNER_TEMP/source-files.txt"
+          grep -Fx './tests/reproduce_beta3.sh' "$RUNNER_TEMP/source-files.txt"
 
-      - name: Compile FULL beta ROM
-        run: ./build-rom.sh sc64 "MENU_VERSION=$LNR_VERSION-$LNR_VARIANT" "MENU_BASE_VERSION=V0.3.2" "LIBDRAGON_VERSION=5cb976a"
-
-      - name: Verify exact ROM-only artwork index
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          kinds = {n: str(i) for i, n in enumerate(('front', 'back', 'box3d', 'cart', 'cart3d', 'logo'))}
-          expected = {(p.parent.name + kinds[p.stem]).encode('ascii') for p in Path('filesystem/boxart').rglob('*.sprite')}
-          index = Path('filesystem/screensaver.idx').read_bytes()
-          assert index[:4] == b'SS01' and (len(index)-4)%5 == 0
-          records = [index[i:i+5] for i in range(4,len(index),5)]
-          assert len(expected) == len(records) == len(set(records)) == 3160
-          assert set(records) == expected
-          print(f'Validated all {len(records)} exact baked artwork entries, no missing/duplicate records')
-          PY
-
-      - name: Compare all original sprites with both Jumper Pak buffers, byte for byte
+      - name: Fetch verified original resources and pinned compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/cover-assets-test" filesystem/boxart/*/*.sprite
+          cd "$RUNNER_TEMP"
+          # Reuse only artwork, fonts and sounds. After the CI cache expires,
+          # the published beta.3 provides the same assets for a manual rebuild.
+          if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17060773820/zip" > menu.zip; then
+            echo "b4582af56ad846593d646e5ba26721e56fb24a5124134fbbe1d1b74c24eff222  menu.zip" | sha256sum -c -
+          else
+            gh release download "$LNR_VERSION" -R "$GITHUB_REPOSITORY" -p "N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" -O public.zip
+            mv public.zip menu.zip
+          fi
+          unzip -p menu.zip sc64menu.n64 > original.n64
+          curl --retry 3 -fsSL "https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb" -o toolchain.deb
 
-      - name: Verify and package release assets
+      - name: Rebuild the console-tested r7 from source and require an exact SHA-256 match
         run: |
           set -euo pipefail
-          count="$(find filesystem/boxart -type f -name '*.sprite' | wc -l)"
-          echo "Compiled $count box art sprites"
-          test "$count" -eq 3160
-          test -s output/sc64menu.n64
-          mkdir -p dist release
-          cp output/sc64menu.n64 dist/
-          python3 - <<'PY'
-          from pathlib import Path
-          rom = Path('dist/sc64menu.n64').read_bytes()
-          assert rom[:4] == bytes.fromhex('80371240'), 'Invalid N64 ROM header'
-          assert 20 * 1024 * 1024 <= len(rom) <= 64 * 1024 * 1024, 'ROM size outside expected FULL/SC64 range'
-          print(f'Valid N64 FULL ROM: {len(rom)} bytes ({len(rom)/1024**2:.2f} MiB)')
-          PY
+          bash tests/reproduce_beta3.sh "$RUNNER_TEMP/original.n64" "$RUNNER_TEMP/toolchain.deb"
+          "$RUNNER_TEMP/cover-assets-test" /tmp/lnr-r7/r7src/filesystem/boxart/*/*.sprite
           git diff --exit-code HEAD
-          printf 'Version: %s\nVariant: %s\nBuild: %s\nAttempt: %s\nSource commit: %s\nHardware-tested alpha baseline: %s\n' "$LNR_VERSION" "$LNR_VARIANT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TESTED_ALPHA" > dist/VERSION.txt
+
+      - name: Package verified FULL menu and complete corresponding source
+        run: |
+          set -euo pipefail
+          mkdir dist release
+          cp /tmp/lnr-r7/r7src/output/sc64menu.n64 dist/
+          cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md BUILD-VERSIONS.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md dist/
           cp BUILD-SOURCE.txt dist/SOURCE_COMMIT.txt
-          cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md RELEASE-NOTES.md README.md README-upstream.md dist/
-          printf '%s\n' 'SummerCart64 FULL beta. Native cover rendering for 4 MiB. Hardware test pending.' 'Back up sc64menu.n64, menu/ and save files. Copy sc64menu.n64 to the root of the microSD.' '' 'Beta FULL para SummerCart64. Con 4 MiB la galeria y el salvapantallas usan las imagenes originales. Pendiente de pruebas en consola.' 'Haz copia de seguridad de sc64menu.n64, menu/ y partidas. Copia sc64menu.n64 a la raiz de la microSD.' '' 'Complete installation / Instalacion completa: README.md and RELEASE-NOTES.md.' > dist/README.txt
-          (cd dist && sha256sum sc64menu.n64 | tee SHA256SUMS.txt)
-          (cd dist && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
+          printf 'N64ever-LNR %s FULL SC64\nInternal version: v0.1.1-beta.3-r7-FULL\nSource: %s\n' "$LNR_VERSION" "$GITHUB_SHA" > dist/VERSION.txt
+          printf '%s\n' 'SummerCart64 FULL | Jumper Pak + Expansion Pak' '' 'Con la consola apagada, haz copia de seguridad del menú, los ajustes y las partidas.' 'Sustituye solo sc64menu.n64 en la raíz de la microSD. Si ya tienes la r7, no hace falta actualizar.' '' 'Power off, back up your menu, settings and saves. Replace only sc64menu.n64 in the microSD root.' 'If you already run r7, the menu file is identical.' '' 'README.md | RELEASE-NOTES.md | CHANGELOG.md' > dist/README.txt
+          (cd dist && echo "$ROM_SHA  sc64menu.n64" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && zip -q "../release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip" ./*)
           mv "$RUNNER_TEMP/N64ever-LNR-$LNR_VERSION-source.tar.gz" release/
-          (cd release && sha256sum ./*.zip ./*.tar.gz > SHA256SUMS.txt)
+          (cd release && unzip -tq ./*.zip && sha256sum *.zip *.tar.gz | tee SHA256SUMS.txt)
           cp RELEASE-NOTES.md release/
-          ls -lh release/
 
-      - name: Upload small FULL test ZIP
+      - name: Upload the checked public distribution
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v0.1.1-beta.3-r5-FULL-SC64
-          path: dist/
+          name: N64ever-LNR-v0.1.1-beta.3-release
+          path: release/
           if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload corresponding source separately
-        uses: actions/upload-artifact@v4
-        with:
-          name: N64ever-LNR-v0.1.1-beta.3-r5-source
-          path: release/N64ever-LNR-v0.1.1-beta.3-r5-source.tar.gz
-          if-no-files-found: error
+          compression-level: 0
           retention-days: 90

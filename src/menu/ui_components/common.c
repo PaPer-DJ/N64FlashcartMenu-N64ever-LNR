@@ -5,6 +5,7 @@
  */
 
 #include <stdarg.h>
+#include <malloc.h>
 
 #include "../ui_components.h"
 #include "../fonts.h"
@@ -87,13 +88,69 @@ static void cart_placeholder_procedural (int x0, int y0, int x1, int y1) {
     ui_components_box_draw(cx0, cy1 - (int)(ch * 0.08f), cx1, cy1, edge);
 }
 
+/* The 4 MiB grid has at most two base sizes (landscape and portrait).
+   Load the same RGBA32 original into the idle A-Z workspace once per layout,
+   then retain only its final on-screen pixels on the normal black tile. */
+typedef struct { int w, h; surface_t image; } cart_stamp_t;
+static cart_stamp_t cart_stamp[2];
+
+static void make_cart_stamp(cart_stamp_t *stamp, const surface_t *src) {
+    float sx = (stamp->w * 0.92f) / src->width;
+    float sy = (stamp->h * 0.92f) / src->height;
+    float scale = sx < sy ? sx : sy;
+    int w = (int)(src->width * scale), h = (int)(src->height * scale);
+    if (w <= 0 || h <= 0) return;
+    unsigned n = cover_bytes(w, h);
+    void *pixels = memalign(64, n);
+    if (!pixels) return;
+    data_cache_hit_writeback_invalidate(pixels, n);
+    stamp->image = surface_make(pixels, FMT_RGBA16, w, h, cover_stride(w));
+    rdpq_attach_clear(&stamp->image, NULL);
+    rdpq_mode_push();
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        rdpq_tex_blit(src, 0, 0, &(rdpq_blitparms_t){ .scale_x = scale, .scale_y = scale });
+    rdpq_mode_pop();
+    rdpq_detach_wait();
+}
+
+void ui_components_prepare_grid_cart(void *buf, int capacity, int w, int h, int pw, int ph) {
+    if (cart_stamp[0].w == w && cart_stamp[0].h == h &&
+        cart_stamp[1].w == pw && cart_stamp[1].h == ph) return;
+    rspq_wait();
+    ui_components_boxart_forget_focus();
+    free(cart_stamp[0].image.buffer);
+    free(cart_stamp[1].image.buffer);
+    cart_stamp[0] = (cart_stamp_t){.w = w, .h = h};
+    cart_stamp[1] = (cart_stamp_t){.w = pw, .h = ph};
+    sprite_t *cart = ui_components_try_sprite_into("rom:/placeholder-cart.sprite", buf, capacity);
+    if (!cart) return;
+    surface_t src = sprite_get_pixels(cart);
+    make_cart_stamp(&cart_stamp[0], &src);
+    if (w != pw || h != ph) make_cart_stamp(&cart_stamp[1], &src);
+}
+
 void ui_components_cart_placeholder_draw (int x0, int y0, int x1, int y1) {
+    if (get_memory_size() < (8 << 20)) {
+        int w = x1 - x0, h = y1 - y0;
+        /* Match the base geometry, even when the selection has grown. */
+        int idx = w - h == cart_stamp[1].w - cart_stamp[1].h ? 1 : 0;
+        const surface_t *s = &cart_stamp[idx].image;
+        if (!s->buffer) s = &cart_stamp[1-idx].image;
+        if (!s->buffer || w < s->width || h < s->height) {
+            cart_placeholder_procedural(x0, y0, x1, y1);
+            return;
+        }
+        rdpq_mode_push();
+            rdpq_set_mode_copy(false);
+            rdpq_tex_blit(s, x0 + (w - s->width)/2, y0 + (h - s->height)/2, NULL);
+        rdpq_mode_pop();
+        return;
+    }
     if (!cart_ph_tried) {
         cart_ph_tried  = true;
-        /* A permanent 170x136 RGBA32 placeholder takes 90 KiB before the
-           first real cover. Reuse the built-in vector fallback on 4 MiB. */
-        if (get_memory_size() >= (8 << 20))
-            cart_ph_sprite = ui_components_try_sprite("rom:/placeholder-cart.sprite");
+        cart_ph_sprite = ui_components_try_sprite("rom:/placeholder-cart.sprite");
         if (cart_ph_sprite) cart_ph_surf = sprite_get_pixels(cart_ph_sprite);
     }
     if (!cart_ph_sprite) { cart_placeholder_procedural(x0, y0, x1, y1); return; }

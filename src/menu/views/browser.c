@@ -1128,10 +1128,10 @@ static void file_copy_step(menu_t *menu) {
         sound_play_effect(SFX_EXIT);
         return;
     }
-    static char buf[32768];
+    void *buf = view_grid_idle_scratch();
     long budget = 512 * 1024;                       /* per-frame cap keeps the bar/cancel responsive */
     while (budget > 0) {
-        size_t n = fread(buf, 1, sizeof(buf), fcopy_in);
+        size_t n = fread(buf, 1, BROWSER_COPY_CHUNK, fcopy_in);
         if (n == 0) break;
         if (fwrite(buf, 1, n, fcopy_out) != n) {    /* write error (e.g. card full) */
             fcopy_cleanup(false);

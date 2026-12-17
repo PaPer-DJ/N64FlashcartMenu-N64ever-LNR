@@ -8,7 +8,11 @@
 #include <stdio.h>
 
 #include "game_metadata.h"
+#ifdef LNR_SC64_FULL
+#include "game_metadata_rom.h"
+#else
 #include "game_metadata_db.h"
+#endif
 #include "ini_parser.h"
 #include "utils/fs.h"
 
@@ -19,6 +23,36 @@ static char cm_release_jp[16];
 static char cm_release_us[16];
 static char cm_release_eu[16];
 static char cm_description[512];
+
+static void db_attach_description(game_meta_t *meta, const game_db_entry_t *item) {
+#ifdef LNR_SC64_FULL
+    meta->description_offset = item->description_offset;
+#else
+    meta->description = item->description;
+#endif
+}
+
+void game_metadata_resolve_description(game_meta_t *meta) {
+#ifdef LNR_SC64_FULL
+    static char text[1024];
+    if (!meta || meta->description || !meta->description_offset) return;
+    FILE *f = fopen("rom:/descriptions.bin", "rb");
+    if (!f) return;
+    setbuf(f, NULL);
+    unsigned char len[2];
+    if (fseek(f, meta->description_offset, SEEK_SET) == 0 &&
+        fread(len, 1, 2, f) == 2) {
+        size_t n = ((unsigned)len[0] << 8) | len[1];
+        if (n && n < sizeof(text) && fread(text, 1, n, f) == n) {
+            text[n] = 0;
+            meta->description = text;
+        }
+    }
+    fclose(f);
+#else
+    (void)meta;
+#endif
+}
 
 static int db_compare(const void *key, const void *entry) {
     return strncmp((const char *)key, ((const game_db_entry_t *)entry)->base, 3);
@@ -35,7 +69,7 @@ bool game_metadata_db_lookup(const char *game_code, game_meta_t *out) {
     out->release_jp  = db_entry->release_jp;
     out->release_us  = db_entry->release_us;
     out->release_eu  = db_entry->release_eu;
-    out->description = db_entry->description;
+    db_attach_description(out, db_entry);
     return true;
 }
 
@@ -101,7 +135,7 @@ bool game_metadata_get(const char *storage_prefix, const char *game_code, game_m
         if (!out->release_jp)  out->release_jp  = db_entry->release_jp;
         if (!out->release_us)  out->release_us  = db_entry->release_us;
         if (!out->release_eu)  out->release_eu  = db_entry->release_eu;
-        if (!out->description) out->description = db_entry->description;
+        if (!out->description) db_attach_description(out, db_entry);
         return true;
     }
 

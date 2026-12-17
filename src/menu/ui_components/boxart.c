@@ -216,7 +216,7 @@ static bool try_png(component_boxart_t *b, char *png_path, int max_w, int max_h)
 
 /* Optional sprites never use the asserting loader. On 4 MiB a scratch
    request returns the same native sprite, borrowed until the next decode. */
-static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, cover_scratch_t *scratch) {
+static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, void *scratch, int capacity) {
     *out = NULL;
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -231,8 +231,8 @@ static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, cover_sc
     int need = 0;
     void *buf;
     if (scratch) {
-        buf = scratch->bytes;
-        need = sizeof(scratch->bytes);
+        buf = scratch;
+        need = capacity;
     } else {
         /* Full-size assets use the exact aligned decompression capacity. */
         (void)asset_loadf_into(f, &sz, NULL, &need);
@@ -259,7 +259,14 @@ static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, cover_sc
 
 sprite_t *ui_components_try_sprite(const char *path) {
     sprite_t *spr;
-    load_dfs_sprite(path, &spr, NULL);
+    load_dfs_sprite(path, &spr, NULL, 0);
+    return spr;
+}
+
+sprite_t *ui_components_try_sprite_into(const char *path, void *buf, int capacity) {
+    if (!buf || capacity <= 0) return NULL;
+    sprite_t *spr;
+    load_dfs_sprite(path, &spr, buf, capacity);
     return spr;
 }
 
@@ -279,68 +286,91 @@ static void draw_original(const surface_t *src, int threshold, int x, int y, int
 
 static char focus_path[64];
 static surface_t focus_pixels;
-static bool next_lane_pending;
+static unsigned focus_backoff;
 
 void ui_components_boxart_forget_focus(void) {
     focus_path[0] = '\0';
-    next_lane_pending = false; /* caller has drained both native lanes */
+    focus_pixels = (surface_t){0};
+    focus_backoff = 0;
 }
 
-/* This is called after detach_show, never inside another draw. Store only
-   the final screen pixels of an unselected cell. The black matte matches
-   draw_tile(). The copy can only be used 1:1, never as the source for zoom. */
+/* The caller has submitted the display and owns the loading budget. No
+   texture reads may outlive a change of the shared native focus buffer. */
+static void begin_focus(const char *path) {
+    if (focus_pixels.buffer) rspq_wait();
+    ui_components_boxart_forget_focus();
+    strcpy(focus_path, path); /* same bounded path[64] as try_dfs_sprite */
+}
+
+bool ui_components_boxart_prepare_focus(component_boxart_t *b, cover_work_t *work) {
+    if (!work || !b || !b->source_path) return false;
+    if (!strcmp(focus_path, b->source_path)) {
+        if (focus_pixels.buffer) return false;
+        if (focus_backoff) { --focus_backoff; return false; }
+    }
+    begin_focus(b->source_path);
+    sprite_t *spr;
+    if (load_dfs_sprite(b->source_path, &spr, work->focus.bytes, sizeof(work->focus.bytes)) == COVER_OK)
+        focus_pixels = sprite_get_pixels(spr);
+    else
+        focus_backoff = 90;
+    return true;
+}
+
+/* Render once from the native original after submitting the current frame.
+   draw_tile already paints a black background. Omit just the black margins
+   and put the result back at the exact same offset, with no second scaling. */
 static void cache_display_cell(component_boxart_t *b, surface_t *dst, const surface_t *src,
-                               int w, int h) {
-    unsigned size = cover_bytes(w, h);
-    /* Keep working space for menus, file handles and cover descriptors.
-       If a new cell does not fit, we can still draw its original directly. */
-    void *buffer = memalign(64, size);
+                               int w, int h, cover_reuse_t *reuse) {
+    b->cell_w = w;
+    b->cell_h = h;
+    cover_rect_t rect = cover_rect(src->width, src->height, w, h);
+    unsigned size = cover_bytes(rect.w, rect.h);
+    void *buffer = NULL;
+    if (reuse && reuse->pixels) {
+        /* Same-size slots rotate without heap churn. Never truncate a
+           different-aspect tile to fit its predecessor's allocation. */
+        if (reuse->size == size) buffer = reuse->pixels;
+        else free(reuse->pixels);
+        reuse->pixels = NULL;
+    }
+    if (!buffer) buffer = memalign(64, size);
     if (!buffer) return;
     void *reserve = malloc(40 * 1024);
     if (!reserve) { free(buffer); return; }
     free(reserve);
     data_cache_hit_writeback_invalidate(buffer, size);
-    *dst = surface_make(buffer, FMT_RGBA16, w, h, cover_stride(w));
+    *dst = surface_make(buffer, FMT_RGBA16, rect.w, rect.h, cover_stride(rect.w));
     rdpq_attach_clear(dst, NULL);
-    draw_original(src, ui_components_boxart_alpha_threshold(b), 0, 0, w, h);
+    draw_original(src, ui_components_boxart_alpha_threshold(b),
+                  -(w-rect.w)/2, -(h-rect.h)/2, w, h);
     rdpq_detach_wait();   /* RDP finished reading the shared native source */
 }
 
-void ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h,
-                              bool zoom, cover_work_t *work) {
+/* Used by both the gallery and popup backdrops. Never fetch, decompress,
+   allocate or wait here, including when a display copy did not fit. */
+bool ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h,
+                              bool zoom) {
+    if (!b || b->loading || !b->image) return false;
     const surface_t *s = b->image;
     if (!b->source_path) {
+        if (!s->buffer) return false;
         draw_original(s, ui_components_boxart_alpha_threshold(b), x, y, w, h);
-        return;
+        return true;
     }
-    if (s->buffer && cover_can_copy(s->width, s->height, w, h, zoom)) {
-        rdpq_mode_push();
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(s, x, y, NULL);
-        rdpq_mode_pop();
-        return;
+    if (zoom && focus_pixels.buffer && !strcmp(focus_path, b->source_path)) {
+        draw_original(&focus_pixels, ui_components_boxart_alpha_threshold(b), x, y, w, h);
+        return true;
     }
-    if (!work) return;
-    /* The focused original survives across animation frames. A missed
-       allocation for an unfocused cell uses the other lane, with no SD I/O. */
-    surface_t pixels;
-    if (zoom && !strcmp(focus_path, b->source_path)) {
-        pixels = focus_pixels;
-    } else {
-        rspq_wait();  /* finish the preceding source read before overwriting */
-        sprite_t *spr;
-        next_lane_pending = false;
-        if (zoom) ui_components_boxart_forget_focus();
-        if (load_dfs_sprite(b->source_path, &spr, zoom ? &work->focus : &work->next) != COVER_OK)
-            return;
-        pixels = sprite_get_pixels(spr);
-        if (zoom) {
-            strcpy(focus_path, b->source_path); /* same bounded path[64] below */
-            focus_pixels = pixels;
-        }
-    }
-    draw_original(&pixels, ui_components_boxart_alpha_threshold(b), x, y, w, h);
-    if (!zoom) next_lane_pending = true;
+    /* On the first frame after a selection change, center the resident
+       1:1 copy while the new original waits for its turn after detach. */
+    if (!s->buffer || (zoom ? (w < b->cell_w || h < b->cell_h) :
+            !cover_can_copy(b->cell_w, b->cell_h, w, h, false))) return false;
+    rdpq_mode_push();
+        rdpq_set_mode_copy(false);
+        rdpq_tex_blit(s, x + (w - s->width) / 2, y + (h - s->height) / 2, NULL);
+    rdpq_mode_pop();
+    return true;
 }
 
 static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_code,
@@ -363,11 +393,7 @@ static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_cod
         snprintf(path, sizeof(path), DFS_BOXART_DIRECTORY"/%c%c%c%c/%s.sprite",
                  game_code[0], game_code[1], game_code[2], order[i], tn);
         sprite_t *spr;
-        if (scratch && next_lane_pending) {
-            rspq_wait();
-            next_lane_pending = false;
-        }
-        cover_result_t result = load_dfs_sprite(path, &spr, scratch);
+        cover_result_t result = load_dfs_sprite(path, &spr, scratch, sizeof(*scratch));
         if (result == COVER_MISSING) continue;
         if (result != COVER_OK) return result;
         surface_t *s = calloc(1, sizeof(*s));
@@ -384,7 +410,13 @@ static cover_result_t try_dfs_sprite(component_boxart_t *b, const char *game_cod
             }
             b->source_path = strdup(path);
             if (!b->source_path) { free(s); return COVER_RAM; }
-            cache_display_cell(b, s, &pixels, request->cell_w, request->cell_h);
+            cache_display_cell(b, s, &pixels, request->cell_w, request->cell_h, request->reuse);
+            if (request->selected) {
+                /* The request already owns the focus buffer. Use the same
+                   decode for its 1:1 copy, hover and Inspect. */
+                strcpy(focus_path, path);
+                focus_pixels = pixels;
+            }
         } else {
             *s = pixels;
             b->sprite = spr;
@@ -466,6 +498,7 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
 }
 
 component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, const char *game_code, const char *rom_title, const char *rom_path_hint, file_image_type_t current_image_view, bool use_custom, cover_request_t *request) {
+    if (request->selected && request->scratch) begin_focus("");
     request->result = COVER_OK;
     component_boxart_t *b = calloc(1, sizeof(*b));
     if (!b) { request->result = COVER_RAM; return NULL; }
@@ -509,12 +542,18 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
         /* 1. Custom-folder PNG override (beats built-in art). Gated by the
            "Use custom files" setting — skipping these SD probes when off is a big
            speed win, since they almost always miss. */
-        if (request->allow_png && use_custom && stem[0]) {
+        if ((request->allow_png || request->prefetch) && use_custom && stem[0]) {
             char cpath[400];
             const char *suf = custom_type_suffix(t);
             if (suf) {
                 snprintf(cpath, sizeof(cpath), "%s/menu/n64ever/gameconfigs/%s%s.png", sd_prefix, stem, suf);
-                if (try_png(b, cpath, 1024, 1024)) return b;
+                if (request->prefetch) {
+                    if (get_file_size(cpath)) {
+                        request->result = COVER_DEFER;
+                        free(b);
+                        return NULL;
+                    }
+                } else if (try_png(b, cpath, 1024, 1024)) return b;
             }
             /* (Legacy /menu/custom PNG probes dropped: the boot migration relocates all custom
                art to /menu/n64ever, so they were wasted SD opens on every cover load.) */
@@ -525,6 +564,14 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
         if (result == COVER_OK) return b;
         if (result != COVER_MISSING) {
             request->result = result;
+            free(b);
+            return NULL;
+        }
+
+        /* Don't run slow metadata probes or queue the shared PNG decoder
+           off screen. Resolve the same fallback chain when the tile enters. */
+        if (request->prefetch) {
+            request->result = COVER_DEFER;
             free(b);
             return NULL;
         }

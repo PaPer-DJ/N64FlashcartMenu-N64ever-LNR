@@ -40,6 +40,10 @@ void view_startup_display(menu_t *menu, surface_t *display);
  */
 void view_browser_init(menu_t *menu);
 
+#define BROWSER_COPY_CHUNK 32768
+/** Borrow only for a synchronous browser copy step on the menu thread. */
+void *view_grid_idle_scratch(void);
+
 /**
  * @brief Display the browser view.
  *

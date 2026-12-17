@@ -33,7 +33,13 @@ extern char cart_card_byteswap;
 // That direct path wraps its SDRAM address on large ROMs (the tail of the image
 // aliases back over the start), corrupting anything bigger than a few MiB. This
 // mirrors how the official EverDrive-64 OS loads ROMs (BiCartRomWr -> sysPI_wr).
+#ifdef LNR_SC64_FULL
+// The SC64 transfer path never uses this buffer. Keep the same aligned
+// chunked fallback without reserving 128 KiB in the dedicated FULL build.
+#define LOAD_CHUNK_SIZE  KiB(8)
+#else
 #define LOAD_CHUNK_SIZE  KiB(128)
+#endif
 static uint8_t __attribute__((aligned(16))) load_bounce[LOAD_CHUNK_SIZE];
 
 static flashcart_firmware_version_t ed64_xseries_get_firmware_version (void) {

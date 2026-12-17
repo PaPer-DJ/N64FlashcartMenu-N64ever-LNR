@@ -150,6 +150,31 @@ DEPS = $(OBJS:.o=.d)
 # don't collide.
 BAKE_BOXART ?= 0
 
+# Only the explicit FULL sc64 build can reclaim the unused ED64 X-Series
+# staging space. Rebuild this object when switching targets in the same tree.
+$(BUILD_DIR)/flashcart/ed64/ed64_xseries.o: .FORCE
+$(BUILD_DIR)/menu/game_metadata.o: .FORCE
+HOSTCC ?= cc
+ifeq ($(BAKE_BOXART),1)
+ifeq ($(MAKECMDGOALS),sc64)
+$(BUILD_DIR)/flashcart/ed64/ed64_xseries.o: FLAGS+=-DLNR_SC64_FULL
+# Prefer compact code for secondary views, archive and PNG support.
+# Keep the renderer, loader, navigation, audio and hardware drivers at -O2.
+SMALL_OBJS := $(filter-out $(BUILD_DIR)/menu/views/games_grid.o,$(filter $(BUILD_DIR)/menu/views/%.o,$(OBJS))) $(MINIZ_OBJS) $(SPNG_OBJS)
+$(SMALL_OBJS): N64_CFLAGS+=-Os
+# Store the long descriptions in DragonFS. Only the index belongs in RAM.
+ROM_DESCRIPTIONS := $(FILESYSTEM_DIR)/descriptions.bin
+$(BUILD_DIR)/menu/game_metadata.o: FLAGS+=-DLNR_SC64_FULL -iquote $(BUILD_DIR)/menu
+$(BUILD_DIR)/menu/game_metadata.o: $(BUILD_DIR)/menu/game_metadata_rom.h
+$(BUILD_DIR)/menu/game_metadata_rom.h $(ROM_DESCRIPTIONS) &: tools/pack_descriptions.c src/menu/game_metadata_db.h
+	@mkdir -p $(BUILD_DIR)/menu $(FILESYSTEM_DIR)
+	@$(HOSTCC) -std=c11 -O2 tools/pack_descriptions.c -o $(BUILD_DIR)/pack_descriptions
+	@$(BUILD_DIR)/pack_descriptions $(BUILD_DIR)/menu/game_metadata_rom.h.tmp $(ROM_DESCRIPTIONS).tmp
+	@mv $(ROM_DESCRIPTIONS).tmp $(ROM_DESCRIPTIONS)
+	@mv $(BUILD_DIR)/menu/game_metadata_rom.h.tmp $(BUILD_DIR)/menu/game_metadata_rom.h
+endif
+endif
+
 BOXART_PNGS    = $(shell find $(ASSETS_DIR)/images/boxart -name '*.png' 2>/dev/null)
 ifeq ($(BAKE_BOXART),1)
 BOXART_SPRITES = $(patsubst $(ASSETS_DIR)/images/%.png,$(FILESYSTEM_DIR)/%.sprite,$(BOXART_PNGS))
@@ -207,6 +232,7 @@ $(FILESYSTEM_DIR)/boxart/%.sprite: $(ASSETS_DIR)/images/boxart/%.png
 # LITE emits a valid header-only catalog; its screensaver stays inactive.
 $(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
 	@mkdir -p $(FILESYSTEM_DIR)
+	@if [ -z "$(ROM_DESCRIPTIONS)" ]; then rm -f $(FILESYSTEM_DIR)/descriptions.bin; fi
 	@printf 'SS01' > "$@.tmp"
 	@if [ "$(BAKE_BOXART)" = "1" ]; then \
 	  find "$(FILESYSTEM_DIR)/boxart" -type f -name '*.sprite' | LC_ALL=C sort | \
@@ -214,7 +240,7 @@ $(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
 	fi
 	@mv "$@.tmp" "$@"
 
-$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
+$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM) $(ROM_DESCRIPTIONS)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
 $(BUILD_DIR)/menu/views/credits.o: FLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\" -DLIBDRAGON_VERSION=\"$(LIBDRAGON_VERSION)\" -DMENU_BASE_VERSION=\"$(MENU_BASE_VERSION)\"
@@ -253,7 +279,7 @@ all: $(OUTPUT_DIR)/$(PROJECT_NAME).n64 64drive ed64 ed64-clone sc64 $(GRID_SFX_F
 .PHONY: all
 
 clean:
-	@rm -f ./$(FILESYSTEM)
+	@rm -f ./$(FILESYSTEM) $(FILESYSTEM_DIR)/descriptions.bin
 	@find ./$(FILESYSTEM_DIR) -type d -empty -delete
 	@rm -rf ./$(BUILD_DIR) ./$(OUTPUT_DIR)
 .PHONY: clean

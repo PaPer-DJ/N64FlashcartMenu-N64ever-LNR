@@ -1,55 +1,33 @@
-# N64ever-LNR v0.1.1-beta.3-r5 — Carátulas originales / Native cover rendering
+# N64ever-LNR v0.1.1-beta.3-r7 FULL para SummerCart64
 
-**Compilación experimental FULL para SummerCart64 / Experimental FULL test build**
+**Versión del 17 de diciembre de 2026 probada en una Nintendo 64 con SummerCart64 y Jumper Pak. Al bajar despacio se ven todas las carátulas. Al recorrer varias filas deprisa aparecen en orden variable y se completan rápidamente.**
 
-## Español
+## Cómo instalarla
 
-**Carátulas originales con Jumper Pak**
+Con la consola apagada, guarda una copia del menú anterior. Extrae el ZIP y sustituye únicamente `sc64menu.n64` en la raíz de la microSD. Conserva los ajustes, las partidas y los favoritos. Para volver a la r6, restaura tu copia.
 
-La r4 recuperó las imágenes en consola a costa de una conversión intermedia a 64 × 46 píxeles. La r5 elimina ese paso. En 4 y 8 MiB el procesador gráfico recibe las imágenes RGBA16 originales y aplica el mismo filtro y encuadre. En 4 MiB, el menú guarda los píxeles finales de cada casilla estática y solo los reutiliza a escala 1:1. Para ampliar, abrir una ficha o cambiar de tamaño vuelve a la imagen original. Al faltar espacio para guardar una casilla, la dibuja desde la ROM, lo que puede ralentizar el desplazamiento.
+## Qué ha cambiado
 
-Con 4 MiB, el cartucho gris provisional se dibuja con formas simples. El salvapantallas libera las copias de la galería y usa los originales en una o dos filas según la RAM disponible. La página puede tardar en recargarse al volver. Se mantienen los ajustes guardados y el límite de 48 imágenes con Expansion Pak.
+- **Jumper Pak, 4 MB.** La cuadrícula se calcula igual que con el Expansion Pak. La falta de RAM ya no suprime filas. Se reutilizan los píxeles de las casillas que salen de la zona de precarga. Si un juego sigue sin espacio, conserva el cartucho gris y su nombre. La selección puede usar la imagen original desde su memoria de trabajo.
+- **Expansion Pak, 8 MB.** La caché conserva hasta 48 carátulas. Al llenarse, las más lejanas dejan espacio para las siguientes. El orden de prioridad tiene en cuenta el sentido de desplazamiento y el salto entre el principio y el final.
+- **Ambos modos.** Primero se atiende la selección, después la zona visible y finalmente una fila adicional por cada lado. Tiene preferencia la dirección de la marcha. Si cambias de página rápidamente se aplaza la precarga. Al abrir el menú Z se pausa. Las imágenes PNG personalizadas y las búsquedas alternativas en la microSD se resuelven cuando la casilla entra en pantalla.
+- **Memoria.** Los textos largos de las fichas se leen de la ROM al abrirlas. El explorador y la galería comparten una zona temporal y los registros de favoritos ocupan menos RAM. No se ha modificado el formato de los archivos de usuario.
+- **Imágenes y temporizador.** La ROM conserva los 3.177 archivos internos de la r6, incluidos los 3.160 recursos gráficos de juegos y la foto del cartucho, idénticos byte a byte. Se ha añadido un archivo con las 445 descripciones. Se mantiene la lógica del salvapantallas.
 
-Guarda una copia del menú y de tus datos. Sustituye solo sc64menu.n64. Prueba en frío con Jumper Pak, compara una portada con letras pequeñas al seleccionarla y al abrir la ficha con A. Cambia de página varias veces y regresa. Prueba L + R durante 1,5 segundos y vuelve a la galería. Compara los mismos juegos y ajustes con Expansion Pak. La validación en consola sigue pendiente.
+## Prueba recomendada en consola
 
-Si falta una imagen con 4 MiB, selecciona el juego y fotografía la franja inferior. ART ID indica que no se pudo obtener el código del juego. ART MISS indica que no se encontró una imagen utilizable. ART RAM o ART READ indican un problema de memoria o lectura y se reintentan. ART FORMAT indica un formato inesperado. Con poca RAM se omiten los PNG externos para dar prioridad a las imágenes integradas.
+1. Arranca en frío con el Jumper Pak. Usa la misma vista y la misma lista de la r6. Baja despacio unas 15 filas, detente en cada una y vuelve hasta arriba. Comprueba que se mantiene la distribución en secciones con carátulas del mismo formato.
+2. Mantén pulsada la cruceta, invierte el sentido y salta de página con C. Comprueba que el mando responde y que se completan primero las carátulas visibles al parar.
+3. Pulsa Z durante la carga. Entra y sal del explorador. Abre varias fichas con A y comprueba la imagen, el título y el texto.
+4. Si el temporizador está en un minuto, deja el mando quieto 60 segundos. Vuelve y revisa la selección.
+5. Con el Expansion Pak, recorre más de 48 juegos distintos y continúa varias filas. Al invertir la marcha, revisa si la fila recién vista aparece de inmediato.
 
-**Cambios de r3 frente a r2**
+## Límites y verificación
 
-El informe de la consola con Jumper Pak situaba el bloqueo en la creación de rutas vacías al iniciar las listas. La r3 reserva espacio solo para las rutas que existen. Lee y guarda las listas por bloques, sin crear una segunda copia completa de los INI en RAM. Mantiene el límite de 2.048 favoritos y 64 entradas de historial. La ordenación alfabética reorganiza las entradas sin duplicar la lista entera.
+El número de filas sigue dependiendo del tamaño de casilla, los títulos y la orientación de las portadas japonesas. Las dos filas adicionales se intentan mantener cuando hay memoria disponible. Si queda poca, tiene prioridad la fila en el sentido de avance. Una cuadrícula de 5 × 3 necesita 25 posiciones para guardar también las dos filas adyacentes.
 
-Si falla la lectura, el menú protege el archivo y bloquea la escritura de esa lista durante la sesión. Si se muestra «Could not load favorites», conserva la microSD tal cual e indica el tamaño de favorites.ini y history.ini. Una marca de migración ausente ya no provoca el borrado de las listas.
-
-Comprueba también los favoritos y el historial tras iniciar un juego y reiniciar.
-
-**Cambios de r2 que se conservan**
-
-La r2 cambió el temporizador y la carga de la presentación. Mantiene las mejoras de navegación de la beta.2, las 3.160 imágenes originales y la comprobación de 128 KiB para las cargas a tamaño completo.
-
-- Con Jumper Pak (4 MiB) se omiten la presentación y su espera. Se conserva la preferencia para volver a usarla con Expansion Pak. Con 8 MiB se carga como máximo una imagen de inicio, se libera al terminar y se omite si está desactivada. No se restaura el antiguo fondo en caché al arrancar.
-- El temporizador cuenta desde la primera lectura sin actividad. Una dirección tiene prioridad incluso al cumplirse el plazo. Los intervalos sin lecturas de más de un segundo reinician la cuenta. El atajo utiliza el mismo reloj local.
-- Para probar un minuto, navega con la cruceta durante dos minutos, suéltala y comprueba el tiempo. Repite con una pulsación a los 55 segundos. Debe pasar un minuto entero desde que sueltas. Comprueba también el arranque en frío con ambos Pak.
-- **Actividad real del mando:** botones mantenidos y recién pulsados, cruceta, stick y todos los mandos conectados, incluido R. No depende del auto-repeat.
-- **Atajo:** mantener solo L + R en el mismo mando durante **1,5 segundos**. Cualquier otra pulsación, dirección u otro mando activo cancela el gesto. Después de activarlo, únicamente se ignoran los gatillos residuales hasta soltarlos.
-- Se evita la activación sobre diálogos, movimiento, escaneos y ordenación.
-- Catálogo de imágenes integrado en la ROM; el cargador del salvapantallas no busca alternativas PNG, configuraciones INI ni carpetas en microSD. Se cancela la carga PNG pendiente de la galería al entrar. El resto del menú (por ejemplo audio personalizado) conserva su comportamiento.
-- Memoria compartida con la galería: límites de 24/48 carátulas, hasta dos filas con Jumper Pak y tres con Expansion Pak según el presupuesto disponible. Se tienen en cuenta las imágenes conservadas de Favorites al estar en + Library. Cuando hace falta liberar memoria, se conserva la página reciente siempre que sea posible.
-- Sincronización gráfica antes de liberar texturas, limpieza al despertar o cambiar de vista y un máximo de una carga nueva por fotograma. Reintento de cargas fallidas cada 750 ms como máximo; reutilización de las imágenes disponibles si falta RAM. Si no hay memoria contigua suficiente para empezar, se mantiene la galería.
-
-**Instalación:** apaga la Nintendo 64, respalda el sc64menu.n64 anterior y tus configuraciones/partidas, extrae el ZIP FULL y copia sc64menu.n64 a la raíz de la microSD. No hace falta un paquete adicional de carátulas. La [beta.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.2) sigue siendo el respaldo público.
-
-**Pendiente:** validación en hardware real, activaciones repetidas, pruebas largas y 4 MiB. No se afirma que se haya demostrado o eliminado una fuga concreta en ejecución.
+Se verificaron el ejecutable para N64, las imágenes, los textos y los controles del salvapantallas. En las pruebas de ordenador se simuló la memoria, la entrada y salida de datos y el procesador gráfico. Se hicieron 140 desplazamientos por modo con tiempo para completar la precarga, 132 combinaciones de memoria y distribución, y pruebas de cambio de dirección, salto circular y pausa en ventanas. Estas pruebas cuentan operaciones y disponibilidad de imágenes. Quedan por medir los FPS y el tiempo de respuesta en una consola real.
 
 ## English
 
-R5 removes the 64 × 46 conversion. Both memory configurations draw the original RGBA16 art with the same RDP geometry. On 4 MiB the menu may replay the final static cell pixels 1:1. Zoom and Inspect use native artwork. The 4 MiB marquee reclaims display copies and shows one or two rows of native sprites. The fallback placeholder is procedural. Low memory may slow scrolling and skip external PNGs. Please compare the same games with both memory configurations.
-
-R3 uses exact-size paths and streaming list I/O for up to 2,048 favorites and 64 history entries. It protects unreadable lists from writeback, stages saves, and sorts in place. A missing migration marker no longer erases existing lists. Test a cold boot on the original card with the Jumper Pak, verify both lists and reboot after launching a game. Real hardware testing is pending.
-
-4 MiB systems skip the boot image and its delay without changing saved preferences. On 8 MiB systems the menu loads at most one enabled splash and releases it after use. Optional ROM sprites tolerate allocation failure. Idle and shortcut timing now use consecutive CPU counter samples, resetting after input or a long gap.
-
-Screensaver improvements include raw controller activity, exclusive same-port L+R held for 1.5 seconds, immediate wake on any unrelated input, no automatic activation over modal operations, exact ROM-only artwork index, cancellation of pending gallery PNG reads, shared 24/48 cover budget including parked Favorites, synchronized texture release, full lifecycle cleanup, one new load per frame and 750 ms failure backoff. LITE without baked artwork does not activate the saver. The original baked sprites remain in the FULL ROM.
-
-Install by backing up your existing menu and data, extracting the FULL ZIP, and copying sc64menu.n64 to the root of your SummerCart64 microSD. The [published beta.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.2) remains available; this build is pending real-hardware and long-run validation.
-
-See [CHANGELOG.md](CHANGELOG.md), [ARTWORK.md](ARTWORK.md) and [NOTICE](NOTICE) for history, provenance and licenses.
+The same FULL build supports either RAM configuration. Back up the existing menu, then copy only `sc64menu.n64` to the root of the microSD while the console is off. Gallery rows now depend on layout alone. Both configurations prepare one extra row in either direction when memory permits, with priority given to the direction of travel. The 8 MiB cache rotates after 48 entries. Original artwork and idle controls are unchanged. On a real Nintendo 64 with Jumper Pak, covers stayed visible at a slow scrolling pace. During fast scrolling they filled in quickly in varying order.

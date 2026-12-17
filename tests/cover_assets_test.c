@@ -18,6 +18,29 @@ static cover_scratch_t focus;
 
 int main(int argc, char **argv) {
     asset_init_compression(3);
+    /* The A-Z workspace is available before the display is attached. */
+    static uint8_t cart[104*1024] __attribute__((aligned(64)));
+    const char *cart_file = "filesystem/placeholder-cart.sprite";
+    FILE *ph = fopen(cart_file,"rb");
+    assert(ph);
+    setbuf(ph,NULL);
+    int size = cover_file_size(ph), full_size = 0;
+    asset_parsed_header_t cart_header;
+    int need_cart = asset_read_header(fileno(ph), &cart_header, &size);
+    assert(need_cart > 0 && need_cart <= (int)sizeof(cart));
+    fclose(ph);
+    ph = fopen(cart_file,"rb");
+    assert(ph);
+    setbuf(ph,NULL);
+    int avail = sizeof(cart);
+    size = cover_file_size(ph);
+    assert(asset_loadf_into(ph, &size, cart, &avail));
+    fclose(ph);
+    void *ref = asset_load(cart_file, &full_size);
+    assert(ref && size == full_size && !memcmp(ref, cart, size));
+    free(ref);
+    printf("Original cartridge photo verified. %ux%u, %d/%zu scratch bytes\n",
+        (cart[0]<<8) | cart[1],(cart[2]<<8) | cart[3],need_cart,sizeof(cart));
     int peak = 0, visible = 0, fronts = 0;
     for (int i=1; i<argc; ++i) {
         FILE *f = fopen(argv[i], "rb");

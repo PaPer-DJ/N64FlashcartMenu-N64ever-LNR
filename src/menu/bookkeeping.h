@@ -23,17 +23,20 @@ typedef enum {
 typedef struct {
     path_t *primary_path; /**< Primary path */
     path_t *secondary_path; /**< Optional linked path, NULL if absent */
-    bookkeeping_item_types_t bookkeeping_type; /**< Bookkeeping item type */
-    char game_code[5];      /**< Cached 4-char ROM code (favorites; "" = unknown). Lets the
-                                 grid skip the ROM header read on boot. */
     int  presents_as;       /**< Per-game region override (rom_presents_as_t value; favorites).
                                  Stored here so the grid reflects it without reading config. */
+    unsigned char bookkeeping_type; /**< Validated BOOKKEEPING_TYPE_* stored in one byte */
+    char game_code[5];      /**< Cached 4-char ROM code (favorites; "" = unknown). Lets the
+                                 grid skip the ROM header read on boot. */
     char sort_initial;      /**< Cached A-Z section letter (favorites; 0 = unknown). Set by the
                                  sort so later boots skip re-reading names and C-jump works. */
     char sort_name[21];     /**< Cached sort name for games NOT in the metadata DB (favorites;
                                  "" = none/use DB). Persisted so a re-sort needn't re-read the
                                  ROM header for the title every time. */
 } bookkeeping_item_t;
+#ifdef N64
+_Static_assert(sizeof(bookkeeping_item_t) == 40, "keep all list records compact");
+#endif
 
 /** @brief ROM bookkeeping structure */
 typedef struct {

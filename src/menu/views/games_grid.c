@@ -106,15 +106,15 @@ typedef struct {
     uint32_t title_id;
     char game_code[5];
     char destination_code;
-    bool is_disk;
     int8_t special;
-    bool info_loaded;
-    bool grid_view_cached;
+    bool is_disk : 1;
+    bool info_loaded : 1;
+    bool grid_view_cached : 1;
     int8_t grid_view_override;
     uint8_t art_status;
     uint8_t retry_frames;
 } grid_entry_t;
-_Static_assert(sizeof(grid_entry_t) <= 24, "keep grid memory bounded");
+_Static_assert(sizeof(grid_entry_t) <= 20, "keep grid memory bounded");
 
 /* The optional header fallback used to cost 21 bytes in every slot even
    with warm, code-only favorites. Inspect already refreshes the header.
@@ -144,6 +144,14 @@ static union {
     cover_work_t draw;
 } grid_work;
 _Static_assert(sizeof(grid_work.draw) <= sizeof(grid_work.sort), "unexpected decoder RAM growth");
+
+/* Copying in the browser and preparing a grid tile are synchronous,
+   mutually exclusive menu operations. Use only the transient half. The
+   focus texture can still be on screen under the browser popup. */
+void *view_grid_idle_scratch(void) {
+    _Static_assert(sizeof(grid_work.draw.next) >= BROWSER_COPY_CHUNK, "copy scratch");
+    return grid_work.draw.next.bytes;
+}
 
 static cover_work_t *grid_decoder(void) {
     return get_memory_size() < (8 << 20) ? &grid_work.draw : NULL;
@@ -186,10 +194,15 @@ static int  fav_count = 0;
 /* ---- Flow layout, recomputed each frame from the favorites order ---- */
 static int16_t row_of[FAVORITES_COUNT];        /* flow row of each favorite */
 static int16_t xof[FAVORITES_COUNT];           /* tile x position */
-static int16_t wof[FAVORITES_COUNT];           /* tile width  */
+_Static_assert(LAND_W >= PORT_W && LAND_W * 13 / 10 <= 255, "tile width range");
+/* Even with large tiles every complete row has at least this many cells. */
+#define MIN_FULL_ROW ((GRID_X1 - GRID_X0 - 2*G_PADX + G_GAP) / (LAND_W * 13 / 10 + G_GAP))
+#define MAX_GRID_ROWS ((FAVORITES_COUNT + MIN_FULL_ROW - 1) / MIN_FULL_ROW)
+_Static_assert(MIN_FULL_ROW > 0 && LIBRARY_ITEMS_MAX <= FAVORITES_COUNT, "grid bounds");
+static uint8_t wof[FAVORITES_COUNT];           /* tile width  */
 static int16_t hof[FAVORITES_COUNT];           /* tile height */
-static int16_t row_h[FAVORITES_COUNT + 1];     /* height of each flow row */
-static int16_t row_first[FAVORITES_COUNT + 1]; /* first favorite index of each row */
+static int16_t row_h[MAX_GRID_ROWS];     /* height of each flow row */
+static int16_t row_first[MAX_GRID_ROWS]; /* first favorite index of each row */
 static int  total_rows = 0;
 
 static void gm_invalidate_one_art(int fav_i, bool keep_info);   /* fwd decl (defined later) */
@@ -712,7 +725,8 @@ static void compute_flow(void) {
     }
 }
 
-/* Last flow row that fits fully in the tile area. */
+/* Gallery dimensions depend only on tile geometry, on either RAM size. */
+
 static int visible_last_row(void) {
     int top    = TILE_AREA_Y0;
     int bottom = GRID_Y1 - G_PADY;
@@ -1030,7 +1044,7 @@ static bool art_can_fit(void) {
     return true;
 }
 
-static void gm_load_boxart(menu_t *menu, int gi) {
+static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool optional) {
     int fav_i = fav_indices[gi];
     /* Cache both positive and negative per-game INI lookups. Evicting a texture
        must not re-open the same SD file. Explicit edits invalidate this field. */
@@ -1054,10 +1068,13 @@ static void gm_load_boxart(menu_t *menu, int gi) {
     eff_gc[4] = '\0';
     cover_work_t *work = grid_decoder();
     cover_request_t request = {
-        .scratch = work ? &work->next : NULL,
+        .scratch = !work ? NULL : gi == sel_fav ? &work->focus : &work->next,
+        .selected = work && gi == sel_fav,
         .cell_w = wof[gi],
         .cell_h = hof[gi] - (grid_captions_on() ? caption_strip_h() : 0),
-        .allow_png = !work || art_can_fit()
+        .reuse = reuse,
+        .prefetch = optional,
+        .allow_png = !optional && (!work || art_can_fit())
     };
     component_boxart_t *b = ui_components_boxart_init_grid(
         menu->storage_prefix, eff_gc, grid_title(entry),
@@ -1065,160 +1082,244 @@ static void gm_load_boxart(menu_t *menu, int gi) {
         img_type, menu->settings.use_custom_files, &request);
     boxart_cache[fav_i] = b;
     entry->art_status = request.result;
-    /* Don't poison a game as missing after a transient allocation or read
-       failure. Give the rest of the visible window a turn before retrying. */
-    bool retry = request.result == COVER_RAM || request.result == COVER_READ;
+    /* Retry I/O after a pause. A denied allocation waits for a new
+       viewport or a real eviction, never a periodic decompression loop. */
+    bool retry = request.result == COVER_READ;
     entry->retry_frames = retry ? 90 : 0;
     boxart_cache_attempted[fav_i] = !retry;
 }
 
-/* Rank the desired working set. A stationary viewport never replaces a
-   resident texture with another of equal or lower priority. The immediate
-   previous/next rows are optional prefetch; all other rows are eviction-only. */
-static int gm_grid_art_priority(int gi, int first, int last) {
-    if (gi == sel_fav) return 0;
-    int row = row_of[gi];
-    if (row >= first && row <= last) return 1;
-    if (row == first - 1 || row == last + 1 ||
-        (first == 0 && row == total_rows - 1) ||
-        (last == total_rows - 1 && row == 0)) return 2;
-    return 3;
+/* The three window boundaries are recomputed after every scroll. Never
+   queue work for an old viewport. The full window wins over either neighbour. */
+enum { ART_FOCUS, ART_VISIBLE, ART_AHEAD, ART_BEHIND, ART_FAR };
+static struct {
+    bool valid, blocked, reclaim, recheck;
+    int first, last, row, rows, direction;
+} art_window;
+
+static void gm_track_window(int first, int last) {
+    int row = row_of[sel_fav];
+    if (!art_window.valid || art_window.first != first || art_window.last != last ||
+        art_window.rows != total_rows) art_window.recheck = true;
+    if (!art_window.valid || art_window.rows != total_rows) {
+        art_window.direction = 1;
+    } else {
+        int prev = art_window.row;
+        if (row == prev && first == art_window.first && last == art_window.last) return;
+        if (row != prev) {
+            if (prev == 0 && row == total_rows-1) art_window.direction = -1;
+            else if (row == 0 && prev == total_rows-1) art_window.direction = 1;
+            else art_window.direction = row > prev ? 1 : -1;
+        }
+    }
+    art_window.first = first;
+    art_window.last = last;
+    art_window.row = row;
+    art_window.rows = total_rows;
+    art_window.blocked = art_window.reclaim = false;
+    art_window.valid = true;
 }
 
-/* Distance to the visible window, taking the wrapping grid into account. */
+static int gm_grid_art_priority(int gi, int first, int last) {
+    if (gi == sel_fav) return ART_FOCUS;
+    int row = row_of[gi];
+    if (row >= first && row <= last) return ART_VISIBLE;
+    int above = first == 0 ? total_rows - 1 : first - 1;
+    int below = last + 1 == total_rows ? 0 : last + 1;
+    if (row == (art_window.direction > 0 ? below : above)) return ART_AHEAD;
+    if (row == above || row == below) return ART_BEHIND;
+    return ART_FAR;
+}
+
 static int gm_grid_art_distance(int gi, int first, int last) {
     int row = row_of[gi];
-    if (row >= first && row <= last) return 0;
     int direct = row < first ? first - row : row - last;
     int wrap = row < first ? total_rows - (last - row) : total_rows - (row - first);
     return direct < wrap ? direct : wrap;
 }
 
-static void maybe_background_load(menu_t *menu) {
-    if (ss_active || lib_scan_working) return;
+/* The caller waits before handing an old surface to the renderer. Only the
+   4 MiB display copies own plain, 64-byte-aligned pixel buffers. PNG and
+   native sprite allocations always go back through their normal destructors. */
+static void gm_release_tile(int fi, cover_reuse_t *reuse) {
+    component_boxart_t *b = boxart_cache[fi];
+    if (reuse && b->source_path && b->image && b->image->buffer) {
+        reuse->pixels = b->image->buffer;
+        reuse->size = cover_bytes(b->image->width, b->image->height);
+        b->image->buffer = NULL;
+    }
+    ui_components_boxart_free(b);
+    boxart_cache[fi] = NULL;
+    boxart_cache_attempted[fi] = false;
+}
 
-    /* Only selected, visible and one neighbouring row on either side may
-       generate new work. Never stream the entire library while idle. */
+/* Yield offscreen pixels before a browser listing or a full-size detail
+   image competes with the cache. Keep the current backdrop intact. */
+static void gm_trim_prefetch(void) {
+    if (!grid_decoder() || !fav_count || art_can_fit()) return;
+    int first = scroll_row, last = visible_last_row();
+    bool waited = false;
+    for (int gi = 0; gi < fav_count; ++gi) {
+        if (gi == sel_fav || (row_of[gi] >= first && row_of[gi] <= last)) continue;
+        int fi = fav_indices[gi];
+        if (!boxart_cache[fi] || boxart_cache[fi]->loading) continue;
+        if (!waited) { rspq_wait(); waited = true; }
+        gm_release_tile(fi, NULL);
+        art_window.valid = false;
+    }
+}
+
+static void maybe_background_load(menu_t *menu) {
+    if (ss_active || lib_scan_working || menu->mode != menu->next_mode ||
+        grid_more_active || show_history || show_metadata || fav_working ||
+        show_confirm_remove || show_confirm_sort || show_confirm_clear ||
+        show_confirm_autosort || fav_count <= 0 || !total_rows ||
+        sel_fav < 0 || sel_fav >= fav_count) return;
+
     const int first = scroll_row;
     const int last = visible_last_row();
     const bool compact = grid_decoder() != NULL;
-    const int art_cap = compact ? COVER_SLOT_COUNT : 48;
-    const uint32_t frame = ++grid_art_clock;
+    const int art_cap = compact ? COVER_GRID_LIMIT : 48;
+    gm_track_window(first, last);
+    if (compact) {
+        if (sel_enter_t < 0.3f && !show_inspect) return;
+        component_boxart_t *selected = boxart_cache[fav_indices[sel_fav]];
+        if (ui_components_boxart_prepare_focus(selected, grid_decoder())) return;
+    }
 
-    int near_i = -1, near_gi = -1, near_p = 3;
-    int direct_i = -1;
-    int info_i = -1, info_p = 2;
-    int far_i = -1, far_p = -1, far_distance = -1;
-    uint32_t far_age = 0;
-    int loaded = 0;
+    /* Let a held direction outrun speculation. Headers, art, and native
+       focus preparation share a single unit of work per presented frame. */
+    bool speculate = !art_window.blocked && !show_inspect && !move_mode &&
+                     !splash_active && sel_enter_t >= 0.95f;
+    const uint32_t frame = ++grid_art_clock;
+    int need = -1, priority = speculate ? ART_FAR : ART_AHEAD;
+    int info = -1, info_p = ART_AHEAD;
+    int victim = -1, victim_p = ART_VISIBLE, distance = -1;
+    uint32_t oldest = 0;
+    int loaded = 0, missing = -1;
     bool png_busy = false;
 
-    for (int gi = 0; gi < fav_count; gi++) {
+    for (int gi = 0; gi < fav_count; ++gi) {
         int fi = fav_indices[gi];
         int p = gm_grid_art_priority(gi, first, last);
         if (!fav_entry_cache[fi].info_loaded && p < info_p) {
-            info_i = fi;
+            info = fi;
             info_p = p;
         }
         component_boxart_t *b = boxart_cache[fi];
-        if (b) {
-            loaded++;
-            if (compact && b->source_path && b->image && !b->image->buffer &&
-                p == 1 && direct_i < 0) direct_i = fi;
-            if (b->loading) {
-                png_busy = true;
-            } else {
-                if (p <= 1 && b->image)
-                    fav_entry_cache[fi].art_last_visible = frame;
-                /* Choose the lowest-priority cover, then the most distant,
-                   then the least recently visible. Never evict the selection. */
-                int distance = gm_grid_art_distance(gi, first, last);
-                uint32_t seen = fav_entry_cache[fi].art_last_visible;
-                uint32_t age = seen ? frame - seen : UINT32_MAX;
-                if (p != 0 && (p > far_p ||
-                    (p == far_p && (distance > far_distance ||
-                     (distance == far_distance && age > far_age))))) {
-                    far_i = fi;
-                    far_p = p;
-                    far_distance = distance;
-                    far_age = age;
-                }
+        /* A changed viewport can have released memory. Give failed cells
+           one new opportunity, never one per idle frame. */
+        if (art_window.recheck) {
+            if (b && compact && p == ART_VISIBLE && b->source_path && b->image &&
+                !b->image->buffer && !b->loading) {
+                gm_release_tile(fi, NULL);
+                b = NULL;
             }
-        } else if (fav_entry_cache[fi].retry_frames) {
-            --fav_entry_cache[fi].retry_frames;
-        } else if (!boxart_cache_attempted[fi] && p < near_p) {
-            near_i = fi;
-            near_gi = gi;
-            near_p = p;
+            if (!b && fav_entry_cache[fi].art_status == COVER_RAM)
+                boxart_cache_attempted[fi] = false;
+        }
+        if (!b) {
+            if (fav_entry_cache[fi].retry_frames) {
+                --fav_entry_cache[fi].retry_frames;
+            } else if (p < priority && (!boxart_cache_attempted[fi] ||
+                       (p <= ART_VISIBLE && fav_entry_cache[fi].art_status == COVER_DEFER))) {
+                need = gi;
+                priority = p;
+            }
+            continue;
+        }
+        if (b->loading) { ++loaded; png_busy = true; continue; }
+        if (compact && b->source_path && b->image && !b->image->buffer) {
+            /* No replay buffer. Retain the native focus path on screen.
+               This tile has no RDP-owned pixels and is never a donor. */
+            if (p > ART_VISIBLE) gm_release_tile(fi, NULL);
+            else if (p == ART_VISIBLE && missing < 0) missing = gi;
+            continue;
+        }
+        ++loaded;
+        if (p <= ART_VISIBLE) {
+            fav_entry_cache[fi].art_last_visible = frame;
+            continue;
+        }
+        int d = gm_grid_art_distance(gi, first, last);
+        uint32_t seen = fav_entry_cache[fi].art_last_visible;
+        uint32_t age = seen ? frame - seen : UINT32_MAX;
+        if (p > victim_p || (p == victim_p && (d > distance ||
+                (d == distance && age > oldest)))) {
+            victim = fi;
+            victim_p = p;
+            distance = d;
+            oldest = age;
         }
     }
-
-    /* Read the selected/visible ROM header at most once per slot. */
-    if (info_i >= 0) {
-        load_rom_info_into(&fav_entry_cache[info_i], info_i, menu);
-        fav_entry_cache[info_i].info_loaded = true;
+    art_window.recheck = false;
+    if (show_inspect && priority != ART_FOCUS) return;
+    if (info >= 0) {
+        load_rom_info_into(&fav_entry_cache[info], info, menu);
+        fav_entry_cache[info].info_loaded = true;
         return;
     }
     if (png_busy) return;
 
-    /* If a visible original had to be drawn live, trade an offscreen
-       image for its 1:1 replay. Never disrupt the focus or keep evicting
-       one visible cell to reload another. Only run when a victim exists. */
-    if (direct_i >= 0 && far_i >= 0 && far_p > 1) {
-        rspq_wait();
-        ui_components_boxart_free(boxart_cache[far_i]);
-        boxart_cache[far_i] = NULL;
-        boxart_cache_attempted[far_i] = false;
-        ui_components_boxart_free(boxart_cache[direct_i]);
-        boxart_cache[direct_i] = NULL;
-        boxart_cache_attempted[direct_i] = false;
-        return;
+    /* If RAM ran low, only retry a display copy when we can supply an
+       offscreen buffer. Never change page geometry or steal a visible tile. */
+    bool recover = missing >= 0 && victim >= 0 && priority != ART_FOCUS;
+    if (recover) {
+        need = missing;
+        priority = ART_VISIBLE;
+    } else if (missing >= 0 && priority > ART_VISIBLE) {
+        need = -1;
     }
-
-    if (near_i >= 0) {
-        if (!fav_entry_cache[near_i].info_loaded) {
-            load_rom_info_into(&fav_entry_cache[near_i], near_i, menu);
-            fav_entry_cache[near_i].info_loaded = true;
+    if (need >= 0) {
+        int fi = fav_indices[need];
+        if (!fav_entry_cache[fi].info_loaded) {
+            load_rom_info_into(&fav_entry_cache[fi], fi, menu);
+            fav_entry_cache[fi].info_loaded = true;
+            return; /* next frame may reflow after learning a game's region */
+        }
+        if (!fav_entry_cache[fi].game_code[0]) {
+            fav_entry_cache[fi].art_status = COVER_CODE;
+            boxart_cache_attempted[fi] = true;
             return;
         }
-        if (!fav_entry_cache[near_i].game_code[0]) {
-            fav_entry_cache[near_i].art_status = COVER_CODE;
-            boxart_cache_attempted[near_i] = true;
-            return;
-        }
-
-        /* Check capacity only when there is actual work. A low-memory
-           condition must not evict a cover merely to reload it again.
-           Strict priority improvement guarantees that a fixed viewport
-           converges even when the real heap limit is below art_cap. */
-        if (loaded >= art_cap || (!compact && !art_can_fit()) ||
-            (compact && near_p == 2 && (direct_i >= 0 || !art_can_fit()))) {
-            /* Optional prefetch may use spare slots, but must never evict a
-               useful resident cover. Only a selected/visible miss can evict,
-               and only a strictly lower-priority cover (alpha.2 invariant). */
-            if (near_p < 2 && far_i >= 0 && far_p > near_p) {
-                /* draw() has queued RDP texture reads for this frame.
-                   Wait only on actual eviction, before freeing the pixels. */
+        bool optional = priority > ART_VISIBLE;
+        bool full = loaded >= art_cap || (!compact && !art_can_fit());
+        /* On 4 MiB the five rows rotate immediately. On 8 MiB keep older
+           rows until all 48 positions are used or the heap guard trips. */
+        bool recycle = full || recover || (compact && victim_p == ART_FAR)
+                       || (optional && art_window.reclaim);
+        bool can_replace = victim >= 0 && victim_p > priority;
+        if (!full || can_replace) {
+            cover_reuse_t reuse = {0};
+            if (recycle && can_replace) {
                 rspq_wait();
-                ui_components_boxart_free(boxart_cache[far_i]);
-                boxart_cache[far_i] = NULL;
-                boxart_cache_attempted[far_i] = false;
-                return;
+                gm_release_tile(victim, compact ? &reuse : NULL);
+                if (recover) gm_release_tile(fi, NULL);
+                /* A single freed native sprite might not restore the 128 KiB
+                   contiguous guard. Recheck it before any further allocation. */
+                if (!compact && !art_can_fit()) return;
             }
-            /* No safe victim, or optional prefetch: keep the existing cache. */
-        } else {
-            gm_load_boxart(menu, near_gi);
+            art_window.reclaim = false;
+            gm_load_boxart(menu, need, &reuse, optional);
+            free(reuse.pixels);
+            component_boxart_t *b = boxart_cache[fi];
+            if (optional && ((b && b->source_path && b->image && !b->image->buffer) ||
+                             (!b && fav_entry_cache[fi].art_status == COVER_RAM))) {
+                if (b) gm_release_tile(fi, NULL);
+                if (!recycle && can_replace) art_window.reclaim = true;
+                else art_window.blocked = true;
+            }
             return;
         }
+        if (optional) art_window.blocked = true;
     }
 
-    /* The window is settled (or cannot grow safely). Persist new ROM codes
-       even if the RAM budget prevented the optional prefetch. */
     if (fav_meta_dirty) {
         bookkeeping_save_favorites(&menu->bookkeeping);
         fav_meta_dirty = false;
     }
 }
+
 
 /* Swap two entries by their global index in fav_indices[].
    Updates bookkeeping + all caches so the order is always consistent. */
@@ -1366,6 +1467,7 @@ static uint32_t grid_cache_signature(menu_t *menu, const bookkeeping_item_t *ite
     }
     sig ^= (uint32_t)menu->settings.image_view_grid; sig *= 16777619u;
     sig ^= (uint32_t)menu->settings.grid_square_tiles; sig *= 16777619u;
+    sig ^= (uint32_t)menu->settings.grid_large_tiles; sig *= 16777619u;
     sig ^= (uint32_t)menu->settings.image_region_default; sig *= 16777619u;
     sig ^= (uint32_t)menu->settings.use_custom_files; sig *= 16777619u;
     return sig;
@@ -1389,6 +1491,7 @@ static void grid_note_signature(menu_t *menu) {
 /* Real libraries use different slot indices, so a change of actual owner
    still flushes the cache. Wait for queued texture reads before freeing RAM. */
 static void grid_flush_caches(void) {
+    art_window.valid = false;
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         if (boxart_cache[i]) { rspq_wait(); break; }
     }
@@ -1536,9 +1639,7 @@ static void draw_tile(int gi, int cx, int cy, int cw, int ch, float anim_f, bool
     int  art_h = inner_h - cap_h;
     if (art_h < 1) art_h = 1;
 
-    if (b && !b->loading && b->image) {
-        ui_components_boxart_blit(b, x0, y0, inner_w, art_h, gi == sel_fav, grid_decoder());
-
+    if (ui_components_boxart_blit(b, x0, y0, inner_w, art_h, gi == sel_fav)) {
         if (show_caption) {
             draw_tile_caption(fav_i, x0, y0 + art_h, inner_w, cap_h, cap_lines);
         }
@@ -1653,9 +1754,11 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
         eff_gc[3] = fav_entry_cache[fav_i].destination_code;
     }
     eff_gc[4] = '\0';
+    gm_trim_prefetch();
     bool room = art_can_fit();
-    if (!room && !grid_decoder()) return;
-    if (!room && boxart_cache[fav_i] && boxart_cache[fav_i]->type == img_type) return;
+    if (!room) return; /* Keep the native focused cover as a safe fallback. */
+    if (grid_decoder() && boxart_cache[fav_i] && boxart_cache[fav_i]->type == img_type &&
+        !menu->settings.use_custom_files) return;
     cover_request_t request = { .allow_png = room };
     insp_boxart = ui_components_boxart_init_grid(
         menu->storage_prefix, eff_gc,
@@ -1715,6 +1818,8 @@ static void draw_inspect(menu_t *menu) {
         }
         grid_entry_t *ec = &fav_entry_cache[fav_i];
         inspect_has_meta = gm_meta_lookup(menu, ec->game_code, ec->special, &inspect_meta);
+        if (inspect_has_meta && !(inspect_has_custom && inspect_custom.has_description))
+            game_metadata_resolve_description(&inspect_meta);
         /* Flag non-N64 hardware variants (may not run on a stock N64 / SC64). Filename first;
            a 'Z'-media game code (Seta Aleck64) is a reliable secondary signal. */
         inspect_platform = game_platform_classify(
@@ -1750,13 +1855,12 @@ static void draw_inspect(menu_t *menu) {
     int art_x = dlg_x0 + INSPECT_PAD;
     int art_y = dlg_y0 + INSPECT_PAD;
 
-    gm_load_inspect_boxart(menu, fav_i);
-    component_boxart_t *b = insp_boxart;
+    if (!grid_decoder()) gm_load_inspect_boxart(menu, fav_i);
+    component_boxart_t *b = insp_boxart_fav == fav_i ? insp_boxart : NULL;
     /* Borrow only for drawing. The grid retains ownership across Inspect. */
     if (!b && grid_decoder()) b = boxart_cache[fav_i];
-    if (b && !b->loading && b->image) {
-        ui_components_boxart_blit(b, art_x, art_y, INSPECT_BOXART_W,
-                                  INSPECT_BOXART_H, true, grid_decoder());
+    if (ui_components_boxart_blit(b, art_x, art_y, INSPECT_BOXART_W, INSPECT_BOXART_H, true)) {
+        /* Already drawn from a resident original. */
     } else if (b && b->loading) {
         ui_components_box_draw(art_x, art_y,
                                art_x + INSPECT_BOXART_W, art_y + INSPECT_BOXART_H,
@@ -2520,6 +2624,7 @@ static bool gm_hist_is_fav(menu_t *menu, int display_row) {
 /* Drop all cached covers so maybe_background_load re-fetches them with the current
    grid image-view setting — the grid updates live, before the submenu even closes. */
 static void gm_invalidate_all_art(void) {
+    art_window.valid = false;
     rspq_wait();
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         fav_entry_cache[i].art_status = COVER_OK;
@@ -3465,6 +3570,8 @@ static void gs_popup_draw(void);
 
 static void process(menu_t *menu) {
     compute_flow();
+    /* A newly resolved Japanese cover may have changed a row's height. */
+    if (!ss_active && fav_count > 0) ensure_visible();
 
     /* Inspect closed since last frame -> release its dedicated cover (reclaim memory). */
     if (!show_inspect && insp_boxart) {
@@ -4014,6 +4121,7 @@ static void draw_screensaver(menu_t *menu) {
    asset_load asserts "Out of memory" (the font-toggle crash). Covers reload lazily when the grid
    is next shown. Skips any mid-decode cover (freeing it would use-after-free the PNG decode cb). */
 void view_grid_release_boxart (void) {
+    art_window.valid = false;
     rspq_wait();
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         if (boxart_cache[i] && !boxart_cache[i]->loading) {
@@ -4633,6 +4741,7 @@ void view_games_grid_init(menu_t *menu) {
     ss_timer_reset(&ss_timer);
     ss_manual_port  = -1;
     ss_saved_sel    = -1;
+    art_window.valid = false;
 }
 
 void view_games_grid_display(menu_t *menu, surface_t *display) {
@@ -4660,7 +4769,23 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
     sel_enter_t += 0.19f;   /* halved from 0.38 so the grow takes the same time at 60fps */
     if (sel_enter_t > 1.0f) sel_enter_t = 1.0f;
 
+    if (grid_decoder() && fav_count > 0 && !ss_active && !lib_scan_working) {
+        /* Only the legacy uncaptioned tile has to carve the caption out
+           of the photo. The shared stamps update only on a layout change. */
+        int cap = grid_captions_on() ? 0 : caption_box_h(1);
+        int k = grid_large ? 13 : 10;
+        int w = LAND_W*k/10, h = (grid_sq ? LAND_W : LAND_H)*k/10 - cap;
+        ui_components_prepare_grid_cart(&grid_work, sizeof(grid_work), w, h,
+            grid_sq ? w : PORT_W*k/10, grid_sq ? h : PORT_H*k/10 - cap);
+    }
     draw(menu, display);
     if (!splash_active) ui_components_background_release_splash();
+    if (menu->mode != menu->next_mode && !ss_active) gm_trim_prefetch();
+    if (grid_decoder() && !ss_active && !lib_scan_working && show_inspect &&
+        !grid_more_active && sel_fav >= 0 && sel_fav < fav_count &&
+        insp_boxart_fav != fav_indices[sel_fav]) {
+        gm_load_inspect_boxart(menu, fav_indices[sel_fav]);
+        return;
+    }
     maybe_background_load(menu);
 }

@@ -227,6 +227,9 @@ void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const 
 
 /** Optional ROM image. On success the caller owns the sprite. */
 sprite_t *ui_components_try_sprite(const char *path);
+sprite_t *ui_components_try_sprite_into(const char *path, void *buf, int capacity);
+/** Prepare shared final-size cartridge pixels on 4 MiB before attaching the display. */
+void ui_components_prepare_grid_cart(void *buf, int capacity, int w, int h, int pw, int ph);
 
 /**
  * @brief Initialize the background component.
@@ -340,6 +343,7 @@ typedef struct {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< Pointer to the box art image (PNG-decoded or sprite view) */
     char *source_path; /**< Resolved original for a 4 MiB grid cell, including region fallback */
+    uint16_t cell_w, cell_h; /**< Destination before trimming symmetrical black borders */
     sprite_t *sprite; /**< Backing sprite when loaded from the ROM DFS (NULL otherwise) */
     file_image_type_t type; /**< the image type that actually loaded (after the fallback chain) */
     bool is_dd; /**< true for a 64DD disk/expansion code (game_code[0] == 'D' or 'E') */
@@ -374,9 +378,10 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
 /** Exact integrated sprite only, no SD-card fallback. */
 component_boxart_t *ui_components_boxart_init_baked(const char *game_code, file_image_type_t type);
 
-/** One native-source draw for the requested destination, or a 1:1 replay. */
-void ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h,
-                              bool zoom, cover_work_t *work);
+/** Draw resident pixels only. False requests the normal placeholder. */
+bool ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h, bool zoom);
+/** True when this frame's load budget was used to update the selected original. */
+bool ui_components_boxart_prepare_focus(component_boxart_t *b, cover_work_t *work);
 void ui_components_boxart_forget_focus(void);
 
 /**

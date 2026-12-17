@@ -11,6 +11,11 @@ static void check_fit(int sw, int sh, int w, int h) {
     float sy = (float)h / sh;
     float scale = sx < sy ? sx : sy;
     cover_fit_t fit = cover_fit(sw, sh, w, h);
+    cover_rect_t rect = cover_rect(sw, sh, w, h);
+    assert(rect.w > 0 && rect.w <= w && rect.h > 0 && rect.h <= h);
+    assert((w - rect.w) % 2 == 0 && (h - rect.h) % 2 == 0);
+    assert((w - rect.w)/2 <= fit.x && (h - rect.h)/2 <= fit.y);
+    assert(cover_bytes(rect.w,rect.h) <= cover_bytes(w,h));
     assert(fit.scale == scale);
     assert(fit.x == (w - (int)(sw * scale)) / 2);
     assert(fit.y == (h - (int)(sh * scale)) / 2);
@@ -44,6 +49,7 @@ int main(void) {
         }
     }
     printf("Native cover geometry OK: 8 layouts, 17 hover sizes, 2048 independent lane reuses\n");
-    printf("20 landscape display copies: %u bytes, 15 square: %u bytes\n",
-           20*cover_bytes(104,74),15*cover_bytes(104,104));
+    cover_rect_t square = cover_rect(158,112,104,104);
+    printf("20 landscape display copies: %u bytes, 15 square with landscape art: %u bytes\n",
+           20*cover_bytes(104,74),15*cover_bytes(square.w,square.h));
 }

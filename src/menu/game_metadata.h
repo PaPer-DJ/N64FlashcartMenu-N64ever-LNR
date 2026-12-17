@@ -37,7 +37,12 @@ typedef struct {
     const char *release_us;   /**< North America release "YYYY-MM-DD"    */
     const char *release_eu;   /**< Europe/PAL release  "YYYY-MM-DD"      */
     const char *description;  /**< Short description (1–3 sentences)     */
+    unsigned description_offset; /**< Deferred ROM text, zero for inline/custom data. */
 } game_meta_t;
+
+/** Resolve a deferred description once, on opening Inspect. Text is valid
+ *  until the next such call. Ordinary title lookups do not access DragonFS. */
+void game_metadata_resolve_description(game_meta_t *meta);
 
 /**
  * @brief Look up metadata for a game.
