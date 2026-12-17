@@ -126,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/reproduce_beta3.sh "$RUNNER_TEMP/original.n64" "$RUNNER_TEMP/toolchain.deb"
-          "$RUNNER_TEMP/cover-assets-test" /tmp/lnr-r7/r7src/filesystem/boxart/*/*.sprite
+          (cd /tmp/lnr-r7/r7src && "$RUNNER_TEMP/cover-assets-test" filesystem/boxart/*/*.sprite)
           git diff --exit-code HEAD
 
       - name: Package verified FULL menu and complete corresponding source
