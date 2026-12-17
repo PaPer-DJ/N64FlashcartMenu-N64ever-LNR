@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file file_list.c
  * @brief Implementation of the file list UI component.
@@ -41,9 +42,9 @@ static color_t type_accent_color(entry_type_t type) {
  */
 static int format_file_size(char *buffer, int64_t size) {
     if (size < 0) {
-        return sprintf(buffer, "unknown");
+        return sprintf(buffer, UI("unknown", "sin dato"));
     } else if (size == 0) {
-        return sprintf(buffer, "empty");
+        return sprintf(buffer, UI("empty", "vacío"));
     } else if (size < 8 * 1024) {
         return sprintf(buffer, "%lld B", size);
     } else if (size < 4 * 1024 * 1024) {
@@ -76,15 +77,24 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected, bool
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
+            UI(
+               "\n"
             "^%02X** empty directory **",
+               "\n"
+            "^%02X** carpeta vacía **"),
             STL_GRAY
         );
     } else {
         rdpq_paragraph_t *file_list_layout;
         rdpq_paragraph_t *layout;
 
-        size_t name_lengths[FILE_LIST_ENTRIES];
+        /* Leave space for region, star and optional byte count before
+           ellipsising a filename, including wider Pixel digits. */
+        int star_reserve = FILE_LIST_SCROLL_ARROW_GAP + (show_file_size ? FILE_LIST_SIZE_COL_W : 0);
+        int name_width = FILE_LIST_MAX_WIDTH - 2*TEXT_MARGIN_HORIZONTAL;
+        int available = VISIBLE_AREA_WIDTH - 2*TEXT_MARGIN_HORIZONTAL - star_reserve - 42;
+        if (available < name_width) name_width = available;
+        size_t name_lengths[LIST_CAPACITY];
         size_t total_length = 1;
 
         for (int i = 0; i < FILE_LIST_ENTRIES; i++) {
@@ -105,7 +115,7 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected, bool
 
         rdpq_paragraph_builder_begin(
             &(rdpq_textparms_t) {
-                .width = FILE_LIST_MAX_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
+                .width = name_width,
                 .height = FILE_LIST_AREA_H,
                 .wrap = WRAP_ELLIPSES,
                 .line_spacing = TEXT_LINE_SPACING_ADJUST,
@@ -204,7 +214,6 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected, bool
            file sizes are shown they sit in a fixed-width column further right, so
            the stars stay aligned regardless of size length. Room is reserved on
            the far right for the scroll indicator. */
-        int star_reserve = FILE_LIST_SCROLL_ARROW_GAP + (show_file_size ? FILE_LIST_SIZE_COL_W : 0);
 
         rdpq_paragraph_builder_begin(
             &(rdpq_textparms_t) {

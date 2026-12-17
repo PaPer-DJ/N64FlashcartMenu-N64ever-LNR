@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
@@ -158,7 +159,7 @@ static void format_controller_pak () {
     snprintf(failure_message_note, sizeof(failure_message_note), " ");
     int res = cpakfs_format(controller_selected, false);
     if (res < 0) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Unable to format Controller Pak on controller %d!\nError code: %d", controller_selected + 1, res);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Unable to format Controller Pak on controller %d!\nError code: %d", "No se pudo formatear el Controller Pak del mando %d.\nCódigo de error: %d"), controller_selected + 1, res);
         error_message_displayed = true;
     }
     reset_vars();
@@ -187,10 +188,10 @@ static void active_restore_controller_pak_note_message(menu_t *menu, void *arg) 
 
 static component_context_menu_t options_context_menu = {
     .list = {
-        { .text = "Format Controller Pak", .action = active_format_controller_pak_message },
-        { .text = "Delete single note", .action = active_single_note_delete_message },
-        { .text = "Restore a dump to the Controller Pak", .action = active_restore_controller_pak_message },
-        { .text = "Restore a note to the Controller Pak", .action = active_restore_controller_pak_note_message },
+        { .text = "Format Controller Pak", .text_es = "Formatear Controller Pak", .action = active_format_controller_pak_message },
+        { .text = "Delete single note", .text_es = "Borrar una nota", .action = active_single_note_delete_message },
+        { .text = "Restore a dump to the Controller Pak", .text_es = "Restaurar una copia del Controller Pak", .action = active_restore_controller_pak_message },
+        { .text = "Restore a note to the Controller Pak", .text_es = "Restaurar una nota del Controller Pak", .action = active_restore_controller_pak_note_message },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -248,14 +249,14 @@ static void dump_complete_cpak(int port) {
 
     FILE *fp = fopen(complete_filename, "wb");
     if (!fp) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Failed to open file for writing: %s\n", complete_filename);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Failed to open file for writing: %s\n", "No se pudo abrir el archivo para escribir: %s\n"), complete_filename);
         error_message_displayed = true;
         return;
     }
 
     uint8_t *bankbuf = malloc(MEMPAK_BANK_SIZE);
     if (!bankbuf) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Memory allocation failed!");
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Memory allocation failed!", "Memoria insuficiente."));
         error_message_displayed = true;
         fclose(fp);
         return;
@@ -264,7 +265,7 @@ static void dump_complete_cpak(int port) {
     for (int b = 0; b < banks; ++b) {
         int rd = cpak_read((joypad_port_t)port, (uint8_t)b, 0, bankbuf, MEMPAK_BANK_SIZE);
         if (rd < 0 || rd != MEMPAK_BANK_SIZE) {
-            snprintf(failure_message_note, sizeof(failure_message_note), "Failed to read Controller Pak bank %d (err=%d)", b, (rd < 0) ? errno : -1);
+            snprintf(failure_message_note, sizeof(failure_message_note), UI("Failed to read Controller Pak bank %d (err=%d)", "Error al leer el banco %d del Controller Pak (%d)"), b, (rd < 0) ? errno : -1);
             error_message_displayed = true;
             free(bankbuf);
             fclose(fp);
@@ -273,7 +274,7 @@ static void dump_complete_cpak(int port) {
 
         size_t wr = fwrite(bankbuf, 1, MEMPAK_BANK_SIZE, fp);
         if (wr != MEMPAK_BANK_SIZE) {
-            snprintf(failure_message_note, sizeof(failure_message_note), "Failed to write data to file: %s", complete_filename);
+            snprintf(failure_message_note, sizeof(failure_message_note), UI("Failed to write data to file: %s", "Error al escribir en el archivo: %s"), complete_filename);
             error_message_displayed = true;
             free(bankbuf);
             fclose(fp);
@@ -297,7 +298,7 @@ static void dump_single_note(int _port, int16_t selected_index) {
 
     fSource = fopen(filename_note, "rb");
     if (fSource == NULL) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "No note found in controller %d at slot %d!", controller_selected + 1, selected_index + 1);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("No note found in controller %d at slot %d!", "No hay nota en el mando %d, posición %d."), controller_selected + 1, selected_index + 1);
         error_message_displayed = true;
         return;
     }
@@ -306,7 +307,7 @@ static void dump_single_note(int _port, int16_t selected_index) {
 
     fDump = fopen(filename_note, "wb");
     if (fDump == NULL) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Unable to create dump file: %s", filename_note);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Unable to create dump file: %s", "No se pudo crear la copia: %s"), filename_note);
         fclose(fSource);
         error_message_displayed = true;
         return;
@@ -316,13 +317,18 @@ static void dump_single_note(int _port, int16_t selected_index) {
     rdpq_attach(d, NULL);
     
     ui_components_messagebox_draw(
-        "Which note would you like to dump?\n\n"
+        UI(
+           "Which note would you like to dump?\n\n"
         "Note selected: N.%-2.2d\n\n"
         "A: Select    B: No\n"
         "▼▲: Select note number",
+           "¿Qué nota quieres copiar?\n\n"
+        "Nota seleccionada: N.%-2.2d\n\n"
+        "A: Elegir    B: Volver\n"
+        "▼▲: Elegir número de nota"),
         index_selected + 1
     );
-    ui_components_loader_draw(0, "Saving Controller Pak note...");
+    ui_components_loader_draw(0, UI("Saving Controller Pak note...", "Guardando nota del Controller Pak..."));
     rdpq_detach_show();
 
     char buffer[4096];
@@ -333,7 +339,7 @@ static void dump_single_note(int _port, int16_t selected_index) {
         if (bytesWritten < bytesRead) {
             fclose(fSource);
             fclose(fDump);
-            snprintf(failure_message_note, sizeof(failure_message_note), "Write error while copying to destination!");
+            snprintf(failure_message_note, sizeof(failure_message_note), UI("Write error while copying to destination!", "Error al escribir en el destino."));
             error_message_displayed = true;
             return;
         }
@@ -352,7 +358,7 @@ static void delete_single_note(int _port, unsigned short selected_index) {
     snprintf(filename_note, sizeof(filename_note), "%s%s", CPAK_MOUNT_ARRAY[controller_selected], controller_pak_name_notes[selected_index]);
 
     if (!file_exists(filename_note)) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "No note found in controller %d at slot %d!", controller_selected + 1, selected_index + 1);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("No note found in controller %d at slot %d!", "No hay nota en el mando %d, posición %d."), controller_selected + 1, selected_index + 1);
         error_message_displayed = true;
         return;
     }
@@ -360,7 +366,7 @@ static void delete_single_note(int _port, unsigned short selected_index) {
     remove(filename_note);
 
     if (file_exists(filename_note)) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Failed to delete file: %s", filename_note);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Failed to delete file: %s", "No se pudo eliminar el archivo: %s"), filename_note);
         error_message_displayed = true;
         return;
     }  
@@ -624,32 +630,35 @@ static void draw (menu_t *menu, surface_t *d) {
     style = STL_DEFAULT;
 
     if (has_mem) {
-            snprintf(has_mem_text, sizeof(has_mem_text), "Controller Pak detected");
+            snprintf(has_mem_text, sizeof(has_mem_text), UI("Controller Pak detected", "Controller Pak detectado"));
         style = STL_GREEN;
 
         if (has_mem && !corrupted_pak) {
             style = STL_GREEN;
-            snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), "%d/123 free blocks", cpakfs_stats.pages.total - cpakfs_stats.pages.used);
+            snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), UI("%d/123 free blocks", "%d/123 bloques libres"), cpakfs_stats.pages.total - cpakfs_stats.pages.used);
         } else if (has_mem && corrupted_pak) {
-            snprintf(has_mem_text, sizeof(has_mem_text), "Controller Pak detected (Corrupted)");
+            snprintf(has_mem_text, sizeof(has_mem_text), UI("Controller Pak detected (Corrupted)", "Controller Pak dañado"));
             style = STL_ORANGE;
             snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), " ");
         }
     } else {
-        snprintf(has_mem_text, sizeof(has_mem_text), "No Controller Pak detected");
+        snprintf(has_mem_text, sizeof(has_mem_text), UI("No Controller Pak detected", "Sin Controller Pak"));
         style = STL_ORANGE;
         snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), " ");
     }
 
     ui_components_main_text_draw(STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "CONTROLLER PAK MANAGEMENT\n"
+        UI("CONTROLLER PAK MANAGEMENT\n", "GESTIÓN DE CONTROLLER PAK\n")
     );
 
     ui_components_main_text_draw(STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "\n"
+        UI(
+           "\n"
         "Controller: < %d >\n",
+           "\n"
+        "Mando: < %d >\n"),
             controller_selected + 1
     );
 
@@ -671,10 +680,15 @@ static void draw (menu_t *menu, surface_t *d) {
 
         ui_components_main_text_draw(STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
+            UI(
+               "\n"
             "\n"
             "\n"
+            "            Name           Code    Ext.    Size [blocks]\n",
+               "\n"
             "\n"
-            "            Name           Code    Ext.    Size [blocks]\n"
+            "\n"
+            "            Nombre        Código  Ext.    Bloques\n")
         );
 
         ui_components_main_text_draw(style,
@@ -845,7 +859,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (!use_rtc) {
         ui_components_main_text_draw(STL_ORANGE,
             ALIGN_LEFT, VALIGN_TOP,
-            "No RTC\n"
+            UI("No RTC\n", "Sin RTC\n")
         );
         style = STL_GRAY;
     }
@@ -854,65 +868,94 @@ static void draw (menu_t *menu, surface_t *d) {
 
         ui_components_actions_bar_text_draw(style,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Backup whole Pak\n"
-            "B: Back\n"
+            UI(
+               "A: Backup whole Pak\n"
+            "B: Back\n",
+               "A: Copiar todo el Pak\n"
+            "B: Volver\n")
         );
         ui_components_actions_bar_text_draw(style,
             ALIGN_RIGHT, VALIGN_TOP,
-            "L: Backup a Note\n"
-            "Z: Options\n"
+            UI(
+               "L: Backup a Note\n"
+            "Z: Options\n",
+               "L: Copiar nota\n"
+            "Z: Opciones\n")
         );
     } else {
         ui_components_actions_bar_text_draw(style,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Format Controller Pak\n"
-            "\n"
+            UI(
+               "A: Format Controller Pak\n"
+            "\n",
+               "A: Formatear Controller Pak\n"
+            "\n")
         );
     }
 
     ui_components_actions_bar_text_draw(style,
         ALIGN_CENTER, VALIGN_TOP,
-        "\n"
-        "◀ Change Controller ▶\n"
+        UI(
+           "\n"
+        "◀ Change Controller ▶\n",
+           "\n"
+        "◀ Cambiar de mando ▶\n")
     );
 
     if (error_message_displayed) {
         ui_components_messagebox_draw(
-            "Error: %s\n\n"
+            UI(
+               "Error: %s\n\n"
             "Press A to continue.",
+               "Error: %s\n\n"
+            "Pulsa A para continuar."),
             failure_message_note
         );   
     }
 
     if (process_complete_format) {
         ui_components_messagebox_draw(
-            "Controller Pak formatted.\n\n"
-            "Press A to continue."
+            UI(
+               "Controller Pak formatted.\n\n"
+            "Press A to continue.",
+               "Controller Pak formateado.\n\n"
+            "Pulsa A para continuar.")
         );   
     }
 
     if (process_complete_full_dump) {
         ui_components_messagebox_draw(
-            "Pak saved to:\n"
+            UI(
+               "Pak saved to:\n"
             "%s\n\n"
             "Press A to continue.",
+               "Copia guardada en\n"
+            "%s\n\n"
+            "Pulsa A para continuar."),
             CPAK_PATH
         );   
     }
 
     if (process_complete_note_dump) {
         ui_components_messagebox_draw(
-            "Note saved to:\n"
+            UI(
+               "Note saved to:\n"
             "%s/notes\n\n"
             "Press A to continue.",
+               "Nota guardada en\n"
+            "%s/notes\n\n"
+            "Pulsa A para continuar."),
             CPAK_PATH
         );   
     }
 
     if (process_complete_delete) {
         ui_components_messagebox_draw(
-            "Note %d deleted from Controller Pak.\n\n"
+            UI(
+               "Note %d deleted from Controller Pak.\n\n"
             "Press A to continue.",
+               "Nota %d borrada del Controller Pak.\n\n"
+            "Pulsa A para continuar."),
             index_selected + 1
         );   
     }
@@ -920,30 +963,46 @@ static void draw (menu_t *menu, surface_t *d) {
     if (show_complete_dump_confirm_message && 
         !start_complete_dump) {
         ui_components_messagebox_draw(
-            "Do you want to backup the Controller Pak?\n\n"
-            "A: Yes        B: No"
+            UI(
+               "Do you want to backup the Controller Pak?\n\n"
+            "A: Yes        B: No",
+               "¿Hacer una copia del Controller Pak?\n\n"
+            "A: Sí        B: No")
         );   
     } else if (show_complete_write_confirm_message) {
         ui_components_messagebox_draw(
-            "To write a complete backup, browse to a file"
+            UI(
+               "To write a complete backup, browse to a file"
             " with the extension \".mpk\" or \".pak\".\n\n"
-            "B: Back"
+            "B: Back",
+               "Para restaurar el Pak, abre un archivo"
+            " con extensión \".mpk\" o \".pak\".\n\n"
+            "B: Volver")
         );   
     } else if (show_single_note_write_info_message) {
         ui_components_messagebox_draw(
-            "To write a single note, browse to a file"
+            UI(
+               "To write a single note, browse to a file"
             " with the extension \".mpkn\" or \".paknote\".\n\n"
-            "B: Back"
+            "B: Back",
+               "Para restaurar una nota, abre un archivo"
+            " con extensión \".mpkn\" o \".paknote\".\n\n"
+            "B: Volver")
         );   
     }
 
     if (show_single_note_dump_confirm_message &&
         !start_single_note_dump) {
         ui_components_messagebox_draw(
-            "Which note would you like to backup?\n\n"
+            UI(
+               "Which note would you like to backup?\n\n"
             "Note selected: N.%-2.2d\n\n"
             "A: Select    B: No\n"
             "▼▲: Select note number",
+               "¿Qué nota quieres copiar?\n\n"
+            "Nota seleccionada: N.%-2.2d\n\n"
+            "A: Elegir    B: Volver\n"
+            "▼▲: Elegir número de nota"),
             index_selected + 1
         );
     }
@@ -951,10 +1010,15 @@ static void draw (menu_t *menu, surface_t *d) {
     if (show_single_note_delete_confirm_message &&
         !start_single_note_delete) {
         ui_components_messagebox_draw(
-            "Which note would you like to delete?\n\n"
+            UI(
+               "Which note would you like to delete?\n\n"
             "Note selected: N.%-2.2d\n\n"
             "A: Select    B: No\n"
             "▼▲: Select note number",
+               "¿Qué nota quieres borrar?\n\n"
+            "Nota seleccionada: N.%-2.2d\n\n"
+            "A: Elegir    B: Volver\n"
+            "▼▲: Elegir número de nota"),
             index_selected + 1
         );
     }
@@ -962,8 +1026,11 @@ static void draw (menu_t *menu, surface_t *d) {
     if (show_format_controller_pak_confirm_message && 
         !start_format_controller_pak) {
         ui_components_messagebox_draw(
-            "Do you want to format the Controller pak?\n\n"
-            "A: Yes        B: No"
+            UI(
+               "Do you want to format the Controller pak?\n\n"
+            "A: Yes        B: No",
+               "¿Formatear el Controller Pak?\n\n"
+            "A: Sí        B: No")
         );   
     }
 
@@ -971,13 +1038,13 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (cpakfs_stats.pages.used <= 0) {
             rdpq_detach_show();
-            snprintf(failure_message_note, sizeof(failure_message_note), "No data found on Controller Pak on controller %d!", controller_selected + 1);
+            snprintf(failure_message_note, sizeof(failure_message_note), UI("No data found on Controller Pak on controller %d!", "No hay datos en el Controller Pak del mando %d."), controller_selected + 1);
             error_message_displayed = true;
             start_complete_dump = false;
             return;
 
         } else {
-            ui_components_loader_draw(0, "Saving Controller Pak...");
+            ui_components_loader_draw(0, UI("Saving Controller Pak...", "Guardando el Controller Pak..."));
             rdpq_detach_show();
             dump_complete_cpak(controller_selected);
             start_complete_dump = false;

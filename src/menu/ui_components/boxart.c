@@ -124,7 +124,6 @@ static void png_decoder_callback(png_err_t err, surface_t *decoded_image, void *
 /* Map a grid image-view setting (settings.h grid_image_view_t) to a loader type. */
 file_image_type_t ui_components_boxart_view_to_type(int view) {
     switch (view) {
-        case GRID_IMAGE_BOX_BACK:   return IMAGE_BOXART_BACK;
         case GRID_IMAGE_BOX_3D:     return IMAGE_BOXART_3D;
         case GRID_IMAGE_CART_FRONT: return IMAGE_GAMEPAK_FRONT;
         case GRID_IMAGE_CART_3D:    return IMAGE_GAMEPAK_3D;
@@ -137,7 +136,6 @@ file_image_type_t ui_components_boxart_view_to_type(int view) {
 static const char *dfs_type_name(file_image_type_t t) {
     switch (t) {
         case IMAGE_BOXART_FRONT:  return "front";
-        case IMAGE_BOXART_BACK:   return "back";
         case IMAGE_BOXART_3D:     return "box3d";
         case IMAGE_GAMEPAK_FRONT: return "cart";
         case IMAGE_GAMEPAK_3D:    return "cart3d";
@@ -150,7 +148,6 @@ static const char *dfs_type_name(file_image_type_t t) {
 static const char *custom_type_suffix(file_image_type_t t) {
     switch (t) {
         case IMAGE_BOXART_FRONT:  return "-front";
-        case IMAGE_BOXART_BACK:   return "-back";
         case IMAGE_BOXART_3D:     return "-3dbox";
         case IMAGE_GAMEPAK_FRONT: return "-cart";
         case IMAGE_GAMEPAK_3D:    return "-3dcart";
@@ -164,7 +161,6 @@ static const char *metadata_type_filename(file_image_type_t t) {
     switch (t) {
         case IMAGE_GAMEPAK_FRONT: return "gamepak_front.png";
         case IMAGE_GAMEPAK_BACK:  return "gamepak_back.png";
-        case IMAGE_BOXART_BACK:   return "boxart_back.png";
         case IMAGE_BOXART_LEFT:   return "boxart_left.png";
         case IMAGE_BOXART_RIGHT:  return "boxart_right.png";
         case IMAGE_BOXART_BOTTOM: return "boxart_bottom.png";
@@ -175,19 +171,17 @@ static const char *metadata_type_filename(file_image_type_t t) {
 }
 
 /* Fallback cascade per requested type. Product spec:
-   box types prefer front > 3D box > back, then cart > 3D cart, then logo;
+   box types prefer front > 3D box, then cart > 3D cart, then logo;
    cart types prefer cart > 3D cart > logo, then box; logo prefers
-   logo > front > 3D box > back > cart > 3D cart. */
+   logo > front > 3D box > cart > 3D cart. */
 static const file_image_type_t *fallback_chain(file_image_type_t t, int *n) {
-    static const file_image_type_t FRONT[]  = { IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_BOXART_BACK, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO };
-    static const file_image_type_t BACK[]   = { IMAGE_BOXART_BACK, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO };
-    static const file_image_type_t BOX3D[]  = { IMAGE_BOXART_3D, IMAGE_BOXART_FRONT, IMAGE_BOXART_BACK, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO };
-    static const file_image_type_t CART[]   = { IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_BOXART_BACK };
-    static const file_image_type_t CART3D[] = { IMAGE_GAMEPAK_3D, IMAGE_GAMEPAK_FRONT, IMAGE_LOGO, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_BOXART_BACK };
-    static const file_image_type_t LOGO[]   = { IMAGE_LOGO, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_BOXART_BACK, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D };
-    *n = 6;
+    static const file_image_type_t FRONT[]  = { IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO };
+    static const file_image_type_t BOX3D[]  = { IMAGE_BOXART_3D, IMAGE_BOXART_FRONT, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO };
+    static const file_image_type_t CART[]   = { IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D, IMAGE_LOGO, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D };
+    static const file_image_type_t CART3D[] = { IMAGE_GAMEPAK_3D, IMAGE_GAMEPAK_FRONT, IMAGE_LOGO, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D };
+    static const file_image_type_t LOGO[]   = { IMAGE_LOGO, IMAGE_BOXART_FRONT, IMAGE_BOXART_3D, IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_3D };
+    *n = sizeof(FRONT) / sizeof(FRONT[0]);
     switch (t) {
-        case IMAGE_BOXART_BACK:   return BACK;
         case IMAGE_BOXART_3D:     return BOX3D;
         case IMAGE_GAMEPAK_FRONT: return CART;
         case IMAGE_GAMEPAK_3D:    return CART3D;
@@ -345,6 +339,25 @@ static void cache_display_cell(component_boxart_t *b, surface_t *dst, const surf
     draw_original(src, ui_components_boxart_alpha_threshold(b),
                   -(w-rect.w)/2, -(h-rect.h)/2, w, h);
     rdpq_detach_wait();   /* RDP finished reading the shared native source */
+}
+
+/* Remove only symmetric empty borders from a zoom frame. Retain the
+   original on-screen tile as a floor and avoid guessing geometry from a
+   4 MiB cached thumbnail, which may have its own padding and stride. */
+cover_rect_t ui_components_zoom_frame(const component_boxart_t *b, int w, int h, int grow) {
+    int max_w = w + 2*grow, max_h = h + 2*grow;
+    cover_rect_t full = {max_w, max_h};
+    if (!b || b->loading || !b->image) return full;
+    const surface_t *src = b->image;
+    if (b->source_path) {
+        if (strcmp(focus_path, b->source_path)) return full;
+        src = &focus_pixels;
+    }
+    if (!src->buffer || !src->width || !src->height) return full;
+    cover_rect_t rect = cover_rect(src->width, src->height, max_w, max_h);
+    if (rect.w < w) rect.w = w;
+    if (rect.h < h) rect.h = h;
+    return rect;
 }
 
 /* Used by both the gallery and popup backdrops. Never fetch, decompress,
@@ -570,6 +583,9 @@ component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, c
 
         /* Don't run slow metadata probes or queue the shared PNG decoder
            off screen. Resolve the same fallback chain when the tile enters. */
+        /* A missing ROM-only 3D cover can prefetch the front immediately.
+           No SD metadata file exists for 3D art. Custom PNGs were checked above. */
+        if (t == IMAGE_BOXART_3D) continue;
         if (request->prefetch) {
             request->result = COVER_DEFER;
             free(b);

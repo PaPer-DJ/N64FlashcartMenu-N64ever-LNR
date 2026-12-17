@@ -397,6 +397,7 @@ void view_games_grid_display(menu_t *menu, surface_t *display);
  *        begin (lay out + reclaim RAM), frame (step + draw to the attached surface), end
  *        (restore). The caller MUST call end on exit. Used by the credits popup.
  */
+bool view_grid_input_active(void);
 void view_grid_screensaver_begin(menu_t *menu);
 void view_grid_screensaver_frame(menu_t *menu);
 void view_grid_screensaver_end(menu_t *menu);

@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <errno.h>
 #include <fatfs/ff.h>   /* f_rename: libdragon doesn't hook libc rename(), so Move uses fatfs directly */
 #include <miniz.h>
@@ -16,6 +17,7 @@
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "../rumble.h"
 #include "../sound.h"
 #include "../disclink.h"
 
@@ -495,7 +497,7 @@ static void rebuild_history_popup(menu_t *menu) {
         n++;
     }
     if (n == 0) {
-        strncpy(hist_popup_labels[0], "No history", sizeof(hist_popup_labels[0]) - 1);
+        strncpy(hist_popup_labels[0], UI("No history", "Sin historial"), sizeof(hist_popup_labels[0]) - 1);
         history_popup_menu.list[0].text   = hist_popup_labels[0];
         history_popup_menu.list[0].action = NULL;
         history_popup_menu.list[0].arg    = NULL;
@@ -516,7 +518,7 @@ static bool entry_is_favoritable(int type) {
 
 static void update_fav_label(menu_t *menu) {
     if (!menu->browser.entry || !entry_is_favoritable(menu->browser.entry->type)) {
-        strncpy(fav_toggle_label, "Favorite", sizeof(fav_toggle_label) - 1);
+        strncpy(fav_toggle_label, UI("Favorite", "Añadir a favoritos"), sizeof(fav_toggle_label) - 1);
         return;
     }
     path_t *p = path_clone_push(menu->browser.directory, menu->browser.entry->name);
@@ -528,7 +530,7 @@ static void update_fav_label(menu_t *menu) {
         }
     }
     path_free(p);
-    strncpy(fav_toggle_label, is_fav ? "Unfavorite" : "Favorite", sizeof(fav_toggle_label) - 1);
+    strncpy(fav_toggle_label, is_fav ? UI("Unfavorite", "Quitar de favoritos") : UI("Favorite", "Añadir a favoritos"), sizeof(fav_toggle_label) - 1);
 }
 
 static void toggle_favorite(menu_t *menu, void *arg) {
@@ -550,6 +552,7 @@ static void toggle_favorite(menu_t *menu, void *arg) {
     }
     path_free(p);
     update_fav_label(menu);
+    rumble_favorite();
     fav_dirty = true;
     fav_unsaved = true;   /* flushed once on browser exit (no per-toggle full-ini rewrite) */
 }
@@ -571,7 +574,7 @@ static void update_pin_label(menu_t *menu) {
     path_t *p = pin_target_folder(menu);
     bool pinned = library_find_by_path(p) >= 0;
     path_free(p);
-    strncpy(pin_toggle_label, pinned ? "Unpin Library" : "Pin as Library", sizeof(pin_toggle_label) - 1);
+    strncpy(pin_toggle_label, pinned ? UI("Unpin Library", "Desfijar biblioteca") : UI("Pin as Library", "Fijar como biblioteca"), sizeof(pin_toggle_label) - 1);
     pin_toggle_label[sizeof(pin_toggle_label) - 1] = '\0';
 }
 
@@ -588,7 +591,7 @@ static void toggle_pin_folder(menu_t *menu, void *arg) {
         path_free(p);
     } else {
         path_free(p);
-        menu_show_error(menu, "Can't pin: already at the library limit,\nor this folder is already pinned.");
+        menu_show_error(menu, UI("Can't pin: already at the library limit,\nor this folder is already pinned.", "Ya has alcanzado el límite de bibliotecas\no esta carpeta ya está fijada."));
     }
     update_pin_label(menu);
 }
@@ -606,9 +609,9 @@ static void delete_entry (menu_t *menu, void *arg) {
     if (remove(path_get(path))) {
         menu->browser.valid = false;
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Couldn't delete directory\nDirectory might not be empty");
+            menu_show_error(menu, UI("Couldn't delete directory\nDirectory might not be empty", "No se pudo borrar la carpeta.\nComprueba que esté vacía."));
         } else {
-            menu_show_error(menu, "Couldn't delete file");
+            menu_show_error(menu, UI("Couldn't delete file", "No se pudo borrar el archivo."));
         }
         path_free(path);
         return;
@@ -618,7 +621,7 @@ static void delete_entry (menu_t *menu, void *arg) {
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "Couldn't refresh directory contents after delete operation");
+        menu_show_error(menu, UI("Couldn't refresh directory contents after delete operation", "No se pudo actualizar la carpeta tras el borrado."));
     }
 }
 
@@ -739,8 +742,8 @@ static void kb_commit (menu_t *menu) {
     }
     path_free(dst);
     kb_mode = 0;
-    if (exists) { menu_show_error(menu, "A file or folder with that name\nalready exists."); return; }
-    if (!ok)    { menu_show_error(menu, mode == 1 ? "Rename failed." : "Couldn't create folder."); return; }
+    if (exists) { menu_show_error(menu, UI("A file or folder with that name\nalready exists.", "Ya existe una carpeta o un archivo\ncon ese nombre.")); return; }
+    if (!ok)    { menu_show_error(menu, mode == 1 ? UI("Rename failed.", "No se pudo cambiar el nombre.") : UI("Couldn't create folder.", "No se pudo crear la carpeta.")); return; }
     if (reload_directory(menu)) { menu->browser.valid = false; }
     sound_play_effect(SFX_ENTER);
 }
@@ -813,7 +816,7 @@ static void kb_popup_draw (void) {
     int interior_w = box_w - PAD * 2;
 
     rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = interior_w, .align = ALIGN_CENTER },
-                    FNT_DEFAULT, cx0, by0 + PAD + 14, kb_mode == 2 ? "New folder" : "Rename");
+                    FNT_DEFAULT, cx0, by0 + PAD + 14, kb_mode == 2 ? UI("New folder", "Nueva carpeta") : UI("Rename", "Cambiar nombre"));
 
     int fy0 = by0 + PAD + 22 + 8;
     int fy1 = fy0 + 28;
@@ -833,8 +836,8 @@ static void kb_popup_draw (void) {
         if (i == kb_sel)
             ui_components_box_draw(kx, ky, kx + kw, ky + KH, CONTEXT_MENU_HIGHLIGHT_COLOR);
         char label[8];
-        if      (k->kind == KK_SHIFT) snprintf(label, sizeof label, "Shift");
-        else if (k->kind == KK_SPACE) snprintf(label, sizeof label, "Space");
+        if      (k->kind == KK_SHIFT) snprintf(label, sizeof label, UI("Shift", "Mayús."));
+        else if (k->kind == KK_SPACE) snprintf(label, sizeof label, UI("Space", "Espacio"));
         else {
             char c = k->ch;
             if (c >= 'A' && c <= 'Z' && !kb_caps) c = (char)(c - 'A' + 'a');
@@ -979,10 +982,10 @@ static void set_browser_presents_as(menu_t *menu, void *arg) {
    labels, and the grid_settings submenu that lived here are gone.) */
 
 static component_context_menu_t set_presents_as_browser_context_menu = { .list = {
-    { .text = "Auto (from ROM)",  .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_AUTO) },
-    { .text = "NTSC (American)",  .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_NTSC) },
-    { .text = "PAL (European)",   .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_PAL) },
-    { .text = "NTSC-J (Japan)",   .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_NTSC_J) },
+    { .text = "Auto (from ROM)", .text_es = "Auto (según ROM)",  .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_AUTO) },
+    { .text = "NTSC (American)", .text_es = "NTSC (América)",  .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_NTSC) },
+    { .text = "PAL (European)", .text_es = "PAL (Europa)",   .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_PAL) },
+    { .text = "NTSC-J (Japan)", .text_es = "NTSC-J (Japón)",   .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_NTSC_J) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -994,8 +997,7 @@ static bool presents_action_fired = false;
 static int  pa_row_within = 0;
 
 static const char *pa_type_name(int v) {
-    static const char *names[] = { "Front", "Back", "3D Box", "Cart", "3D Cart", "Logo" };
-    return (v >= 0 && v < GRID_IMAGE_COUNT) ? names[v] : "Default";
+    return grid_image_name(v);
 }
 
 /* Default-directory line shown at the bottom of the File management submenu
@@ -1027,19 +1029,19 @@ static void update_dynamic_labels(menu_t *menu) {
         l = rom_config_get_image_view(p, 2);
         path_free(p);
     }
-    snprintf(pa_grid_label,    sizeof(pa_grid_label),    "Grid: %s",    pa_type_name(g));
-    snprintf(pa_inspect_label, sizeof(pa_inspect_label), "Inspect: %s", pa_type_name(i));
-    snprintf(pa_load_label,    sizeof(pa_load_label),    "Load: %s",    pa_type_name(l));
-    snprintf(fm_dir_label, sizeof(fm_dir_label), "Default dir: %s",
+    snprintf(pa_grid_label,    sizeof(pa_grid_label),    UI("Grid: %s", "Galería: %s"),    pa_type_name(g));
+    snprintf(pa_inspect_label, sizeof(pa_inspect_label), UI("Inspect: %s", "Ficha: %s"), pa_type_name(i));
+    snprintf(pa_load_label,    sizeof(pa_load_label),    UI("Load: %s", "Carga: %s"),    pa_type_name(l));
+    snprintf(fm_dir_label, sizeof(fm_dir_label), UI("Default dir: %s", "Carpeta inicial: %s"),
              menu->settings.default_directory ? menu->settings.default_directory : "/");
-    if (fop_pending == 2)      snprintf(fm_paste_label, sizeof(fm_paste_label), "Move \"%s\" here", fop_name);
-    else if (fop_pending == 1) snprintf(fm_paste_label, sizeof(fm_paste_label), "Copy \"%s\" here", fop_name);
+    if (fop_pending == 2)      snprintf(fm_paste_label, sizeof(fm_paste_label), UI("Move \"%s\" here", "Mover \"%s\" aquí"), fop_name);
+    else if (fop_pending == 1) snprintf(fm_paste_label, sizeof(fm_paste_label), UI("Copy \"%s\" here", "Copiar \"%s\" aquí"), fop_name);
     else                       fm_paste_label[0] = '\0';   /* nothing pending -> hidden separator */
     snprintf(fm_rb_set_label, sizeof(fm_rb_set_label), "%s",
-             (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? "Set ROM boot" : "");
-    snprintf(fm_rb_toggle_label, sizeof(fm_rb_toggle_label), "ROM boot: %s",
-             menu->settings.rom_boot_enabled ? "Enabled" : "Disabled");
-    snprintf(fm_rb_countdown_label, sizeof(fm_rb_countdown_label), "ROM boot countdown: %ds",
+             (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? UI("Set ROM boot", "Fijar ROM de inicio") : "");
+    snprintf(fm_rb_toggle_label, sizeof(fm_rb_toggle_label), UI("ROM boot: %s", "ROM de inicio: %s"),
+             menu->settings.rom_boot_enabled ? UI("Enabled", "Sí") : UI("Disabled", "No"));
+    snprintf(fm_rb_countdown_label, sizeof(fm_rb_countdown_label), UI("ROM boot countdown: %ds", "Espera de inicio: %d s"),
              menu->settings.rom_boot_countdown_sec);
     update_fav_label(menu);
     update_pin_label(menu);
@@ -1088,7 +1090,7 @@ static void file_op_paste(menu_t *menu, void *arg) {
     if (!fop_pending || !fop_src || fcopy_phase) return;
     path_t *dest = path_clone_push(menu->browser.directory, fop_name);
     if (file_exists(path_get(dest))) {              /* never silently overwrite */
-        menu_show_error(menu, "A file with that name already\nexists in this folder.");
+        menu_show_error(menu, UI("A file with that name already\nexists in this folder.", "Ya hay un archivo con ese nombre\nen esta carpeta."));
         path_free(dest);
         return;
     }
@@ -1103,7 +1105,7 @@ static void file_op_paste(menu_t *menu, void *arg) {
     bool ok = (f_rename(strip_fs_prefix(path_get(fop_src)),
                         strip_fs_prefix(path_get(dest))) == FR_OK);
     path_free(dest);
-    if (!ok) { menu_show_error(menu, "Move failed."); return; }
+    if (!ok) { menu_show_error(menu, UI("Move failed.", "No se pudo mover.")); return; }
     path_free(fop_src); fop_src = NULL;             /* one paste per Copy/Move; re-Copy to paste again */
     fop_pending = 0;
     if (reload_directory(menu)) { menu->browser.valid = false; }
@@ -1116,7 +1118,7 @@ static void file_copy_step(menu_t *menu) {
     if (fcopy_phase == 1) {
         fcopy_in  = fopen(path_get(fop_src), "rb");
         fcopy_out = fcopy_in ? fopen(path_get(fcopy_dest), "wb") : NULL;
-        if (!fcopy_in || !fcopy_out) { fcopy_cleanup(false); menu_show_error(menu, "Copy failed (open)."); return; }
+        if (!fcopy_in || !fcopy_out) { fcopy_cleanup(false); menu_show_error(menu, UI("Copy failed (open).", "Error al abrir para copiar.")); return; }
         fseek(fcopy_in, 0, SEEK_END); fcopy_total = ftell(fcopy_in); fseek(fcopy_in, 0, SEEK_SET);
         fcopy_done  = 0;
         fcopy_phase = 2;
@@ -1135,13 +1137,13 @@ static void file_copy_step(menu_t *menu) {
         if (n == 0) break;
         if (fwrite(buf, 1, n, fcopy_out) != n) {    /* write error (e.g. card full) */
             fcopy_cleanup(false);
-            menu_show_error(menu, "Copy failed (write).");
+            menu_show_error(menu, UI("Copy failed (write).", "Error al escribir la copia."));
             if (reload_directory(menu)) { menu->browser.valid = false; }
             return;
         }
         fcopy_done += (long)n; budget -= (long)n;
     }
-    if (ferror(fcopy_in)) { fcopy_cleanup(false); menu_show_error(menu, "Copy failed (read)."); return; }
+    if (ferror(fcopy_in)) { fcopy_cleanup(false); menu_show_error(menu, UI("Copy failed (read).", "Error al leer el original.")); return; }
     if (feof(fcopy_in) || fcopy_done >= fcopy_total) {
         fcopy_cleanup(true);                        /* keep the finished copy */
         if (reload_directory(menu)) { menu->browser.valid = false; }
@@ -1156,8 +1158,7 @@ static void cycle_pg_image(menu_t *menu, int context, int row) {
     presents_action_fired = true;
     path_t *p = path_clone_push(menu->browser.directory, menu->browser.entry->name);
     int cur = rom_config_get_image_view(p, context);
-    int next = cur + 1;
-    if (next > GRID_IMAGE_COUNT - 1) next = -1;   /* wrap back to Default */
+    int next = grid_image_next(cur, 1);
     rom_config_override_image_view(p, context, next);
     path_free(p);
     update_dynamic_labels(menu);
@@ -1166,9 +1167,9 @@ static void cycle_pg_grid(menu_t *menu, void *arg)    { cycle_pg_image(menu, 0, 
 static void cycle_pg_inspect(menu_t *menu, void *arg) { cycle_pg_image(menu, 1, (int)(intptr_t)arg); }
 static void cycle_pg_load(menu_t *menu, void *arg)    { cycle_pg_image(menu, 2, (int)(intptr_t)arg); }
 
-/* "Presents As" parent: Region art (front/back) + per-game type overrides. */
+/* "Presents As" parent: Region art (front) + per-game type overrides. */
 static component_context_menu_t presents_as_parent_context_menu = { .list = {
-    { .text = "Region art",   .submenu = &set_presents_as_browser_context_menu },
+    { .text = "Region art", .text_es = "Región de las imágenes",   .submenu = &set_presents_as_browser_context_menu },
     { .text = pa_grid_label,    .action = cycle_pg_grid,    .arg = (void*)(intptr_t)1 },
     { .text = pa_inspect_label, .action = cycle_pg_inspect, .arg = (void*)(intptr_t)2 },
     { .text = pa_load_label,    .action = cycle_pg_load,    .arg = (void*)(intptr_t)3 },
@@ -1288,10 +1289,10 @@ static void toggle_file_size(menu_t *menu, void *arg) {
 
 /* Hardware submenu — console/cart facilities. */
 static component_context_menu_t hardware_context_menu = { .list = {
-    { .text = "Controller Pak manager", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CONTROLLER_PAKFS) },
-    { .text = "Time (RTC) settings",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_RTC) },
-    { .text = "Flashcart information",  .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_FLASHCART) },
-    { .text = "N64 information",        .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SYSTEM_INFO) },
+    { .text = "Controller Pak manager", .text_es = "Gestionar Controller Pak", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CONTROLLER_PAKFS) },
+    { .text = "Time (RTC) settings", .text_es = "Ajustar el reloj (RTC)",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_RTC) },
+    { .text = "Flashcart information", .text_es = "Información del cartucho",  .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_FLASHCART) },
+    { .text = "N64 information", .text_es = "Información de la N64",        .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SYSTEM_INFO) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1305,17 +1306,17 @@ static void clear_disc_links (menu_t *menu, void *arg) {
 
 /* File management submenu — operations on the selected entry / directory. */
 static component_context_menu_t file_management_context_menu = { .list = {
-    { .text = "Show entry properties",            .action = show_properties },
-    { .text = "Delete selected entry",            .action = delete_entry },
-    { .text = "Copy selected entry",              .action = file_op_copy },
-    { .text = "Move selected entry",              .action = file_op_move },
-    { .text = "Rename selected entry",            .action = rename_entry },
-    { .text = "Create folder",                    .action = create_folder },
+    { .text = "Show entry properties", .text_es = "Ver propiedades",            .action = show_properties },
+    { .text = "Delete selected entry", .text_es = "Eliminar selección",            .action = delete_entry },
+    { .text = "Copy selected entry", .text_es = "Copiar selección",              .action = file_op_copy },
+    { .text = "Move selected entry", .text_es = "Mover selección",              .action = file_op_move },
+    { .text = "Rename selected entry", .text_es = "Cambiar nombre",            .action = rename_entry },
+    { .text = "Create folder", .text_es = "Crear carpeta",                    .action = create_folder },
     { .text = fm_paste_label,                     .action = file_op_paste },  /* "" = hidden until Copy/Move pending */
-    { .text = "Clear all disc links (F-Zero X)",  .action = clear_disc_links },
+    { .text = "Clear all disc links (F-Zero X)", .text_es = "Borrar enlaces de disco (F-Zero X)",  .action = clear_disc_links },
     { .text = "Show file size",                   .action = toggle_file_size },
     { .text = "" },
-    { .text = "Set current directory as default", .action = set_default_directory },
+    { .text = "Set current directory as default", .text_es = "Usar como carpeta inicial", .action = set_default_directory },
     { .text = fm_dir_label },   /* default directory (info only) — sits below the setting */
     { .text = "" },
     { .text = fm_rb_set_label,    .action = set_rom_boot },     /* "" = hidden for non-ROM entries */
@@ -1325,11 +1326,11 @@ static component_context_menu_t file_management_context_menu = { .list = {
 }};
 
 static component_context_menu_t file_management_archive_context_menu = { .list = {
-    { .text = "Show entry properties",            .action = show_properties },
-    { .text = "Extract selected entry",           .action = extract_entry },
+    { .text = "Show entry properties", .text_es = "Ver propiedades",            .action = show_properties },
+    { .text = "Extract selected entry", .text_es = "Extraer selección",           .action = extract_entry },
     { .text = "Show file size",                   .action = toggle_file_size },
     { .text = "" },
-    { .text = "Set current directory as default", .action = set_default_directory },
+    { .text = "Set current directory as default", .text_es = "Usar como carpeta inicial", .action = set_default_directory },
     { .text = fm_dir_label },   /* default directory (info only) — sits below the setting */
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -1338,17 +1339,17 @@ static component_context_menu_t file_management_archive_context_menu = { .list =
    and (for ROMs) per-game details. Non-ROM contexts use the variant without
    "Game details". */
 static component_context_menu_t extra_context_menu = { .list = {
-    { .text = "Menu Settings",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SETTINGS_EDITOR) },
-    { .text = "Menu Information", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CREDITS) },
-    { .text = "Hardware",         .submenu = &hardware_context_menu },
-    { .text = "Game details",     .action = open_game_settings },
+    { .text = "Menu Settings", .text_es = "Ajustes del menú",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SETTINGS_EDITOR) },
+    { .text = "Menu Information", .text_es = "Información del menú", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CREDITS) },
+    { .text = "Hardware", .text_es = "Hardware",         .submenu = &hardware_context_menu },
+    { .text = "Game details", .text_es = "Detalles del juego",     .action = open_game_settings },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static component_context_menu_t extra_norom_context_menu = { .list = {
-    { .text = "Menu Settings",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SETTINGS_EDITOR) },
-    { .text = "Menu Information", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CREDITS) },
-    { .text = "Hardware",         .submenu = &hardware_context_menu },
+    { .text = "Menu Settings", .text_es = "Ajustes del menú",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SETTINGS_EDITOR) },
+    { .text = "Menu Information", .text_es = "Información del menú", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CREDITS) },
+    { .text = "Hardware", .text_es = "Hardware",         .submenu = &hardware_context_menu },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1498,7 +1499,7 @@ static void folder_fav_cancel(menu_t *menu) {
    title and bar sit with even padding instead of the text floating low. */
 static void folder_fav_popup_draw(void) {
     float prog = folder_fav_total > 0 ? (float)folder_fav_done / (float)folder_fav_total : 0.0f;
-    char *title = folder_fav_add ? "Favoriting folder\nB: Cancel" : "Unfavoriting folder\nB: Cancel";
+    char *title = folder_fav_add ? UI("Favoriting folder\nB: Cancel", "Añadiendo a favoritos\nB: Cancelar") : UI("Unfavoriting folder\nB: Cancel", "Quitando de favoritos\nB: Cancelar");
     int nbytes = (int)strlen(title);
 
     rdpq_paragraph_t *p = rdpq_paragraph_build(&(rdpq_textparms_t) {
@@ -1535,7 +1536,7 @@ static void folder_fav_popup_draw(void) {
 static void fcopy_popup_draw(void) {
     float prog = fcopy_total > 0 ? (float)fcopy_done / (float)fcopy_total : 0.0f;
     char title[300];
-    snprintf(title, sizeof(title), "Copying %s\nB: Cancel", fop_name);
+    snprintf(title, sizeof(title), UI("Copying %s\nB: Cancel", "Copiando %s\nB: Cancelar"), fop_name);
     int nbytes = (int)strlen(title);
 
     rdpq_paragraph_t *p = rdpq_paragraph_build(&(rdpq_textparms_t) {
@@ -1573,21 +1574,21 @@ static void fcopy_popup_draw(void) {
    Browser entry — we're already in the browser). */
 static component_context_menu_t more_rom_context_menu = {
     .list = {
-        { .text = "Launch",               .action = launch_game },
+        { .text = "Launch", .text_es = "Jugar",               .action = launch_game },
         { .text = fav_toggle_label,       .action = toggle_favorite },
-        { .text = "Fav inside folder",    .action = fav_inside_folder },    /* targets the CURRENT folder (you're inside it) */
-        { .text = "Unfav inside folder",  .action = unfav_inside_folder },
+        { .text = "Fav inside folder", .text_es = "Añadir carpeta a favoritos",    .action = fav_inside_folder },    /* targets the CURRENT folder (you're inside it) */
+        { .text = "Unfav inside folder", .text_es = "Quitar carpeta de favoritos",  .action = unfav_inside_folder },
         /* "Link disc (64DD)" (the ROM->disc grid picker, link_disc.c DISC mode) is RETIRED for
            now per user: disc linking is done disc-side via the cart-picker instead. The picker
            code is kept in link_disc.c for the future (someone may want it).
         { .text = "Link disc (64DD)",     .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_LINK_DISC) }, */
         { .text = "" },                   /* separator row */
-        { .text = "Game Look",            .submenu = &presents_as_parent_context_menu },
+        { .text = "Game Look", .text_es = "Imágenes del juego",            .submenu = &presents_as_parent_context_menu },
         { .text = "" },                   /* separator row */
         { .text = "Extra",                .submenu = &extra_context_menu },
         { .text = "" },                   /* separator row */
-        { .text = "History",              .submenu = &history_popup_menu },
-        { .text = "File management",      .submenu = &file_management_context_menu },
+        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
+        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -1596,15 +1597,15 @@ static component_context_menu_t more_rom_context_menu = {
    favoritable just like a ROM (toggle_favorite stores BOOKKEEPING_TYPE_DISK). */
 static component_context_menu_t more_disk_context_menu = {
     .list = {
-        { .text = "Launch",               .action = disk_launch_action },
+        { .text = "Launch", .text_es = "Jugar",               .action = disk_launch_action },
         { .text = fav_toggle_label,       .action = toggle_favorite },
-        { .text = "Fav inside folder",    .action = fav_inside_folder },
-        { .text = "Unfav inside folder",  .action = unfav_inside_folder },
+        { .text = "Fav inside folder", .text_es = "Añadir carpeta a favoritos",    .action = fav_inside_folder },
+        { .text = "Unfav inside folder", .text_es = "Quitar carpeta de favoritos",  .action = unfav_inside_folder },
         { .text = "" },                   /* separator row */
         { .text = "Extra",                .submenu = &extra_context_menu },
         { .text = "" },                   /* separator row */
-        { .text = "History",              .submenu = &history_popup_menu },
-        { .text = "File management",      .submenu = &file_management_context_menu },
+        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
+        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -1613,14 +1614,14 @@ static component_context_menu_t more_disk_context_menu = {
    The folder-wide favourite actions sit at the top and only act on directories. */
 static component_context_menu_t more_context_menu = {
     .list = {
-        { .text = "Fav inside folder",    .action = fav_inside_folder },
-        { .text = "Unfav inside folder",  .action = unfav_inside_folder },
+        { .text = "Fav inside folder", .text_es = "Añadir carpeta a favoritos",    .action = fav_inside_folder },
+        { .text = "Unfav inside folder", .text_es = "Quitar carpeta de favoritos",  .action = unfav_inside_folder },
         { .text = pin_toggle_label,       .action = toggle_pin_folder },
         { .text = "" },                   /* separator row */
         { .text = "Extra",                .submenu = &extra_norom_context_menu },
         { .text = "" },                   /* separator row */
-        { .text = "History",              .submenu = &history_popup_menu },
-        { .text = "File management",      .submenu = &file_management_context_menu },
+        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
+        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -1629,14 +1630,14 @@ static component_context_menu_t more_archive_context_menu = {
     .list = {
         { .text = "Extra",                .submenu = &extra_norom_context_menu },
         { .text = "" },                   /* separator row */
-        { .text = "History",              .submenu = &history_popup_menu },
-        { .text = "File management",      .submenu = &file_management_archive_context_menu },
+        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
+        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_archive_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
 static void update_file_size_label(menu_t *menu) {
-    const char *label = menu->settings.show_file_size ? "Hide file size" : "Show file size";
+    const char *label = menu->settings.show_file_size ? UI("Hide file size", "Ocultar tamaño") : UI("Show file size", "Mostrar tamaño");
     for (int i = 0; file_management_context_menu.list[i].text != NULL; i++) {
         if (file_management_context_menu.list[i].action == toggle_file_size) {
             file_management_context_menu.list[i].text = label; break;
@@ -1735,8 +1736,8 @@ static void draw_file_popup(menu_t *menu) {
         if (link_pick_active) {
             /* Link-pick banner replaces the breadcrumb: what we're pairing + which type to pick. */
             char banner[96];
-            snprintf(banner, sizeof banner, "LINK %s -> pick its %s",
-                     link_pick_name, link_pick_src_is_disc ? "base ROM" : "disc");
+            snprintf(banner, sizeof banner, UI("LINK %s -> pick its %s", "VINCULAR %s -> elige su %s"),
+                     link_pick_name, link_pick_src_is_disc ? UI("base ROM", "ROM base") : UI("disc", "disco"));
             rdpq_text_print(
                 &(rdpq_textparms_t){ .style_id = STL_YELLOW, .width = rw, .align = ALIGN_LEFT, .wrap = WRAP_ELLIPSES },
                 FNT_DEFAULT, rx, hy, banner);
@@ -1766,7 +1767,7 @@ static void draw_file_popup(menu_t *menu) {
     if (n <= 0) {
         rdpq_text_print(
             &(rdpq_textparms_t){ .style_id = STL_GRAY, .width = rw, .align = ALIGN_LEFT },
-            FNT_DEFAULT, rx, list_top + POPUP_LINE_H - 4, "Empty directory");
+            FNT_DEFAULT, rx, list_top + POPUP_LINE_H - 4, UI("Empty directory", "Carpeta vacía"));
     } else {
         /* Selected-row highlight (drawn first, so text sits on top). */
         int sel_row = menu->browser.selected - popup_scroll;
@@ -1841,19 +1842,19 @@ static void draw_file_popup(menu_t *menu) {
     if (link_pick_active) {
         /* Link-pick: A links the complementary-type file (or opens folders), B goes up, Z cancels. */
         const char *a;
-        if (et == ENTRY_TYPE_DIR || et == ENTRY_TYPE_ARCHIVE) a = "A: Open";
-        else if (link_pick_src_is_disc ? (et == ENTRY_TYPE_ROM) : (et == ENTRY_TYPE_DISK)) a = "A: Link";
+        if (et == ENTRY_TYPE_DIR || et == ENTRY_TYPE_ARCHIVE) a = UI("A: Open", "A: Abrir");
+        else if (link_pick_src_is_disc ? (et == ENTRY_TYPE_ROM) : (et == ENTRY_TYPE_DISK)) a = UI("A: Link", "A: Vincular");
         else a = "";
-        ui_components_actions_bar_buttons_draw(a, "B: Up", "", "C: Scroll", "Z: Cancel");
+        ui_components_actions_bar_buttons_draw(a, UI("B: Up", "B: Subir"), "", UI("C: Scroll", "C: Avanzar"), UI("Z: Cancel", "Z: Cancelar"));
         return;
     }
     bool over_rom = (et == ENTRY_TYPE_ROM);
     /* A boots ROMs/disks/emulators ("Launch") but only opens folders and other files. */
     bool launches = over_rom || et == ENTRY_TYPE_DISK || et == ENTRY_TYPE_EMULATOR;
     if (over_rom) {
-        ui_components_actions_bar_buttons_draw("A: Launch", "B: Fav (hold)", "S: Grid", "C: Scroll", "Z: Menu");
+        ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Fav (hold)", "B: Fav. (mant.)"), UI("S: Grid", "S: Galería"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
     } else {
-        ui_components_actions_bar_buttons_draw(launches ? "A: Launch" : "A: Open", "B: Up", "S: Grid", "C: Scroll", "Z: Menu");
+        ui_components_actions_bar_buttons_draw(launches ? UI("A: Launch", "A: Jugar") : UI("A: Open", "A: Abrir"), UI("B: Up", "B: Subir"), UI("S: Grid", "S: Galería"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
     }
 }
 
@@ -1925,7 +1926,7 @@ static void process (menu_t *menu) {
                 if (menu->actions.options) { cancel_link_pick(); sound_play_effect(SFX_EXIT); return; }
                 if (menu->actions.back) {
                     if (!browser_at_root(menu)) {
-                        if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open last directory"); }
+                        if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior.")); }
                         else popup_scroll = 0;
                         sound_play_effect(SFX_EXIT);
                     }
@@ -1934,11 +1935,11 @@ static void process (menu_t *menu) {
                 if (menu->actions.enter && menu->browser.entry) {
                     int t = menu->browser.entry->type;
                     if (t == ENTRY_TYPE_DIR) {
-                        if (push_directory(menu, menu->browser.entry->name, false)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open next directory"); }
+                        if (push_directory(menu, menu->browser.entry->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
                         else popup_scroll = 0;
                         sound_play_effect(SFX_ENTER);
                     } else if (t == ENTRY_TYPE_ARCHIVE) {
-                        if (push_directory(menu, menu->browser.entry->name, true)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open file archive"); }
+                        if (push_directory(menu, menu->browser.entry->name, true)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
                         sound_play_effect(SFX_ENTER);
                     } else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) {
                         finish_link_pick(menu);
@@ -1997,6 +1998,7 @@ static void process (menu_t *menu) {
                        must take priority over b_skip_release, otherwise the very
                        first sweep after opening the popup would be discarded. */
                     mark_range_favorite(menu, pop_multi_lo, pop_multi_hi, pop_multi_add);
+                    rumble_favorite();
                     bookkeeping_save(&menu->bookkeeping);
                     sound_play_effect(SFX_ENTER);
                     pop_multi = false;
@@ -2017,7 +2019,7 @@ static void process (menu_t *menu) {
                         }
                     } else {
                         root_b_primed = false;
-                        if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open last directory"); }
+                        if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior.")); }
                         sound_play_effect(SFX_EXIT);
                     }
                     b_hold = 0;
@@ -2031,11 +2033,11 @@ static void process (menu_t *menu) {
                 entry_t *e = menu->browser.entry;
                 switch (e->type) {
                     case ENTRY_TYPE_DIR:
-                        if (push_directory(menu, e->name, false)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open next directory"); }
+                        if (push_directory(menu, e->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
                         else popup_scroll = 0;
                         sound_play_effect(SFX_ENTER); break;
                     case ENTRY_TYPE_ARCHIVE:
-                        if (push_directory(menu, e->name, true)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open file archive"); }
+                        if (push_directory(menu, e->name, true)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
                         sound_play_effect(SFX_ENTER); break;
                     case ENTRY_TYPE_ROM:      launch_game(menu, NULL); sound_play_effect(SFX_LAUNCH); break;
                     case ENTRY_TYPE_DISK:     launch_disk(menu); break;
@@ -2129,7 +2131,7 @@ static void process (menu_t *menu) {
         if (!entry_favoritable) {
             if (pop_directory(menu)) {
                 menu->browser.valid = false;
-                menu_show_error(menu, "Couldn't open last directory");
+                menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior."));
             }
             sound_play_effect(SFX_EXIT);
             b_hold = 0;
@@ -2172,9 +2174,9 @@ static void process (menu_t *menu) {
             /* Link-pick mode: navigate freely; A on the complementary-type file links + boots. */
             int t = menu->browser.entry->type;
             if (t == ENTRY_TYPE_DIR) {
-                if (push_directory(menu, menu->browser.entry->name, false)) { menu->browser.valid = false; menu_show_error(menu, "Couldn't open next directory"); }
+                if (push_directory(menu, menu->browser.entry->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
             } else if (t == ENTRY_TYPE_ARCHIVE) {
-                if (push_directory(menu, menu->browser.entry->name, true))  { menu->browser.valid = false; menu_show_error(menu, "Couldn't open file archive"); }
+                if (push_directory(menu, menu->browser.entry->name, true))  { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
             } else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) {
                 finish_link_pick(menu);
             } else {
@@ -2196,7 +2198,7 @@ static void process (menu_t *menu) {
                     popup_return_pending = false;
                     if (push_directory(menu, menu->browser.entry->name, true)) {
                         menu->browser.valid = false;
-                        menu_show_error(menu, "Couldn't open file archive");
+                        menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido."));
                     }
                     break;
                 case ENTRY_TYPE_ARCHIVED:
@@ -2206,7 +2208,7 @@ static void process (menu_t *menu) {
                     popup_return_pending = false;
                     if (push_directory(menu, menu->browser.entry->name, false)) {
                         menu->browser.valid = false;
-                        menu_show_error(menu, "Couldn't open next directory");
+                        menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta."));
                     }
                     break;
                 case ENTRY_TYPE_DISK:
@@ -2288,6 +2290,7 @@ static void process (menu_t *menu) {
                        fast-scroll marks every skipped entry, not just the endpoint. */
                     mark_range_favorite(menu, sel_before_nav, menu->browser.selected, b_multi_add);
                     if (fav_dirty && !was_dirty) {
+                        rumble_favorite();
                         sound_play_effect(SFX_SETTING);
                     }
                 }
@@ -2311,6 +2314,7 @@ static void process (menu_t *menu) {
                             is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM);
                     }
                     path_free(fav_path);
+                    rumble_favorite();
                     fav_dirty = true;
                     sound_play_effect(SFX_ENTER);
                 }
@@ -2327,7 +2331,7 @@ static void process (menu_t *menu) {
                 if (!browser_at_root(menu)) {
                     if (pop_directory(menu)) {
                         menu->browser.valid = false;
-                        menu_show_error(menu, "Couldn't open last directory");
+                        menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior."));
                     }
                     sound_play_effect(SFX_EXIT);
                 }
@@ -2346,7 +2350,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (kb_mode) {
         view_games_grid_draw_background(menu, d);
         kb_popup_draw();
-        ui_components_actions_bar_buttons_draw("A: Select", "B: Delete", "S: OK", "", "Z: Cancel");
+        ui_components_actions_bar_buttons_draw(UI("A: Select", "A: Elegir"), UI("B: Delete", "B: Borrar"), UI("S: OK", "S: Aceptar"), "", UI("Z: Cancel", "Z: Cancelar"));
         rdpq_detach_show();
         return;
     }
@@ -2414,13 +2418,13 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (menu->browser.entry) {
         switch (menu->browser.entry->type) {
-            case ENTRY_TYPE_DIR:    action = "A: Enter"; break;
-            case ENTRY_TYPE_ROM:    action = "A: More";  break;
+            case ENTRY_TYPE_DIR:    action = UI("A: Enter", "A: Entrar"); break;
+            case ENTRY_TYPE_ROM:    action = UI("A: More", "A: Más");  break;
             case ENTRY_TYPE_DISK:   action = "A: Info";  break;
-            case ENTRY_TYPE_IMAGE:  action = "A: Show";  break;
-            case ENTRY_TYPE_TEXT:   action = "A: View";  break;
-            case ENTRY_TYPE_MUSIC:  action = "A: Play";  break;
-            case ENTRY_TYPE_ARCHIVE:action = "A: Open";  break;
+            case ENTRY_TYPE_IMAGE:  action = UI("A: Show", "A: Ver");  break;
+            case ENTRY_TYPE_TEXT:   action = UI("A: View", "A: Ver");  break;
+            case ENTRY_TYPE_MUSIC:  action = UI("A: Play", "A: Reproducir");  break;
+            case ENTRY_TYPE_ARCHIVE:action = UI("A: Open", "A: Abrir");  break;
             default:                action = "A: Info";  break;
         }
     }
@@ -2430,8 +2434,8 @@ static void draw (menu_t *menu, surface_t *d) {
     if (link_pick_active && menu->browser.entry) {
         /* In link-pick mode the A hint depends on the highlighted entry. */
         int t = menu->browser.entry->type;
-        if (t == ENTRY_TYPE_DIR || t == ENTRY_TYPE_ARCHIVE) act = "A: Enter";
-        else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) act = "A: Link";
+        if (t == ENTRY_TYPE_DIR || t == ENTRY_TYPE_ARCHIVE) act = UI("A: Enter", "A: Entrar");
+        else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) act = UI("A: Link", "A: Vincular");
         else act = "";
     }
 
@@ -2441,8 +2445,8 @@ static void draw (menu_t *menu, surface_t *d) {
         menu_font_style_t top_style;
         if (link_pick_active) {
             snprintf(display_path, sizeof(display_path),
-                     "LINK  %s  ->  open its %s   (A: link & boot,  Z: cancel)",
-                     link_pick_name, link_pick_src_is_disc ? "base ROM" : "disc");
+                     UI("LINK  %s  ->  open its %s   (A: link & boot,  Z: cancel)", "Vincula %s con su %s (A: jugar, Z: cancelar)"),
+                     link_pick_name, link_pick_src_is_disc ? UI("base ROM", "ROM base") : UI("disc", "disco"));
             top_style = STL_YELLOW;
         } else {
             char *rest = strip_fs_prefix(path_get(menu->browser.directory));
@@ -2484,9 +2488,9 @@ static void draw (menu_t *menu, surface_t *d) {
         rdpq_text_print(&p, FNT_DEFAULT, ab_x,           ab_y, act);
         p.align = ALIGN_CENTER;
         rdpq_text_print(&p, FNT_DEFAULT, ab_x + sec,     ab_y,
-            link_pick_active ? "" : (can_favorite ? "S: Launch" : "S: More"));
+            link_pick_active ? "" : (can_favorite ? UI("S: Launch", "S: Jugar") : UI("S: More", "S: Más")));
         rdpq_text_print(&p, FNT_DEFAULT, ab_x + 2 * sec, ab_y,
-            link_pick_active ? "Z: Cancel" : "Z: Grid");
+            link_pick_active ? UI("Z: Cancel", "Z: Cancelar") : UI("Z: Grid", "Z: Galería"));
         p.align = ALIGN_RIGHT;
         rdpq_text_print(&p, FNT_DEFAULT, ab_x + 3 * sec, ab_y, "C \xE2\x96\xB2\xE2\x96\xBC");
     }
@@ -2565,7 +2569,7 @@ void view_browser_init (menu_t *menu) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
             if (load_directory(menu)) {
-                menu_show_error(menu, "Error while opening initial directory");
+                menu_show_error(menu, UI("Error while opening initial directory", "No se pudo abrir la carpeta inicial."));
             } else {
                 menu->browser.valid = true;
             }
@@ -2577,7 +2581,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Error while navigating to file");
+            menu_show_error(menu, UI("Error while navigating to file", "No se pudo acceder al archivo."));
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
@@ -2586,7 +2590,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(menu, "Error while reloading current directory");
+            menu_show_error(menu, UI("Error while reloading current directory", "No se pudo volver a leer la carpeta."));
             menu->browser.valid = false;
         }
     }

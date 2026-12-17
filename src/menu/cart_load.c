@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file cart_load.c
  * @brief Cart loading functions
@@ -71,21 +72,21 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
  */
 char *cart_load_convert_error_message (cart_load_err_t err) {
     switch (err) {
-        case CART_LOAD_OK: return "Cart load OK";
-        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "Error occured during ROM loading";
-        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "Error occured during save loading";
-        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "Error occured during boot mode setting";
-        case CART_LOAD_ERR_64DD_PRESENT: return "64DD accessory is connected to the N64";
-        case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "Required 64DD IPL file was not found";
-        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "Error occurred during 64DD IPL loading";
-        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "Error occurred during 64DD disk loading";
-        case CART_LOAD_ERR_EMU_NOT_FOUND: return "Required emulator file was not found";
-        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "Error occurred during emulator ROM loading";
-        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "Error occurred during emulated ROM loading";
-        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "Couldn't create saves subdirectory";
-        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "Mandatory Expansion Pak accessory was not found";
-        case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart doesn't support required functionality";
-        default: return "Unknown error [CART_LOAD]";
+        case CART_LOAD_OK: return UI("Cart load OK", "Carga completada");
+        case CART_LOAD_ERR_ROM_LOAD_FAIL: return UI("Error occured during ROM loading", "Error al cargar la ROM");
+        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return UI("Error occured during save loading", "Error al cargar la partida");
+        case CART_LOAD_ERR_BOOT_MODE_FAIL: return UI("Error occured during boot mode setting", "Error al configurar el arranque");
+        case CART_LOAD_ERR_64DD_PRESENT: return UI("64DD accessory is connected to the N64", "Hay un 64DD conectado a la N64");
+        case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return UI("Required 64DD IPL file was not found", "Falta el archivo IPL de 64DD");
+        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return UI("Error occurred during 64DD IPL loading", "Error al cargar el IPL de 64DD");
+        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return UI("Error occurred during 64DD disk loading", "Error al cargar el disco de 64DD");
+        case CART_LOAD_ERR_EMU_NOT_FOUND: return UI("Required emulator file was not found", "Falta el archivo del emulador");
+        case CART_LOAD_ERR_EMU_LOAD_FAIL: return UI("Error occurred during emulator ROM loading", "Error al cargar la ROM del emulador");
+        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return UI("Error occurred during emulated ROM loading", "Error al cargar la ROM emulada");
+        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return UI("Couldn't create saves subdirectory", "No se pudo crear la carpeta de partidas");
+        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return UI("Mandatory Expansion Pak accessory was not found", "Este juego necesita un Expansion Pak");
+        case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return UI("Your flashcart doesn't support required functionality", "El cartucho no admite esta función");
+        default: return UI("Unknown error [CART_LOAD]", "Error desconocido [CART_LOAD]");
     }
 }
 

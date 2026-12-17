@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
@@ -68,7 +69,8 @@ void adjust_rtc_time( struct tm *t, int incr ) {
  * @param selected_field The field currently selected for editing (year, month, day, etc.).
  */
 void rtc_ui_component_editdatetime_draw ( struct tm t, rtc_field_t selected_field ) {
-    static const char *hdrs[7] = { "YYYY", "MM", "DD", "hh", "mm", "ss", "DoW" };
+    const char *hdrs[7] = { UI("YYYY", "AAAA"), "MM", "DD", "hh", "mm", "ss", UI("DoW", "Día") };
+    static const char *const days_es[7] = {"Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"};
     char vals[7][6];
     snprintf(vals[0], sizeof(vals[0]), "%04d", CLAMP(t.tm_year + 1900, YEAR_MIN, YEAR_MAX));
     snprintf(vals[1], sizeof(vals[1]), "%02d", CLAMP(t.tm_mon + 1, 1, 12));
@@ -76,11 +78,11 @@ void rtc_ui_component_editdatetime_draw ( struct tm t, rtc_field_t selected_fiel
     snprintf(vals[3], sizeof(vals[3]), "%02d", CLAMP(t.tm_hour, 0, 23));
     snprintf(vals[4], sizeof(vals[4]), "%02d", CLAMP(t.tm_min, 0, 59));
     snprintf(vals[5], sizeof(vals[5]), "%02d", CLAMP(t.tm_sec, 0, 59));
-    snprintf(vals[6], sizeof(vals[6]), "%s", DAYS_OF_WEEK[CLAMP(t.tm_wday, 0, 6)]);
+    snprintf(vals[6], sizeof(vals[6]), "%s", UI(DAYS_OF_WEEK, days_es)[CLAMP(t.tm_wday, 0, 6)]);
 
     /* Self-contained popup: a rainbow-rimmed box holding the 7 fields and the
        control hints, sized snugly to the content (no full-screen takeover). */
-    const int n = 7, col_w = 48, pad = 18, line_h = 16, gap = 12;
+    const int n = 7, col_w = 60, pad = 22, line_h = 20, gap = 12;
     int box_w = n * col_w + pad * 2;
     int box_h = pad + line_h * 2 /* header + value */ + gap + line_h * 2 /* 2 hint lines */ + pad;
 
@@ -108,8 +110,8 @@ void rtc_ui_component_editdatetime_draw ( struct tm t, rtc_field_t selected_fiel
 
     int hint_y = vy + line_h + gap;
     rdpq_textparms_t hp = { .width = box_w - pad * 2, .align = ALIGN_CENTER, .wrap = WRAP_NONE };
-    rdpq_text_print(&hp, FNT_DEFAULT, fx0, hint_y,          "Up/Down: Adjust   Left/Right: Field");
-    rdpq_text_print(&hp, FNT_DEFAULT, fx0, hint_y + line_h, "Z: Save   B: Back");
+    rdpq_text_print(&hp, FNT_DEFAULT, fx0, hint_y,          UI("Up/Down: Adjust   Left/Right: Field", "Arriba/abajo: ajustar   Izq./der.: campo"));
+    rdpq_text_print(&hp, FNT_DEFAULT, fx0, hint_y + line_h, UI("Z: Save   B: Back", "Z: Guardar   B: Volver"));
 }
 
 static void process (menu_t *menu) {
@@ -144,11 +146,11 @@ static void process (menu_t *menu) {
                 int res = settimeofday(&new_time, NULL);
 
                 if (res != 0) {
-                    menu_show_error(menu, "Failed to set RTC time");
+                    menu_show_error(menu, UI("Failed to set RTC time", "No se pudo ajustar el reloj."));
                 }
             }
             else {
-                menu_show_error(menu, "RTC is not writable");
+                menu_show_error(menu, UI("RTC is not writable", "No se puede modificar el reloj."));
             }
             is_editing_mode = false;
         }
@@ -168,20 +170,32 @@ static void draw (menu_t *menu, surface_t *d) {
         /* Compact popup instead of a full-screen panel. */
         if (menu->current_time >= 0) {
             ui_components_messagebox_draw(
-                "Real Time Clock\n"
+                UI(
+                   "Real Time Clock\n"
                 "\n"
                 "Current: %s"
                 "\n"
                 "A: Adjust    B: Back",
+                   "Reloj en tiempo real\n"
+                "\n"
+                "Ahora: %s"
+                "\n"
+                "A: Ajustar    B: Volver"),
                 ctime(&menu->current_time)
             );
         } else {
             ui_components_messagebox_draw(
-                "Real Time Clock\n"
+                UI(
+                   "Real Time Clock\n"
                 "\n"
                 "This cart has no real time clock.\n"
                 "\n"
-                "B: Back"
+                "B: Back",
+                   "Reloj en tiempo real\n"
+                "\n"
+                "Este cartucho no tiene reloj.\n"
+                "\n"
+                "B: Volver")
             );
         }
     } else {

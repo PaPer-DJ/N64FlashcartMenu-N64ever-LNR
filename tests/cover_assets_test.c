@@ -88,5 +88,5 @@ int main(int argc, char **argv) {
     }
     printf("Verified identical native pixels for %d sprites in both lanes, %d visible, %d fronts, maximum N64 scratch %d/%zu bytes\n",
            argc-1, visible, fronts, peak, sizeof(scratch));
-    assert(argc-1 == 3160 && visible == argc-1 && fronts > 0);
+    assert(argc-1 == 2759 && visible == argc-1 && fronts == 765);
 }

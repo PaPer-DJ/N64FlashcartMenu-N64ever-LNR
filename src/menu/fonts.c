@@ -5,10 +5,14 @@
 #include "utils/fs.h"
 
 
-#define FONT_MODERN  "rom:/PixelMplus12-Bold.font64"   /* default: modern pixel font */
-#define FONT_CLASSIC "rom:/Firple-Bold.font64"         /* fallback / compatibility   */
+#define FONT_MODERN  "rom:/PixelMplus12-Bold.font64"   /* optional medium Pixel font */
+#define FONT_CLASSIC "rom:/Firple-Bold.font64"         /* default since beta 4       */
 
 static rdpq_font_t *current_font = NULL;
+static rdpq_font_t *pixel_ui;
+bool fonts_is_pixel(void) { return pixel_ui != NULL; }
+static unsigned revision;
+unsigned fonts_revision(void) { return revision; }
 static char         custom_path[256] = "";   /* SD override (menu/custom.font64), if any */
 
 static rdpq_font_t *build_font (bool use_legacy) {
@@ -34,6 +38,14 @@ static rdpq_font_t *build_font (bool use_legacy) {
         rdpq_font_style(font, STL_RAINBOW_BASE + i, &((rdpq_fontstyle_t) { .color = RGBA32(0xFF, 0xFF, 0xFF, 0xFF) }));
     }
 
+    rdpq_font_style(font, STL_KEY_INK, &((rdpq_fontstyle_t) { .color = RGBA32(15, 25, 45, 255) }));
+    if (!strcmp(font_path, FONT_MODERN)) {
+        pixel_ui = rdpq_font_load("rom:/PixelUI.font64");
+        rdpq_font_style(pixel_ui, STL_DEFAULT, &((rdpq_fontstyle_t){ .color = RGBA32(255,255,255,255) }));
+        rdpq_font_style(pixel_ui, STL_KEY_INK, &((rdpq_fontstyle_t){ .color = RGBA32(15,25,45,255) }));
+        rdpq_text_register_font(FNT_PIXEL_UI, pixel_ui);
+    }
+    ++revision;  /* A reload may reuse the old font address. */
     return font;
 }
 
@@ -60,8 +72,13 @@ void fonts_reload (bool use_legacy_font) {
        the current font first, then register the replacement and free the old one. */
     rdpq_font_t *old = current_font;
     rdpq_text_unregister_font(FNT_DEFAULT);
+    if (pixel_ui) {
+        rdpq_text_unregister_font(FNT_PIXEL_UI);
+        rdpq_font_free(pixel_ui);
+        pixel_ui = NULL;
+    }
     /* Free the outgoing font BEFORE loading the replacement. Loading first holds
-       both fonts in RAM at once (~660 KB peak), which OOMs the asset loader under
+       both fonts in RAM at once (more than 1 MB), which OOMs the asset loader under
        heavy-favorites memory pressure (the crash seen toggling at 946 favorites).
        No text is drawn between here and the re-register below, so FNT_DEFAULT may
        be briefly empty. */

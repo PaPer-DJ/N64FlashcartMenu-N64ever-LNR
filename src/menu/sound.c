@@ -9,6 +9,7 @@
 #include <libdragon.h>
 #include "mp3_player.h"
 #include "sound.h"
+#include "rumble.h"
 #include "utils/fs.h"
 
 #define SOUNDS_SD_DIRECTORY "menu/n64ever/audio"
@@ -133,6 +134,7 @@ void sound_use_sfx(bool state) {
  * @param sfx The sound effect to play.
  */
 void sound_play_effect(sound_effect_t sfx) {
+    rumble_cue(sfx);   /* Dispatch even when the audio mixer is muted. */
     if(sfx_enabled) {
         switch (sfx) {
             case SFX_CURSOR:

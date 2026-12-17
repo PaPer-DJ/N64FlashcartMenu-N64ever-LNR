@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file text_viewer.c
  * @brief Text Viewer component implementation
@@ -104,8 +105,11 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "^%02XUp / Down: Scroll^00\n"
+        UI(
+           "^%02XUp / Down: Scroll^00\n"
         "B: Back",
+           "^%02XArriba / abajo: desplazar^00\n"
+        "B: Volver"),
         text->vertical_scroll_possible ? STL_DEFAULT : STL_GRAY
     );
 
@@ -135,7 +139,7 @@ static void deinit (void) {
  */
 void view_text_viewer_init (menu_t *menu) {
     if ((text = calloc(1, sizeof(text_file_t))) == NULL) {
-        return menu_show_error(menu, "Couldn't allocate memory for the text file");
+        return menu_show_error(menu, UI("Couldn't allocate memory for the text file", "Memoria insuficiente para el texto."));
     }
 
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
@@ -144,40 +148,40 @@ void view_text_viewer_init (menu_t *menu) {
 
     if (text->f == NULL) {
         deinit();
-        return menu_show_error(menu, "Couldn't open text file");
+        return menu_show_error(menu, UI("Couldn't open text file", "No se pudo abrir el texto."));
     }
 
     struct stat st;
     if (fstat(fileno(text->f), &st)) {
         deinit();
-        return menu_show_error(menu, "Couldn't get text file size");
+        return menu_show_error(menu, UI("Couldn't get text file size", "No se pudo leer el tamaño del archivo."));
     }
     text->length = st.st_size;
 
     if (text->length <= 0) {
         deinit();
-        return menu_show_error(menu, "Text file is empty");
+        return menu_show_error(menu, UI("Text file is empty", "El archivo está vacío."));
     }
 
     if (text->length > MAX_FILE_SIZE) {
         deinit();
-        return menu_show_error(menu, "Text file is too big to be displayed");
+        return menu_show_error(menu, UI("Text file is too big to be displayed", "Archivo demasiado grande para mostrarlo."));
     }
 
     if ((text->contents = malloc((text->length + 1) * sizeof(char))) == NULL) {
         deinit();
-        return menu_show_error(menu, "Couldn't allocate memory for the text file contents");
+        return menu_show_error(menu, UI("Couldn't allocate memory for the text file contents", "Memoria insuficiente para leer el texto."));
     }
 
     if (fread(text->contents, text->length, 1, text->f) != 1) {
         deinit();
-        return menu_show_error(menu, "Couldn't read text file contents");
+        return menu_show_error(menu, UI("Couldn't read text file contents", "No se pudo leer el archivo de texto."));
     }
     text->contents[text->length] = '\0';
 
     if (fclose(text->f)) {
         deinit();
-        return menu_show_error(menu, "Couldn't close text file");
+        return menu_show_error(menu, UI("Couldn't close text file", "No se pudo cerrar el archivo de texto."));
     }
     text->f = NULL;
 

@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include "views.h"
 #include "../sound.h"
 
@@ -20,7 +21,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (menu->error_message) {
         ui_components_messagebox_draw(menu->error_message);
     } else {
-        ui_components_messagebox_draw("Unspecified error");
+        ui_components_messagebox_draw(UI("Unspecified error", "Error sin especificar"));
     }
 
     rdpq_detach_show();
@@ -36,7 +37,7 @@ static void deinit (menu_t *menu) {
 void view_error_init (menu_t *menu) {
     if (menu->flashcart_err != FLASHCART_OK) {
         debugf(
-            "Flashcart error [%d]: %s\n",
+            UI("Flashcart error [%d]: %s\n", "Error del cartucho [%d]: %s\n"),
             menu->flashcart_err,
             flashcart_convert_error_message(menu->flashcart_err)
         );

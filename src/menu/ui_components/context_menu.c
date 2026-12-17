@@ -124,27 +124,65 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
     cm = get_current_submenu(cm);
 
     bool la = top->left_align;
+    bool pixel = fonts_is_pixel();
+    int face = fonts_ui();
+    int pitch_adjust = TEXT_LINE_SPACING_ADJUST;
+    int max_width = la ? MESSAGEBOX_MAX_WIDTH : VISIBLE_AREA_WIDTH;
+    int first = 0, end = cm->row_count;
+    /* Keep dynamic filenames in the full font. The medium face has the
+       entire Latin-1 range, including ñ, accented vowels and inverted signs. */
+    #define MENU_LABEL(i) ((ui_spanish && cm->list[i].text_es) ? cm->list[i].text_es : cm->list[i].text)
+    if (pixel) {
+        max_width = VISIBLE_AREA_WIDTH - MESSAGEBOX_MARGIN - 8;
+        if (end > 15) face = FNT_DEFAULT;
+        for (int i = 0; i < end && face != FNT_DEFAULT; i++) {
+            const unsigned char *p = (const unsigned char *)MENU_LABEL(i);
+            int n = 0;
+            while (*p) {
+                if ((*p == 0xc3 && p[1] >= 0x80 && p[1] <= 0xbf) ||
+                    (*p == 0xc2 && p[1] >= 0xa0 && p[1] <= 0xbf)) {
+                    ++p;
+                } else if (*p < 32 || *p > 126) {
+                    face = FNT_DEFAULT;
+                    break;
+                }
+                ++p;
+                ++n;
+            }
+            if (n * 9 + 2 > max_width) face = FNT_DEFAULT;
+        }
+    }
+    /* Leave room for the bottom settings rows in both languages and fonts. */
+    if (end > 22) {
+        first = cm->row_selected - 11;
+        if (first < 0) first = 0;
+        if (first > end - 22) first = end - 22;
+        end = first + 22;
+    }
+    if (end - first == 22) pitch_adjust = -1;
 
     rdpq_paragraph_builder_begin(
         &(rdpq_textparms_t) {
-            .width        = la ? MESSAGEBOX_MAX_WIDTH : VISIBLE_AREA_WIDTH,
+            .width        = max_width,
             .height       = VISIBLE_AREA_HEIGHT,
             .align        = la ? ALIGN_LEFT : ALIGN_CENTER,
             .valign       = VALIGN_CENTER,
-            .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .wrap         = pixel ? WRAP_ELLIPSES : WRAP_NONE,
+            .line_spacing = pitch_adjust,
         },
-        FNT_DEFAULT,
+        face,
         NULL
     );
 
-    for (int i = 0; i < cm->row_count; i++) {
-        const char *text = cm->list[i].text;
+    for (int i = first; i < end; i++) {
+        const char *text = MENU_LABEL(i);
         rdpq_paragraph_builder_span(text, strlen(text));
-        if (cm->list[i + 1].text != NULL) {
+        if (i + 1 < end) {
             rdpq_paragraph_builder_newline();
         }
     }
 
+    #undef MENU_LABEL
     rdpq_paragraph_t *layout = rdpq_paragraph_builder_end();
 
     int width = layout->bbox.x1 - layout->bbox.x0 + MESSAGEBOX_MARGIN;
@@ -153,6 +191,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
        content is wider than this still size to fit; their labels are fixed, so no jitter. */
     if (width < 240) width = 240;
     int height = layout->bbox.y1 - layout->bbox.y0 + MESSAGEBOX_MARGIN;
+    if (pixel && height > VISIBLE_AREA_HEIGHT - 8) height = VISIBLE_AREA_HEIGHT - 8;
 
     /* The rainbow rim is drawn by ui_components_dialog_draw (shared by all dialogs). */
     ui_components_dialog_draw(width, height);
@@ -164,7 +203,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
        (bbox is float, so this faults as an FPU DIV0 exception). Skip the highlight. */
     if (layout->nlines > 0) {
         int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / layout->nlines;
-        int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected) * highlight_height);
+        int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected - first) * highlight_height);
 
         ui_components_box_draw(
             highlight_x0,
@@ -178,7 +217,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
     /* For left-aligned menus render text at the inner-left of the dialog box;
        for centered menus use the standard VISIBLE_AREA origin (text is
        self-centering via ALIGN_CENTER + the paragraph bbox offset). */
-    int render_x = la ? (dialog_x0 + MESSAGEBOX_MARGIN / 2) : VISIBLE_AREA_X0;
+    int render_x = la ? (dialog_x0 + MESSAGEBOX_MARGIN / 2) : DISPLAY_CENTER_X - max_width / 2;
 
     rdpq_paragraph_render(layout, render_x, VISIBLE_AREA_Y0);
 

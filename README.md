@@ -1,130 +1,110 @@
-# N64ever-LNR — LaNaveRETRO
+# N64ever-LNR · LaNaveRETRO
 
-![N64ever-LNR](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.0.0/screenshots/N64ever-LNR.png)
+![N64ever-LNR](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.1.0/screenshots/N64ever-LNR.png)
 
-**v1.0.0 · Estable / Stable · SummerCart64 FULL · Jumper Pak 4 MiB / Expansion Pak 8 MiB**
+**v1.1.0 estable / stable · SummerCart64 FULL · Jumper Pak 4 MB · Expansion Pak 8 MB**
 
-[English](#english) · **[Descargar / Download FULL SC64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.0.0/N64ever-LNR-v1.0.0-FULL-SC64.zip)** · [Notas / Release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0) · [Cambios / Changelog](CHANGELOG.md) · [Código completo / Full source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.0.0/N64ever-LNR-v1.0.0-source.tar.gz)
+**[Descargar / Download FULL SC64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-FULL-SC64.zip)** · [English](#english) · [Guía de uso](GUIA-1.1.0.md) · [Novedades / Release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0) · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-source.tar.gz)
 
-<img src="https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.0.0/screenshots/1.png" alt="Gallery" width="320"> <img src="https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.0.0/screenshots/2.png" alt="Gallery" width="320"> <img src="https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.0.0/screenshots/3.png" alt="Gallery" width="320">
+## ¡Qué bien le sienta una tele de tubo a la Nintendo 64!
 
-## ¡Ya tenemos la versión 1.0 para SummerCart64!
+A ver quién es el primero que enciende la consola para echar una partida y se queda un buen rato pasando de una caja a otra. 😄
 
-Si venís de la beta.3, activad el salvapantallas y mantened pulsados solo **L + R durante 1,5 segundos**. Arriba y abajo veréis las cajas 3D y, por el centro, los cartuchos 3D en sentido contrario. ¡Así me gusta mucho más! El menú elige entre **722 cajas y 429 cartuchos**. Si vais justos de RAM puede repetirse alguna imagen. Con **Favorite Screensaver** y una lista de favoritos, cada fila necesita al menos una imagen 3D de su tipo entre esos juegos.
+Si tenéis un **SummerCart64** y una **Nintendo 64** conectada a un CRT, probad el zoom **Extragrande** y pulsad **A** sobre uno de vuestros juegos favoritos. En mi tele de tubo **se ve de cojones**. Hemos aprovechado el ancho de la pantalla para que se luzca la portada y se pueda leer la ficha de un vistazo, dejando margen para que el televisor no se coma los botones.
 
-Y ya que estáis, echad un vistazo a **Extra → Menu Information**. Ahí encontraréis el nuevo logo, el enlace al fork de LaNaveRETRO y los créditos de todos los que han hecho posible el menú. Si activáis **Boot Splash**, veréis el mismo logo al encender la consola, incluso con el Jumper Pak.
+Desde el principio quería exprimir los **640 × 480** de la Nintendo 64 y gastar la menor RAM posible en cada carátula. ¿De qué me servía que se viese de lujo si al bajar dos filas se me quedaba el menú a pedales? Pues bien, ya he probado la 1.1.0 con el **Expansion Pak** y con el **Jumper Pak**. Y lo que más ilusión me hace es que podáis disfrutar de todo esto con los **4 MB de serie**.
 
-**¿Por qué aparece `v0.1.1-beta.4-r1-FULL` en los créditos?** Es la compilación que probé en la consola. La he publicado tal cual como **v1.0.0 estable** para que recibáis exactamente el mismo archivo.
+### Instalación en SummerCart64
 
-### La galería FULL con los 4 MB de serie de la Nintendo 64
+1. Descargad [N64ever-LNR-v1.1.0-FULL-SC64.zip](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-FULL-SC64.zip). Con la consola apagada, guardad una copia de `sc64menu.n64`, la carpeta `menu/` y vuestras partidas.
+2. Descomprimid el ZIP y copiad **solo `sc64menu.n64`** a la raíz de la microSD. Si actualizáis, conservad la carpeta `menu/`. Las imágenes ya van integradas.
+3. Expulsad la microSD de forma segura, ponedla en el SummerCart64 y encended la consola.
 
-Una de las cosas que más me gustan de N64ever es poder ir viendo las carátulas de los juegos mientras decido a qué echar una partida. Lo que me fastidiaba era bajar un par de páginas, volver hacia arriba y tener que esperar otra vez a que se cargasen las mismas carátulas. ¡Si acababa de pasar por ahí!
+En los créditos veréis **`v1.1.0-beta.4-FULL`**. Es el archivo que he probado en la consola y lo he publicado tal cual como **v1.1.0 estable**. Si ya tenéis esa compilación, podéis seguir usándola.
 
-Así que me puse a trastear con el menú en mi Nintendo 64 japonesa y mi SummerCart64. De ahí salió **N64ever-LNR**, el fork de LaNaveRETRO. Y si me llegáis a decir entonces lo bien que acabaría funcionando con el **Jumper Pak** de toda la vida, no me lo creo.
+### Del logo a vuestra primera partida
 
-### ¿Qué tal va en la consola?
+- **Al arrancar**, las cajas 3D pasan por arriba y por abajo y los cartuchos por el centro, detrás del logo de N64ever-LNR. Tocad el mando cuando queráis entrar. La primera pulsación solo quita la presentación.
+- **Si aún no hay favoritos ni bibliotecas fijadas**, veréis la guía en castellano e inglés. Pulsad **A** para cambiar de idioma. Con **Z** abrís el explorador, con **A** entráis en la carpeta y manteniendo **B** sobre un juego lo añadís a Favoritos. Volved con **START**.
+- **Si ya tenéis una colección**, podéis cambiar el idioma en **Z → Extra → Menu Settings → Language / Idioma**. La selección se guarda. Las 445 descripciones incluidas de los juegos siguen en inglés.
 
-**Con el Jumper Pak**, voy bajando de fila en fila y las carátulas ya están ahí cuando llego. Si mantengo pulsada la cruceta para irme unas cuantas páginas más abajo, sí que veo cómo van apareciendo unas antes que otras, pero cargan rapidísimo. Y en la vista de tres filas, por mucho que baje y vuelva a subir, ¡sigo teniendo las tres!
+| En la galería | Qué hace |
+|---|---|
+| Cruceta | Selecciona un juego. Su caja 3D se amplía al deteneros. |
+| A | Abre la ficha con la portada frontal. Pasad de un juego a otro con la cruceta. |
+| A en la ficha / B | Arranca el juego mostrando el cartucho 2D / vuelve a la galería. |
+| START | Lanza directamente el juego seleccionado. |
+| Z → Ajustes de galería → Zoom de selección | Normal, Medio, Grande o Extragrande. Grande viene de serie. |
+| Z → Extra → Ajustes del menú | Idioma, fuente, sonido, vibración, logo de inicio y salvapantallas. |
+| L + R durante 1,5 segundos | Activa el salvapantallas si está habilitado. Mantened solo esos dos botones. |
 
-**Con el Expansion Pak**, el menú vuela, literalmente. Las carátulas cargan enseguida y va todo tan fluido que tengo la sensación de estar navegando a **60 FPS estables** en todo momento.
+### Dónde se nota el cambio
 
-| | Jumper Pak · 4 MB | Expansion Pak · 8 MB |
+**La ficha.** El nuevo panel ocupa 568 × 392 píxeles. La galería queda oculta mientras consultáis el juego y la portada dispone de hasta 272 × 296 píxeles. La guía de abajo sigue a la vista. Los botones tienen los colores del mando y ya hay sitio de sobra entre A y B con ambas fuentes.
+
+**El mando.** Si tenéis un Rumble Pak o un mando compatible, probad a entrar en una carpeta, añadir un favorito y lanzar un juego. Cada acción se siente distinta. En **Vibración** podéis elegir entre No, Suave, Normal y Completa. En Completa vibra hasta al mover el cursor.
+
+**El primer arranque.** El menú viene en inglés y con la fuente Classic. De serie tendréis efectos de sonido y logo de inicio activados, música de fondo apagada, vibración Normal y salvapantallas al minuto. Podéis elegir Pixel a 16 puntos para el texto y 18 para la guía y los menús cortos. Si venís de otra versión, se conservan los ajustes compatibles. Para ver la presentación integrada, activad **Boot Splash** y desactivad **Custom Splash**.
+
+### Cómo conseguimos que las carátulas os sigan el ritmo
+
+Imaginaos que tenéis cinco juegos por fila y tres filas a la vista. Son **15 carátulas**. Si vais bajando, el menú aprovecha el tiempo que pasáis eligiendo juego para preparar las **cinco de abajo** y después las **cinco de arriba**. Al cambiar de dirección también cambia el orden de carga. Es la precarga o *prefetch* que estrenamos antes de la 1.0, y es lo que permite que la siguiente fila ya esté ahí cuando llegáis.
+
+El menú da prioridad al juego seleccionado y a las imágenes visibles. Si mantenéis pulsada la cruceta y saltáis varias filas, deja en segundo plano las que aún no se ven. Podéis ver los cartuchos vacíos un instante mientras se completa la nueva página. Al abrir el menú con Z, pausa la precarga.
+
+| | Jumper Pak · 4 MiB | Expansion Pak · 8 MiB |
 |---|---|---|
-| Al encender la consola | Muestra el logo si activáis Boot Splash. | Admite también una imagen personalizada con Custom Splash. |
-| Carátulas en memoria | Hasta 32 al tamaño que veis en la galería. La selección y el zoom usan la imagen original. | Hasta 48 imágenes originales. Cuando se llena la caché, las más lejanas dejan sitio a las siguientes. |
-| Al subir o bajar | Prepara una fila por encima y otra por debajo cuando hay memoria y tiempo. | Hace lo mismo y puede conservar más carátulas por si volvéis atrás. |
+| Qué se guarda en memoria | Hasta 32 copias al tamaño al que se dibujan. La selección y el zoom usan el original. | Hasta 48 originales. Al llenarse la caché, ceden sitio las imágenes más lejanas. |
+| Cómo aprovecha la RAM | Dos zonas de 50 KiB separan la imagen enfocada de la siguiente. Se reutiliza el espacio de las que salen de pantalla. | Conserva más imágenes al volver hacia atrás y comprueba el espacio contiguo disponible antes de cargar otra. |
+| Qué tal va en mi consola | De fila en fila, las carátulas ya están ahí cuando llego. Si bajo muy rápido, se van completando enseguida. | El menú vuela. Con el mando en la mano me da la sensación de ir a 60 FPS estables, sin haberlo medido con un contador. |
 
-El número de filas depende de la vista, el tamaño de las carátulas, su orientación y los títulos. En una cuadrícula de **5 × 3** veis 15 juegos. Mientras elegís uno, el menú puede dejar preparadas otras diez carátulas. Si vais bajando, empieza por las cinco de abajo. Si cambiáis de idea y volvéis hacia arriba, cambia la prioridad al momento.
+Son límites máximos. La cantidad que cabe depende del formato, la distribución y la memoria disponible. En una vista de 5 × 3 bastan 25 posiciones para tener la pantalla y las dos filas vecinas.
 
-### ¿Y de dónde ha salido tanta RAM?
+### ¿Cuánto espacio hemos ganado?
 
-Una de las cosas que más me sorprendió fue descubrir que, solo para ordenar los favoritos alfabéticamente, el menú se guardaba sitio para una segunda lista de 2.048 juegos. Al ordenarlos en la propia lista hemos recuperado **96 KiB**. Y al reducir de 116 a 20 bytes los datos que la galería guarda por juego, hemos recuperado **otros 192 KiB**.
+Las contraportadas apenas se leían incluso con el zoom al máximo. Hemos quitado las **401** y el archivo del menú ocupa **4,5 MiB menos** que en la 1.0. Las **2.759 imágenes restantes** conservan exactamente los mismos datos, con 765 portadas, 722 cajas 3D, 428 cartuchos 2D, 429 cartuchos 3D y 415 logotipos. Hay variantes regionales.
 
-Entre estos y el resto de cambios, la parte fija del menú ocupa **casi 583 KiB menos que en la beta.2**. Es un ahorro del **34,3 %**. En una consola con 4 MB, os podéis imaginar lo bien que nos viene ese espacio para las carátulas.
+En RAM, ordenar los favoritos sobre la propia lista ahorró **96 KiB** y compactar las 2.048 fichas internas recuperó **otros 192 KiB**. Con todos los cambios acumulados, la parte fija del programa ocupa **546 KiB menos que en la beta pública v0.1.1-beta.2**. Frente a la 1.0 crece unos 37 KiB con las nuevas funciones. [Cifras, comparaciones y pruebas](BUILD-VERSIONS.md#stable-110).
 
-Y aquí viene lo que para mí era fundamental. **Seguimos a 640 × 480 y conservamos las 3.160 imágenes originales de la versión FULL**, con la misma resolución y compresión. Hay 765 portadas frontales, además de contraportadas, cajas, cartuchos y logotipos. Todo viene integrado en el menú.
+[Guía de uso y ajustes](GUIA-1.1.0.md) · [Notas de la 1.1.0](RELEASE-NOTES.md#español) · [Volver a la 1.0](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0) · [Contadme qué tal os va](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues)
 
-[Novedades de la versión 1.0](RELEASE-NOTES.md#español) · [Cifras de memoria y pruebas](BUILD-VERSIONS.md#stable-100)
-
-### Cómo instalarlo en vuestro SummerCart64
-
-1. Descargad [N64ever-LNR-v1.0.0-FULL-SC64.zip](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.0.0/N64ever-LNR-v1.0.0-FULL-SC64.zip). Si ya tenéis la **beta.4-r1**, el archivo del menú es exactamente el mismo.
-2. Apagad la consola, sacad la microSD y haced una copia de seguridad de `sc64menu.n64`, la carpeta `menu/` y vuestras partidas.
-3. Descomprimid el ZIP y sustituid **solo** `sc64menu.n64` en la raíz de la tarjeta. Dejad el resto tal cual.
-4. Expulsad la microSD de forma segura, ponedla en el SummerCart64 y encended la consola.
-
-Para volver atrás, restaurad la copia del menú o descargad la [beta.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3). Esta edición FULL está pensada para SummerCart64. Por su tamaño, evitad usarla con un EverDrive-64 X-Series.
-
-### Un par de cosas que merece la pena probar
-
-- **Bajad varias filas y volved a subir.** Si abrís el menú con **Z**, se pausa la carga de carátulas. Al abrir una ficha con **A**, el menú lee la descripción de ese juego. Las 445 descripciones incluidas siguen ahí y vuestras fichas personalizadas tienen prioridad.
-- **Dejad el mando quieto.** Antes me llegó a saltar el salvapantallas en plena navegación. Ahora, si lo configuráis a un minuto, cuenta los 60 segundos desde que dejáis de tocar el mando. Si lo tenéis activado y queréis verlo sin esperar, mantened solo **L + R durante 1,5 segundos**.
-
-### Cómo empezó todo
-
-En la versión LITE me faltaban muchas carátulas. Con la primera FULL ya las tenía integradas, pero me encontré con un pantallazo azul por falta de memoria incluso con el Expansion Pak. En la **alpha.1** corregimos la reserva de memoria al descomprimir las imágenes y por fin conseguí entrar en la galería.
-
-Ahí fue cuando me fijé en el LED de la microSD. Llevaba un par de minutos sin tocar el mando, con la música desactivada, y seguía parpadeando. El menú quitaba carátulas de la memoria para volver a cargar las mismas y buscaba una y otra vez archivos de configuración que ni siquiera existían. En la **alpha.2**, con la misma consola, el LED se apagaba al cabo de unos **cuatro segundos**.
-
-Con la **alpha.3**, que acabó siendo la primera beta pública, ya podía recorrer unas tres o cuatro páginas de mi colección con el Expansion Pak antes de ver nuevas cargas. También pude volver de la pestaña vacía `+ Library` a Favoritos y encontrarme las carátulas y el cursor donde los había dejado.
-
-Con la **beta.2** subimos de 8 a 24 el límite de carátulas sin Expansion Pak. En la **beta.3** cambiamos qué se guarda en memoria, cuándo se carga cada imagen y qué se reutiliza al desplazarnos. Es lo que ha permitido dar este salto con el Jumper Pak.
-
-Si la probáis en vuestra Nintendo 64, contadme [qué tal os va](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues). Me interesa especialmente saber qué Pak usáis, cuántos juegos tenéis en Favoritos y cómo responde al cambiar de dirección.
+---
 
 ## English
 
-**v1.0.0 is our first stable release.** From beta.3, the biggest visual change is the three-row screensaver. Hold only **L + R for 1.5 seconds** with the saver enabled and watch the 3D boxes scroll past a center row of 3D cartridges moving in the opposite direction. It draws from 722 boxes and 429 cartridges. Images may repeat on low memory. When filtering by a nonempty favorites list, each row needs eligible artwork of its own type.
+**N64ever-LNR** is LaNaveRETRO's fork of N64ever for Nintendo 64. I tested this FULL build on a SummerCart64 with a Jumper Pak and an Expansion Pak. My favorite way to show it off is on a CRT. Set **Z → Grid settings → Selection Zoom → Extra Large**, pick a 3D box, then press **A**. The front cover gets room to breathe and the controller guide stays in view.
 
-**Extra → Menu Information** keeps the original credits and adds the LaNaveRETRO fork, its GitHub address and our new logo. The same logo appears on startup with **Boot Splash** enabled. A valid custom splash image takes priority on an Expansion Pak. The internal build ID is `v0.1.1-beta.4-r1-FULL` because v1.0.0 ships exactly the ROM tested on hardware.
+### Install and play
 
-I love browsing my Nintendo 64 collection by cover art. On my original Japanese N64 with a SummerCart64, I wanted the menu to keep up with the D-pad, even with a big collection. That’s how I ended up working on **N64ever-LNR**, the LaNaveRETRO fork of N64ever.
+1. Download [N64ever-LNR-v1.1.0-FULL-SC64.zip](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-FULL-SC64.zip). Power off and back up `sc64menu.n64`, the `menu/` folder and your saves.
+2. Replace **only `sc64menu.n64`** in the microSD root. Artwork is built in. Safely eject the card and put it back in your SummerCart64.
+3. Touch the controller to dismiss the animated logo. If you have no favorites or pinned libraries, the bilingual guide lets you switch language with **A**. Press **Z** to browse, **A** to open a folder, hold **B** on a game to add it, then press **START** to return. You can also import a detected `Favorites` or `Favourites` folder with START from the guide.
+4. In the gallery, **A** opens Inspect. Move between games with the D-pad. **B** goes back, **A** starts the game and **START** launches directly from the gallery.
 
-### How does it feel on real hardware?
+Use **Z → Extra → Menu Settings** to choose English or Spanish, Classic or Pixel, sound effects, Boot Splash, rumble and the screensaver. Fresh installs start in English with Classic, sound effects and the built-in intro on, music off, Normal rumble and a one-minute idle timer. Saved preferences take priority. To try the built-in intro, turn Boot Splash on and Custom Splash off. Hold **L + R** alone for 1.5 seconds to show the enabled screensaver.
 
-What surprised me most was the **Jumper Pak**. On a stock 4 MB system I can scroll one row at a time and the covers are already there when I reach them. Hold the D-pad down and some pop in before others, but they fill in fast. Scrolling back to the top also keeps all three rows in my three-row layout.
+### What changes in 1.1
 
-With the **8 MB Expansion Pak**, the menu absolutely flies. Covers load almost instantly and scrolling feels like a steady **60 FPS** from start to finish.
+- Choose from four zoom levels. The default sequence is a 3D box in the gallery, a front cover in the 568 × 392 Inspect panel, and a 2D cartridge at launch. All 445 built-in descriptions remain in English.
+- The colored button guide fits both bundled fonts. Pixel uses 16 pt for text and 18 pt for controls and short menus. Choose Off, Subtle, Normal or Full feedback for compatible controllers and Rumble Paks.
+- The 640 × 480 interface retains all 2,759 remaining images byte for byte. Removing 401 blurry backs helped shrink the menu by **4.5 MiB** compared with 1.0.
 
-- **4 MB** systems now support Boot Splash and can keep up to 32 covers at their on-screen size. Selection and zoom use the original image.
-- **8 MB** systems respect the splash setting and keep up to 48 original images. When the cache fills up, the menu can replace distant covers to prepare the next row.
-- **Both** prioritize the selected game and visible covers, then prepare a row above and a row below when time and RAM allow. In a 5 × 3 layout that can mean 15 covers on screen and another ten ready to go. Tile size, artwork orientation and captions determine how many rows fit.
+### Why the gallery can keep up on 4 MiB
 
-### Making room for the covers
+The gallery first loads the selected and visible games. It prepares the next row in your direction of travel, then the opposite row. A 5 × 3 layout can have five extra covers ready on each side. Fast scrolling can briefly reveal placeholders. Opening the Z menu pauses prefetch.
 
-Sorting favorites in place freed **96 KiB**. Slimming down the 2,048 gallery records from 116 bytes to 20 saved **192 KiB** more. Across all changes the menu’s fixed memory footprint fell by **nearly 583 KiB (34.3%)** compared with beta.2. The display is still **640 × 480** and all **3,160 original artwork assets**, including 765 front covers, keep their original resolution and compression.
+With the **Jumper Pak**, the gallery keeps up to 32 display-sized copies and two separate 50 KiB work areas. Zoom uses the native image. With the **Expansion Pak**, up to 48 original images can stay in memory, with distant covers giving way first. It feels like a steady 60 FPS on my 8 MiB console. That's a personal impression.
 
-Press **Z** to open the menu and pause gallery loading. Press **A** to read the selected game’s description. The 445 built-in descriptions load on demand, with custom metadata taking priority. The one-minute screensaver now waits for 60 uninterrupted seconds of inactivity. With the saver enabled, hold only **L + R for 1.5 seconds** to start it yourself.
-
-[Release notes](RELEASE-NOTES.md#english) · [Memory breakdown and tests](BUILD-VERSIONS.md#stable-100)
-
-### Installation
-
-1. Download [N64ever-LNR-v1.0.0-FULL-SC64.zip](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.0.0/N64ever-LNR-v1.0.0-FULL-SC64.zip). If you’re running **beta.4-r1**, you already have this exact menu.
-2. Power off, remove the microSD card and back up `sc64menu.n64`, your `menu/` folder and your saves.
-3. Extract the ZIP and replace **only** `sc64menu.n64` in the microSD root. Artwork is included.
-4. Safely eject the card, reinsert it into SummerCart64 and power on. To roll back, restore your backup or download [beta.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3).
-
-This FULL build is for SummerCart64. Its size makes it unsuitable for EverDrive-64 X-Series.
-
-### How we got here
-
-My LITE setup was missing covers. The first FULL build bundled them, but ran out of memory even with an Expansion Pak. Fixing how the menu allocated space for decompression got me into the gallery. Then I noticed the microSD LED was still flashing after two minutes with music off and the controller untouched.
-
-We stopped the menu from repeatedly discarding and reloading the same covers and looking for missing settings files. The LED settled after about four seconds in my alpha.2 test. By alpha.3, which became the first public beta, I could browse three or four pages on my Expansion Pak before seeing more covers load. Returning from the empty `+ Library` tab also brought me back to the same selection with the covers still in memory.
-
-Beta.2 raised the 4 MB cover limit from 8 to 24. Beta.3 changes how much memory each game needs and how the menu prepares the next rows. If you try it, [let me know](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues) which Pak you have, how many favorites you keep and how the gallery feels when you reverse direction.
+**Menu Information shows `v1.1.0-beta.4-FULL`** because the stable release ships the exact menu tested on hardware. If you already have that build, you're up to date. This FULL package targets SummerCart64. It's too large for the EverDrive-64 X-Series.
 
 ## Código y documentación / Source and documentation
 
-- [Release notes (ES/EN)](RELEASE-NOTES.md)
-- [Historial de cambios / Changelog](CHANGELOG.md)
-- [Pruebas y cifras de RAM / Tests and memory use](BUILD-VERSIONS.md)
-- [Original N64ever documentation](README-N64ever.md) and [N64FlashcartMenu documentation](README-upstream.md)
-- [Artwork provenance and third-party credits](ARTWORK.md)
-- [Automated builds](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions) and [issue tracker](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues)
+- [Release notes (ES/EN)](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [Build history and RAM figures](BUILD-VERSIONS.md)
+- [Complete corresponding source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-source.tar.gz) · [SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/SHA256SUMS.txt) · [Build instructions and artwork provenance](ARTWORK.md)
+- [Original N64ever documentation](README-N64ever.md) · [N64FlashcartMenu documentation](README-upstream.md) · [v1.0.0 gallery screenshots](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.0.0/screenshots)
+- [Verified builds](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/release-n64ever-stable.yml) · [Issues](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues) · [Previous stable release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0)
 
-[Complete corresponding source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.0.0/N64ever-LNR-v1.0.0-source.tar.gz) includes the pinned submodules and artwork. The generic GitHub source snapshots omit those external inputs. See [ARTWORK.md](ARTWORK.md) for the standard build and the exact binary verification procedure. [Previous beta.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v0.1.1-beta.3) remains available.
+The named source archive includes the artwork and pinned dependencies omitted from the automatic GitHub source snapshots.
 
 ## Créditos / Credits
 

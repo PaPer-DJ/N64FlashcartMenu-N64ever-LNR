@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -60,14 +61,15 @@ static rdpq_paragraph_t *build_credits(void) {
                  sdk_version.branch, sdk_version.dirty ? "*" : "",
                  sdk_version.commit_date, sdk_version.hash);
     } else {
-        snprintf(libdragon_str, sizeof(libdragon_str), "unknown");
+        snprintf(libdragon_str, sizeof(libdragon_str), UI("unknown", "sin dato"));
     }
 
     /* The popup has 304 px of text width. Break repository URLs at the slash
        so each segment also fits the wider of the two supplied fonts. */
     char body[1400];
     snprintf(body, sizeof(body),
-        "N64ever-LNR fork by\n"
+        UI(
+           "N64ever-LNR fork by\n"
         "PaPer-DJ / LaNaveRETRO\n"
         "SummerCart64 optimizations,\n"
         "cover prefetch and 3D screensaver.\n"
@@ -103,6 +105,42 @@ static rdpq_paragraph_t *build_credits(void) {
         "Build timestamp:  %s\n"
         "libdragon SDK:\n"
         "%s\n",
+           "Versión N64ever-LNR de\n"
+        "PaPer-DJ / LaNaveRETRO\n"
+        "Mejoras para SummerCart64,\n"
+        "precarga y salvapantallas 3D.\n"
+        "https://github.com/PaPer-DJ/\n"
+        "N64FlashcartMenu-N64ever-LNR\n"
+        "\n"
+        "Basada en la versión de N64ever de\n"
+        "Kunstbanause.\n"
+        "\n"
+        "N64ever de Bjerreman y colaboradores,\n"
+        "basado en N64FlashcartMenu\n"
+        "de Robin Jones (NetworkFusion), Mateusz\n"
+        "Faderewski (Polprzewodnikowy) y todos\n"
+        "sus colaboradores.\n"
+        "\n"
+        "Versión preliminar de N64ever\n"
+        "https://github.com/bjerreman\n"
+        "N64FlashcartMenu-N64ever. Usad mi código,\n"
+        "es la única versión que tengo prevista.\n"
+        "\n"
+        "Proyecto original\n"
+        "https://github.com/\n"
+        "Polprzewodnikowy/\n"
+        "N64FlashcartMenu\n"
+        "\n"
+        "Licencia GNU AGPL-3.0.\n"
+        "\n"
+        "Software libre: libdragon, libspng, minimp3, miniz,\n"
+        "fuentes PixelMplus y Firple.\n"
+        "\n"
+        "Versión N64ever-LNR: %s\n"
+        "Basado en N64FlashcartMenu: %s\n"
+        "Compilación: %s\n"
+        "SDK de libdragon\n"
+        "%s\n"),
         MENU_VERSION, MENU_BASE_VERSION, BUILD_TIMESTAMP, libdragon_str);
 
     int nbytes = (int)strlen(body);

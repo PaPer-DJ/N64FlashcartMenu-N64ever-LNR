@@ -19,6 +19,7 @@
  */
 typedef enum {
     FNT_DEFAULT = 1, /**< Default font type */
+    FNT_PIXEL_UI = 2, /**< Medium Latin-1 labels for the built-in Pixel face */
 } menu_font_type_t;
 
 /**
@@ -28,6 +29,7 @@ typedef enum {
  * in the menu system.
  */
 typedef enum {
+    STL_KEY_INK = 14, /**< Dark text on high-luminance keycaps */
     STL_DEFAULT = 0, /**< Default font style */
     STL_GREEN,       /**< Green font style */
     STL_BLUE,        /**< Blue font style */
@@ -60,6 +62,11 @@ void fonts_init(char *custom_font_path, bool use_legacy_font);
  * @param use_legacy_font Use the classic Firple-Bold font instead of PixelMplus12.
  */
 void fonts_reload(bool use_legacy_font);
+unsigned fonts_revision(void);
+bool fonts_is_pixel(void);
+static inline menu_font_type_t fonts_ui(void) {
+    return fonts_is_pixel() ? FNT_PIXEL_UI : FNT_DEFAULT;
+}
 
 /**
  * @brief Recolour a font style slot at runtime (used to animate the rainbow

@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <string.h>
 #include <libdragon.h>
 #include "ini_parser.h"
 
@@ -6,6 +8,7 @@
 
 
 static char *settings_path = NULL;
+bool ui_spanish;
 
 
 static settings_t init = {
@@ -21,7 +24,7 @@ static settings_t init = {
     .show_save_files = false,
     .show_cheat_files = false,
     .show_rom_configuration_files = false,
-    .soundfx_enabled = false,
+    .soundfx_enabled = true,
     .bgm_enabled = false,
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     .rom_autoload_enabled = false,
@@ -34,22 +37,23 @@ static settings_t init = {
     /* Beta feature flags (should always init to default) */
     .show_browser_file_extensions = true,
     .show_browser_rom_tags = true,
-    .rumble_enabled = false,
+    .rumble_mode = RUMBLE_NORMAL,
     .grid_square_tiles = false,
     .grid_large_tiles = false,
+    .grid_selection_zoom = GRID_ZOOM_LARGE,
     .grid_show_captions_favorites = false,
-    .splash_enabled = false,
+    .splash_enabled = true,
     .background_image_enabled = false,
     .custom_splash_enabled = false,
     .use_custom_files = false,
     .always_sort_az = false,
-    .use_legacy_font = false,
+    .use_legacy_font = true,
     .show_file_size    = false,
     .screensaver_mode  = SCREENSAVER_ON,
     .screensaver_favorites_only = false,
-    .screensaver_timeout_sec    = 180,
-    .image_view_grid   = GRID_IMAGE_BOX_FRONT,
-    .image_view_inspect= GRID_IMAGE_BOX_BACK,
+    .screensaver_timeout_sec    = 60,
+    .image_view_grid   = GRID_IMAGE_BOX_3D,
+    .image_view_inspect= GRID_IMAGE_BOX_FRONT,
     .image_view_load   = GRID_IMAGE_CART_FRONT,
     .image_region_default = 0,   /* ROM_PRESENTS_AS_AUTO */
     .rom_boot_enabled  = false,
@@ -68,11 +72,13 @@ void settings_init (char *path) {
 
 void settings_load (settings_t *settings) {
     if (!file_exists(settings_path)) {
+        ui_spanish = false;
         settings_save(&init);
     }
 
     ini_t *ini = ini_try_load(settings_path);
 
+    ui_spanish = strcmp(ini_get_string(ini, "menu", "language", "en"), "es") == 0;
     settings->schema_revision = ini_get_int(ini, "menu", "schema_revision", init.schema_revision);
     settings->first_run = ini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled = ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
@@ -103,9 +109,13 @@ void settings_load (settings_t *settings) {
     /* Beta feature flags, they might not be in the file */
     settings->show_browser_file_extensions = ini_get_bool(ini, "menu", "show_browser_file_extensions", init.show_browser_file_extensions);
     settings->show_browser_rom_tags = ini_get_bool(ini, "menu", "show_browser_rom_tags", init.show_browser_rom_tags);
-    settings->rumble_enabled = ini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
+    int default_rumble = ini_get_bool(ini, "menu_beta_flag", "rumble_enabled", true)
+                       ? init.rumble_mode : RUMBLE_OFF;
+    settings->rumble_mode = rumble_checked(ini_get_int(ini, "menu", "rumble_feedback", default_rumble));
     settings->grid_square_tiles = ini_get_bool(ini, "menu", "grid_square_tiles", init.grid_square_tiles);
     settings->grid_large_tiles  = ini_get_bool(ini, "menu", "grid_large_tiles", init.grid_large_tiles);
+    settings->grid_selection_zoom = grid_zoom_checked(
+        ini_get_int(ini, "menu", "grid_selection_zoom", init.grid_selection_zoom));
     settings->grid_show_captions_favorites = ini_get_bool(ini, "menu", "grid_show_captions_favorites", init.grid_show_captions_favorites);
     settings->splash_enabled    = ini_get_bool(ini, "menu", "splash_enabled", init.splash_enabled);
     settings->background_image_enabled = ini_get_bool(ini, "menu", "background_image_enabled", init.background_image_enabled);
@@ -117,9 +127,17 @@ void settings_load (settings_t *settings) {
     settings->screensaver_mode  = (screensaver_mode_t)ini_get_int(ini, "menu", "screensaver_mode", (int)init.screensaver_mode);
     settings->screensaver_favorites_only = ini_get_bool(ini, "menu", "screensaver_favorites_only", init.screensaver_favorites_only);
     settings->screensaver_timeout_sec    = ini_get_int(ini, "menu", "screensaver_timeout_sec", init.screensaver_timeout_sec);
-    settings->image_view_grid   = (grid_image_view_t)ini_get_int(ini, "menu", "image_view_grid",    (int)init.image_view_grid);
-    settings->image_view_inspect= (grid_image_view_t)ini_get_int(ini, "menu", "image_view_inspect", (int)init.image_view_inspect);
-    settings->image_view_load   = (grid_image_view_t)ini_get_int(ini, "menu", "image_view_load",    (int)init.image_view_load);
+    int grid = ini_get_int(ini, "menu", "image_view_grid", init.image_view_grid);
+    int inspect = ini_get_int(ini, "menu", "image_view_inspect", init.image_view_inspect);
+    int load = ini_get_int(ini, "menu", "image_view_load", init.image_view_load);
+    /* Only the legacy factory triple changes as a group. Keep any other
+       supported choices, including an explicit Front after the upgrade.
+       Never rewrite a config just because it has been read. */
+    if (grid == GRID_IMAGE_BOX_FRONT && inspect == 1 && load == GRID_IMAGE_CART_FRONT)
+        grid = init.image_view_grid;
+    settings->image_view_grid = grid_image_valid(grid) ? (grid_image_view_t)grid : init.image_view_grid;
+    settings->image_view_inspect = grid_image_valid(inspect) ? (grid_image_view_t)inspect : init.image_view_inspect;
+    settings->image_view_load = grid_image_valid(load) ? (grid_image_view_t)load : init.image_view_load;
     settings->image_region_default = ini_get_int(ini, "menu", "image_region_default", init.image_region_default);
     settings->rom_boot_enabled  = ini_get_bool(ini, "menu", "rom_boot_enabled", init.rom_boot_enabled);
     free(settings->rom_boot_path);
@@ -134,6 +152,7 @@ void settings_load (settings_t *settings) {
 void settings_save (settings_t *settings) {
     ini_t *ini = ini_create();
 
+    ini_set_string(ini, "menu", "language", UI("en", "es"));
     ini_set_int(ini, "menu", "schema_revision", settings->schema_revision);
     ini_set_bool(ini, "menu", "first_run", settings->first_run);
     ini_set_bool(ini, "menu", "pal60", settings->pal60_enabled);
@@ -148,6 +167,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "show_rom_configuration_files", settings->show_rom_configuration_files);
     ini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
+    ini_set_int(ini, "menu", "rumble_feedback", rumble_checked(settings->rumble_mode));
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     ini_set_bool(ini, "menu", "autoload_rom_enabled", settings->rom_autoload_enabled);
     ini_set_string(ini, "autoload", "rom_path", settings->rom_autoload_path);
@@ -159,6 +179,7 @@ void settings_save (settings_t *settings) {
 
     ini_set_bool(ini, "menu", "grid_square_tiles",   settings->grid_square_tiles);
     ini_set_bool(ini, "menu", "grid_large_tiles",    settings->grid_large_tiles);
+    ini_set_int(ini,  "menu", "grid_selection_zoom", grid_zoom_checked(settings->grid_selection_zoom));
     ini_set_bool(ini, "menu", "grid_show_captions_favorites", settings->grid_show_captions_favorites);
     ini_set_bool(ini, "menu", "splash_enabled",      settings->splash_enabled);
     ini_set_bool(ini, "menu", "background_image_enabled", settings->background_image_enabled);
@@ -182,13 +203,17 @@ void settings_save (settings_t *settings) {
     /* Beta feature flags, they should not save until production ready! */
     // ini_set_bool(ini, "menu", "show_browser_file_extensions", settings->show_browser_file_extensions);
     // ini_set_bool(ini, "menu", "show_browser_rom_tags", settings->show_browser_rom_tags);
-    // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
     if (!ini_save(ini, settings_path)) {
         debugf("[SETTINGS] Failed to save settings to %s\n", settings_path);
     }
 
     ini_free(ini);
+}
+
+void settings_toggle_language(settings_t *settings) {
+    ui_spanish = !ui_spanish;
+    settings_save(settings);
 }
 
 void settings_reset_to_defaults() {

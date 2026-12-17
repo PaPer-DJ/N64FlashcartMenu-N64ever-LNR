@@ -23,6 +23,7 @@
 #include "png_decoder.h"
 #include "settings.h"
 #include "sound.h"
+#include "rumble.h"
 #include "usb_comm.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -120,6 +121,7 @@ static void menu_init (boot_params_t *boot_params) {
     asset_init_compression(3);
 
     actions_init();
+    rumble_init();
     sound_init_default();
     sound_init_sfx();
 
@@ -288,6 +290,7 @@ static void menu_init (boot_params_t *boot_params) {
  * @param menu Pointer to the menu structure.
  */
 static void menu_deinit (menu_t *menu) {
+    rumble_shutdown();
     view_grid_screensaver_end(menu);
     library_deinit();
 
@@ -402,10 +405,13 @@ void menu_run (boot_params_t *boot_params) {
 
             while (menu->mode != menu->next_mode) {
                 /* Even an unexpected view change must release the marquee. */
-                if (menu->mode == MENU_MODE_GAMES_GRID || menu->mode == MENU_MODE_CREDITS)
+                if (menu->mode == MENU_MODE_GAMES_GRID || menu->mode == MENU_MODE_CREDITS ||
+                    menu->mode == MENU_MODE_STARTUP)
                     view_grid_screensaver_end(menu);
-                /* First-run credits or ROM boot can bypass the splash overlay. */
-                if (menu->next_mode != MENU_MODE_STARTUP && menu->next_mode != MENU_MODE_GAMES_GRID)
+                /* Free the borrowed logo before any grid allocations. Keep a custom
+                   splash for the existing timed overlay. Also cover USB exits. */
+                if ((menu->mode == MENU_MODE_STARTUP && ui_components_background_boot_logo()) ||
+                    (menu->next_mode != MENU_MODE_STARTUP && menu->next_mode != MENU_MODE_GAMES_GRID))
                     ui_components_background_release_splash();
                 menu->mode = menu->next_mode;
 

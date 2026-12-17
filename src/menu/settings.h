@@ -7,19 +7,60 @@
 #ifndef SETTINGS_H__
 #define SETTINGS_H__
 
+#include "ui_language.h"
+
 
 /**
  * @brief Which image type is shown in Grid, Inspect popup, and Load screen.
  */
 typedef enum {
     GRID_IMAGE_BOX_FRONT  = 0, /**< Box-art front cover */
-    GRID_IMAGE_BOX_BACK   = 1, /**< Box-art back cover  */
+    /* 1 was Back in saved configurations. Do not reuse the number. */
     GRID_IMAGE_BOX_3D     = 2, /**< 3D box render       */
     GRID_IMAGE_CART_FRONT = 3, /**< Cartridge front     */
     GRID_IMAGE_CART_3D    = 4, /**< 3D cartridge render */
     GRID_IMAGE_LOGO       = 5, /**< Game logo           */
-    GRID_IMAGE_COUNT      = 6, /**< Number of view types */
+    GRID_IMAGE_LIMIT      = 6, /**< Exclusive limit on persisted IDs */
 } grid_image_view_t;
+
+static inline int grid_image_valid(int id) {
+    return (unsigned)id < GRID_IMAGE_LIMIT && id != 1;
+}
+
+static inline int grid_image_next(int id, int per_game) {
+    if (!grid_image_valid(id)) return GRID_IMAGE_BOX_FRONT;
+    if (id == GRID_IMAGE_BOX_FRONT) return GRID_IMAGE_BOX_3D;
+    if (id == GRID_IMAGE_LOGO) return per_game ? -1 : GRID_IMAGE_BOX_FRONT;
+    return id + 1;
+}
+
+static inline const char *grid_image_name(int id) {
+    static const char *const names[GRID_IMAGE_LIMIT] = {
+        "Front", 0, "3D Box", "Cart", "3D Cart", "Logo"
+    };
+    static const char *const names_es[GRID_IMAGE_LIMIT] = {
+        "Portada", 0, "Caja 3D", "Cartucho", "Cartucho 3D", "Logo"
+    };
+    return grid_image_valid(id) ? UI(names[id], names_es[id]) : UI("Default", "Por defecto");
+}
+
+typedef enum {
+    RUMBLE_OFF, RUMBLE_SUBTLE, RUMBLE_NORMAL, RUMBLE_FULL, RUMBLE_COUNT
+} rumble_mode_t;
+
+static inline rumble_mode_t rumble_checked(int value) {
+    return (unsigned)value < RUMBLE_COUNT ? (rumble_mode_t)value : RUMBLE_NORMAL;
+}
+
+/** Growth per edge of the selected cover, independent of the grid layout. */
+typedef enum {
+    GRID_ZOOM_NORMAL, GRID_ZOOM_MEDIUM, GRID_ZOOM_LARGE, GRID_ZOOM_EXTRA_LARGE,
+    GRID_ZOOM_COUNT
+} grid_zoom_t;
+
+static inline grid_zoom_t grid_zoom_checked(int value) {
+    return (unsigned)value < GRID_ZOOM_COUNT ? (grid_zoom_t)value : GRID_ZOOM_LARGE;
+}
 
 /** @brief Idle screensaver on the games grid (random-art marquee). */
 typedef enum {
@@ -79,13 +120,16 @@ typedef struct {
     bool soundfx_enabled;
 
     /** @brief Enable rumble feedback within the menu */
-    bool rumble_enabled;
+    rumble_mode_t rumble_mode;
 
     /** @brief Show all grid icons as square tiles with letterbox/pillarbox */
     bool grid_square_tiles;
 
     /** @brief Larger grid tiles (bigger covers, ~one less row). Off = Small (default). */
     bool grid_large_tiles;
+
+    /** @brief Selection Zoom in Grid settings (8, 20, 32 or 40 pixels per edge). */
+    grid_zoom_t grid_selection_zoom;
 
     /** @brief Also show the ROM filename as a caption under each tile's art on the Favorites
      *  tab (library tabs always show it, to tell apart ROM hacks that share their base game's
@@ -173,6 +217,7 @@ void settings_init (char *path);
 void settings_load (settings_t *settings);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
+void settings_toggle_language(settings_t *settings);
 /** @brief Reset settings to defaults */
 void settings_reset_to_defaults();
 

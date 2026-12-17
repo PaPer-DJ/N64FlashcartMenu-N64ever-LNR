@@ -185,6 +185,10 @@ void ui_components_background_init(char *cache_location, bool splash_enabled, bo
         background->splash_sprite = ui_components_load_logo();
 }
 
+sprite_t *ui_components_background_boot_logo(void) {
+    return background ? background->splash_sprite : NULL;
+}
+
 bool ui_components_background_has_splash(void) {
     return background && (background->splash_sprite || background->splash_override);
 }

@@ -20,7 +20,6 @@
  */
 typedef enum {
     IMAGE_BOXART_FRONT,    /**< Boxart image from the front */
-    IMAGE_BOXART_BACK,     /**< Boxart image from the back */
     IMAGE_BOXART_3D,       /**< 3D-rendered box */
     IMAGE_BOXART_TOP,      /**< Boxart image from the top */
     IMAGE_BOXART_BOTTOM,   /**< Boxart image from the bottom */
@@ -211,17 +210,8 @@ void ui_components_main_text_draw(menu_font_type_t style, rdpq_align_t align, rd
 void ui_components_actions_bar_text_draw(menu_font_type_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
 /**
- * @brief Draw the standardized actions bar with up to five fixed-slot button hints.
- *
- * A is left-anchored, R right-anchored, and B/S/C are equidistant between them,
- * so each button keeps the same screen position across every view. Pass NULL for
- * any unused slot.
- *
- * @param a Label for the A slot (left-anchored).
- * @param b Label for the B slot.
- * @param s Label for the S (Start) slot.
- * @param c Label for the C slot.
- * @param r Label for the R slot (right-anchored).
+ * @brief Measure and distribute up to five button hints on the shared footer.
+ * Pass constant "A: Action" strings or NULL for unavailable actions.
  */
 void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const char *s, const char *c, const char *r);
 
@@ -241,6 +231,8 @@ void ui_components_prepare_grid_cart(void *buf, int capacity, int w, int h, int 
  */
 void ui_components_background_init(char *cache_location, bool splash_enabled, bool decode_custom_splash);
 bool ui_components_background_has_splash(void);
+/* Borrowed only for the boot marquee. The background owns the sprite. */
+sprite_t *ui_components_background_boot_logo(void);
 void ui_components_background_release_splash(void);
 
 /**
@@ -300,7 +292,8 @@ typedef struct component_context_menu {
     struct component_context_menu *submenu; /**< Pointer to the submenu */
     int (*get_default_selection)(menu_t *menu); /**< Optional function to get the default selected row */
     struct {
-        const char *text; /**< Text of the menu item */
+        const char *text; /**< English or dynamic menu text. */
+        const char *text_es; /**< Optional Spanish static label. */
         void (*action)(menu_t *menu, void *arg); /**< Action function for the menu item */
         void *arg; /**< Argument for the action function */
         struct component_context_menu *submenu; /**< Pointer to the submenu */
@@ -384,6 +377,7 @@ bool ui_components_boxart_load_baked(const char code[4], file_image_type_t type,
 
 /** Draw resident pixels only. False requests the normal placeholder. */
 bool ui_components_boxart_blit(component_boxart_t *b, int x, int y, int w, int h, bool zoom);
+cover_rect_t ui_components_zoom_frame(const component_boxart_t *b, int w, int h, int grow);
 /** True when this frame's load budget was used to update the selected original. */
 bool ui_components_boxart_prepare_focus(component_boxart_t *b, cover_work_t *work);
 void ui_components_boxart_forget_focus(void);

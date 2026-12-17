@@ -12,11 +12,27 @@ N64ever-LNR is a software fork under GNU AGPL-3.0. See [LICENSE.md](LICENSE.md),
 | SDK | [libdragon](https://github.com/DragonMinded/libdragon) | `5cb976aab11eb30622c33b112c120a1107eedb5e` |
 | Historical alpha baseline | [alpha.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/commit/df013f6f00b889c75f84b99160278418fc30ece4) | `df013f6f00b889c75f84b99160278418fc30ece4` |
 
-The FULL build imports exactly 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
+The v1.1.0 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
 
-The project software license does not establish a separate redistribution license for third-party cover images, trademarks or logos. The artwork supplier's repository is publicly accessible and has the original software notice, but separate artwork-specific permissions have not been independently established. All marks and artwork remain subject to the rights of their respective owners; no endorsement or ownership is implied. Rights holders can contact the maintainers through the repository.
+The project software license does not establish a separate redistribution license for third-party cover images, trademarks or logos. The artwork supplier's repository is publicly accessible and has the original software notice, but separate artwork-specific permissions have not been independently established. All marks and artwork remain subject to the rights of their respective owners. No endorsement or ownership is implied. Rights holders can contact the maintainers through the repository.
 
-## Reproduce the FULL build
+## Reproduce v1.1.0
+
+Use the [complete v1.1.0 source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.0/N64ever-LNR-v1.1.0-source.tar.gz). It includes the submodules, notices and 2,759 retained PNGs. The automatic GitHub source snapshots omit external dependencies and artwork. See [the stable workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.0/.github/workflows/release-n64ever-stable.yml) and [the memory report](BUILD-VERSIONS.md#stable-110).
+
+In a fresh Linux environment with GNU build tools, Python 3 and dpkg, place the [v1.0.0 menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0) or [v1.1.0 menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0) and the [pinned GCC package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) alongside the extracted directory. The toolchain URL can change. Required SHA-256 is `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. Start in the source root with `/tmp/lnr-r6` and `/tmp/lnr-110b4` unused.
+
+~~~bash
+bash tests/reproduce_110b4.sh ../sc64menu.n64 ../gcc-toolchain-mips64-x86_64.deb
+ln -s /tmp/lnr-110b4/srcbase/filesystem filesystem
+ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 bash tests/run_beta2.sh
+~~~
+
+This verifies both inputs, reuses only the unchanged media, rebuilds the executable and both Pixel fonts from source, regenerates the descriptions and 3D catalog, and checks the final SHA-256. The expected output is `/tmp/lnr-110b4/srcbase/output/sc64menu.n64`. The embedded `v1.1.0-beta.4-FULL` label preserves the exact file tested on hardware.
+
+To regenerate the graphics from PNGs in a separate clean tree, install the full SDK tools, set `N64_INST` and add its `bin` directory to PATH. Run `make -j6 sc64 BAKE_BOXART=1 LIBDRAGON_VERSION=5cb976a MENU_BASE_VERSION=V0.3.2 MENU_VERSION=v1.1.0-beta.4-FULL`. Build paths, timestamps and asset tooling can affect the hash. Use the replay above to verify the released menu.
+
+## Reproduce the public v1.0.0 FULL build from the v1.0.0 source
 
 From a recursive checkout of the release revision, import the pinned artwork if not already present (the corresponding source archive includes it):
 

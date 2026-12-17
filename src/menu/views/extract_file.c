@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <miniz.h>
 #include <miniz_zip.h>
 #include <sys/utime.h>
@@ -18,7 +19,7 @@ static size_t mz_zip_file_write_callback(void *pOpaque, mz_uint64 ofs, const voi
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, "Extracting file...");  
+        ui_components_loader_draw(progress, UI("Extracting file...", "Extrayendo archivo..."));
 
         rdpq_detach_show();
     }
@@ -36,9 +37,9 @@ static void extract(menu_t *menu) {
 
     if (file_exists(path_get(path))) {
         menu->browser.select_file = path_clone(path);
-        menu_show_error(menu, "File already exists");
+        menu_show_error(menu, UI("File already exists", "El archivo ya existe."));
     } else if (directory_create(path_get(dir))) {
-        menu_show_error(menu, "Failed to create directory");
+        menu_show_error(menu, UI("Failed to create directory", "No se pudo crear la carpeta."));
     } else {
         FILE *file = fopen(path_get(path), "wb");
         if (file) {
@@ -48,14 +49,14 @@ static void extract(menu_t *menu) {
                 st.m_file_index,
                 mz_zip_file_write_callback,
                 file, 0)) {
-                menu_show_error(menu, "Failed to extract file");
+                menu_show_error(menu, UI("Failed to extract file", "No se pudo extraer el archivo."));
             }
             fclose(file);
             utime(path_get(path), &mtime);
             menu->browser.select_file = path_clone(path);
             menu->next_mode = MENU_MODE_BROWSER;
         } else {
-            menu_show_error(menu, "Failed to create file");
+            menu_show_error(menu, UI("Failed to create file", "No se pudo crear el archivo."));
         }
     }
 
@@ -104,15 +105,19 @@ static void draw (menu_t *menu, surface_t *d) {
             ui_components_main_text_draw(
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_BOTTOM,
-                " Comment:\n"
+                UI(
+                   " Comment:\n"
                 "\n"
                 "%s",
+                   " Comentario:\n"
+                "\n"
+                "%s"),
                 st.m_comment
             );
         }
 
-        ui_components_actions_bar_buttons_draw(st.m_is_supported ? "A: Extract" : NULL,
-                                               "B: Back", NULL, NULL, NULL);
+        ui_components_actions_bar_buttons_draw(st.m_is_supported ? UI("A: Extract", "A: Extraer") : NULL,
+                                               UI("B: Back", "B: Volver"), NULL, NULL, NULL);
     }
 
     rdpq_detach_show();
@@ -121,7 +126,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_extract_file_init (menu_t *menu) {
     if (!mz_zip_reader_file_stat(&menu->browser.zip, menu->browser.entry->index, &st)) {
-        menu_show_error(menu, "Couldn't obtain archived file information");
+        menu_show_error(menu, UI("Couldn't obtain archived file information", "No se pudo leer la información del archivo comprimido."));
     }
 }
 

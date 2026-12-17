@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include "../cart_load.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
@@ -25,11 +26,11 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
             return "Nintendo GAMEBOY Color";
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            return "SEGA 8bit system";
+            return UI("SEGA 8bit system", "Sistema SEGA de 8 bits");
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
             return "Fairchild Channel F";
         default:
-            return "Unknown";
+            return UI("Unknown", "Desconocido");
     }
 }
 
@@ -56,21 +57,26 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "Load Emulated ROM\n"
+            UI("Load Emulated ROM\n", "Cargar ROM emulada\n")
         );
 
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
+            UI(
+               "\n"
             "\n"
             "Emulated System: %s\n"
             "Rom Name: %s",
+               "\n"
+            "\n"
+            "Sistema emulado: %s\n"
+            "Nombre de la ROM: %s"),
             format_emulator_name(emu_type),
             menu->browser.entry->name
         );
 
-        ui_components_actions_bar_buttons_draw("A: Run", "B: Back", NULL, NULL, NULL);
+        ui_components_actions_bar_buttons_draw(UI("A: Run", "A: Iniciar"), UI("B: Back", "B: Volver"), NULL, NULL, NULL);
     }
 
     rdpq_detach_show();
@@ -84,7 +90,7 @@ static void draw_progress (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, "Loading emulated ROM...");
+        ui_components_loader_draw(progress, UI("Loading emulated ROM...", "Cargando ROM emulada..."));
 
         rdpq_detach_show();
     }
@@ -124,7 +130,7 @@ void view_load_emulator_init (menu_t *menu) {
     } else if (file_has_extensions(path_get(path), emu_fairchild_channelf_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF;
     } else {
-        menu_show_error(menu, "Unsupported ROM");
+        menu_show_error(menu, UI("Unsupported ROM", "ROM incompatible"));
     }
 
     path_free(path);

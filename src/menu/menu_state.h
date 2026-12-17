@@ -94,6 +94,7 @@ typedef struct {
 typedef struct {
     menu_mode_t mode;
     menu_mode_t next_mode;
+    bool intro_wait_release;  /* do not propagate a held skip button into the grid */
 
     const char *storage_prefix;
     settings_t settings;

@@ -80,9 +80,8 @@ static const game_db_entry_t game_db[] = {
       "Maxis's city-builder in full 3D on the 64DD. Zone, wire and police a living city, weather the disasters - then drop to street level at night and walk among the citizens you made. A Japan-only disk exclusive." },
     { "EFZ", "F-Zero X Expansion Kit", "Nintendo",
       "2000-04-21", NULL, NULL,
-      "The 64DD expansion for F-Zero X -- adds new tracks and cups, the X-Cup random track "
-      "generator, and full track and machine editors (the very tools the developers used to "
-      "The 64DD add-on for F-Zero X: new tracks and cups, plus the X-Cup generator that spins up fresh circuits on the fly - turning the fastest racer on the system into a bottomless one." },
+      "The 64DD expansion for F-Zero X adds new tracks and cups. Build your own circuits "
+      "with the track editor and design the machines you race on them." },
     { "MGV", "Dragon Sword 64", "Interactive Studios",
       "Unreleased", "Unreleased", "Unreleased",
       "Four champions, one doomed realm. Hack through monster hordes in co-op dungeon combat to topple a tyrant god and reclaim Avantaria - an N64 hack-and-slash that was finished, shelved, and only rescued years later." },

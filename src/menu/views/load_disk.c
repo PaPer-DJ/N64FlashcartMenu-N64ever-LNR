@@ -1,9 +1,11 @@
+#include "menu/ui_language.h"
 #include "../cart_load.h"
 #include "../disclink.h"
 #include "../disk_info.h"
 #include "boot/boot.h"
 #include "../sound.h"
 #include "views.h"
+#include "../rumble.h"
 #include "../bookkeeping.h"
 #include "../ui_components/constants.h"
 #include <string.h>
@@ -17,28 +19,28 @@ static uint16_t swap_disk_count = 0;
 
 static char *convert_disk_error_message (disk_err_t err) {
     switch (err) {
-        case DISK_ERR_IO: return "I/O error during loading 64DD disk information";
-        case DISK_ERR_NO_FILE: return "Couldn't open 64DD disk file";
-        case DISK_ERR_INVALID: return "Invalid 64DD disk file";
-        default: return "Unknown disk info load error";
+        case DISK_ERR_IO: return UI("I/O error during loading 64DD disk information", "Error al leer los datos del disco de 64DD.");
+        case DISK_ERR_NO_FILE: return UI("Couldn't open 64DD disk file", "No se pudo abrir el disco de 64DD.");
+        case DISK_ERR_INVALID: return UI("Invalid 64DD disk file", "Disco de 64DD no válido.");
+        default: return UI("Unknown disk info load error", "Error al leer el disco.");
     }
 }
 
 static char *convert_rom_error_message (rom_err_t err) {
     switch (err) {
-        case ROM_ERR_LOAD_IO: return "I/O error during loading ROM information and/or options";
-        case ROM_ERR_SAVE_IO: return "I/O error during storing ROM options";
-        case ROM_ERR_NO_FILE: return "Couldn't open ROM file";
-        default: return "Unknown ROM info load error";
+        case ROM_ERR_LOAD_IO: return UI("I/O error during loading ROM information and/or options", "Error al leer los datos y ajustes de la ROM.");
+        case ROM_ERR_SAVE_IO: return UI("I/O error during storing ROM options", "Error al guardar los ajustes de la ROM.");
+        case ROM_ERR_NO_FILE: return UI("Couldn't open ROM file", "No se pudo abrir la ROM.");
+        default: return UI("Unknown ROM info load error", "Error al leer los datos de la ROM.");
     }
 }
 
 static char *format_disk_region (disk_region_t region) {
     switch (region) {
-        case DISK_REGION_DEVELOPMENT: return "Development";
-        case DISK_REGION_JAPANESE: return "Japan";
-        case DISK_REGION_USA: return "USA";
-        default: return "Unknown";
+        case DISK_REGION_DEVELOPMENT: return UI("Development", "Desarrollo");
+        case DISK_REGION_JAPANESE: return UI("Japan", "Japón");
+        case DISK_REGION_USA: return UI("USA", "EE. UU.");
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
@@ -47,7 +49,7 @@ static void add_favorite (menu_t *menu, void *arg) {
 }
 
 static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Add to favorites", .action = add_favorite },
+    { .text = "Add to favorites", .text_es = "Añadir a favoritos", .action = add_favorite },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -156,8 +158,11 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "64DD disk information\n"
+            UI(
+               "64DD disk information\n"
             "%s",
+               "Datos del disco de 64DD\n"
+            "%s"),
             disk_filename
         );
 
@@ -165,7 +170,7 @@ static void draw (menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "\n\n\n\t%.120s\n",
-            "No description available."
+            UI("No description available.", "Sin descripción disponible.")
         );
 
         ui_components_main_text_draw(
@@ -173,14 +178,15 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "\n\n\n\n\n\n\n\n"
             "%s%s\n",
-            menu->load.rom_path ? "Using Game PAK:\t" : "",
+            menu->load.rom_path ? UI("Using Game PAK:\t", "Cartucho:\t") : "",
             menu->load.rom_path ? path_last_get(menu->load.rom_path) : ""
         );
 
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\n\n\n\n\n\n"
+            UI(
+               "\n\n\n\n\n\n\n\n\n"
             "Primary Disk:\n"
             "\tRegion:\t\t%s\n"
             "\tUnique ID:\t%.4s\n"
@@ -190,6 +196,16 @@ static void draw (menu_t *menu, surface_t *d) {
             "\n"
             "Tip: after a 64DD game, press Reset\n"
             "twice to return to this menu (SC64 quirk).\n",
+               "\n\n\n\n\n\n\n\n\n"
+            "Disco principal\n"
+            "\tRegión:\t\t%s\n"
+            "\tID único:\t%.4s\n"
+            "\tVersión:\t\t%hhu\n"
+            "\tTipo de disco:\t%d\n"
+            "\tDiscos extra:\t%d\n"
+            "\n"
+            "Con SC64, después de jugar al 64DD, pulsa\n"
+            "RESET dos veces para volver al menú.\n"),
 
             format_disk_region(menu->load.disk_slots.primary.disk_info.region),
             menu->load.disk_slots.primary.disk_info.id,
@@ -208,19 +224,19 @@ static void draw (menu_t *menu, surface_t *d) {
                 "\t\t2: %s\n"
                 "\t\t3: %s\n",
 
-                swap_disk_count > 0 ? path_last_get(menu->load.disk_slots.swap_slot[0].disk_path) : "Empty",
-                swap_disk_count > 1 ? path_last_get(menu->load.disk_slots.swap_slot[1].disk_path) : "Empty",
-                swap_disk_count > 2 ? path_last_get(menu->load.disk_slots.swap_slot[2].disk_path) : "Empty"
+                swap_disk_count > 0 ? path_last_get(menu->load.disk_slots.swap_slot[0].disk_path) : UI("Empty", "Vacío"),
+                swap_disk_count > 1 ? path_last_get(menu->load.disk_slots.swap_slot[1].disk_path) : UI("Empty", "Vacío"),
+                swap_disk_count > 2 ? path_last_get(menu->load.disk_slots.swap_slot[2].disk_path) : UI("Empty", "Vacío")
             );
         }
         
 
         ui_components_actions_bar_buttons_draw(
-            "A: Load",
-            "B: Back",
+            UI("A: Load", "A: Cargar"),
+            UI("B: Back", "B: Volver"),
             NULL,
             menu->load.rom_path ? "L: +ROM" : NULL,
-            "Z: Options");
+            UI("Z: Options", "Z: Opciones"));
 
         if (boxart && boxart->image && !boxart->loading) {
             ui_components_boxart_draw(boxart);
@@ -311,6 +327,7 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
+    rumble_launch();
     cart_load_err_t err;
 
     if (menu->load.rom_path && menu->load.combined_disk_rom) {
@@ -406,14 +423,14 @@ void view_load_disk_init (menu_t *menu) {
 
         // bounds validation
         if (item_id < 0 || item_id >= max_count) {
-            menu_show_error(menu, "Invalid selection index");
+            menu_show_error(menu, UI("Invalid selection index", "Selección no válida"));
             return;
         }
 
         // Check if the slot is actually populated
         if (items[item_id].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || 
             !path_has_value(items[item_id].primary_path)) {
-            menu_show_error(menu, "Selected item is empty or has no disk path");
+            menu_show_error(menu, UI("Selected item is empty or has no disk path", "La entrada está vacía o falta la ruta del disco."));
             return;
         }
 
@@ -501,7 +518,7 @@ void view_load_disk_init (menu_t *menu) {
     /* Use the LOAD image view (context 2) + per-game override -- same as load_rom -- so the disc's
        load art honours the Game Look setting instead of always showing the front. */
     int lv_ovr = rom_config_get_image_view(menu->load.disk_slots.primary.disk_path, 2);
-    int lv = (lv_ovr >= 0 && lv_ovr < GRID_IMAGE_COUNT) ? lv_ovr : menu->settings.image_view_load;
+    int lv = (grid_image_valid(lv_ovr)) ? lv_ovr : menu->settings.image_view_load;
     boxart = ui_components_boxart_init(menu->storage_prefix, art_code, NULL, NULL,
                                        ui_components_boxart_view_to_type(lv), menu->settings.use_custom_files);
 

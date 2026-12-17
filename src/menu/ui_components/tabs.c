@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file tabs.c
  * @brief Implementation of the tabs UI component.
@@ -8,16 +9,6 @@
 #include "constants.h"
 
 /**
- * @brief Common tab labels used for the main menu.
- */
-static const char *tabs[] = {
-    "Favorites",
-    "History",
-    "Files",
-    NULL
-};
-
-/**
  * @brief Draw the common tabs used for the main menu.
  *
  * Tab indices: 0=Favorites, 1=Files, 2=History.
@@ -26,6 +17,7 @@ static const char *tabs[] = {
  */
 void ui_components_tabs_common_draw(int selected)
 {
+    const char *tabs[] = {UI("Favorites", "Favoritos"), UI("History", "Historial"), UI("Files", "Archivos")};
     uint8_t tabs_count = 3;
     float width = (VISIBLE_AREA_X1 - VISIBLE_AREA_X0) / (float)tabs_count;
     ui_components_tabs_draw(tabs, tabs_count, selected, width);

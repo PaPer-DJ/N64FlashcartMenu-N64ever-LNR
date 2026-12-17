@@ -1,7 +1,9 @@
+#include "menu/ui_language.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
 #include "../sound.h"
+#include "../rumble.h"
 #include "../settings.h"
 #include "../ui_components/constants.h"
 #include "../fonts.h"
@@ -9,10 +11,10 @@
 
 /* ---------- helpers ---------- */
 
-static const char *on_off(bool v) { return v ? "On" : "Off"; }
+static const char *on_off(bool v) { return v ? UI("On", "Sí") : UI("Off", "No"); }
 
 static const char *screensaver_name(screensaver_mode_t m) {
-    return (m == SCREENSAVER_OFF) ? "Off" : "On";
+    return (m == SCREENSAVER_OFF) ? UI("Off", "No") : UI("On", "Sí");
 }
 
 /* Allowed idle-timeout values for the screensaver (seconds). */
@@ -28,53 +30,57 @@ static const char *fmt_ss_timer(int sec) {
 
 /* ---------- dynamic menu labels ---------- */
 
-static char lbl_hidden[30];
-static char lbl_soundfx[24];
-static char lbl_bgm[24];
-static char lbl_splash[20];
-static char lbl_bg_image[26];
-static char lbl_custom_files[30];
-static char lbl_saves_use[24];
-static char lbl_saves_show[26];
-static char lbl_save_files[22];
-static char lbl_cheat_files[22];
-static char lbl_pal60[20];
-static char lbl_font[20];
-static char lbl_screensaver[28];
-static char lbl_ss_fav[36];
-static char lbl_ss_timer[30];
-static char lbl_boot_opt[26];
+static char lbl_language[40];
+static char lbl_hidden[40];
+static char lbl_soundfx[40];
+static char lbl_bgm[40];
+static char lbl_rumble[40];
+static char lbl_splash[40];
+static char lbl_bg_image[40];
+static char lbl_custom_files[40];
+static char lbl_saves_use[40];
+static char lbl_saves_show[40];
+static char lbl_save_files[40];
+static char lbl_cheat_files[40];
+static char lbl_pal60[40];
+static char lbl_font[40];
+static char lbl_screensaver[40];
+static char lbl_ss_fav[40];
+static char lbl_ss_timer[40];
+static char lbl_boot_opt[40];
 #ifdef BETA_SETTINGS
-static char lbl_rom_ext[26];
-static char lbl_rom_tags[20];
-static char lbl_rumble[22];
+static char lbl_rom_ext[40];
+static char lbl_rom_tags[40];
 #endif
 
 static void update_settings_labels(menu_t *menu) {
-    snprintf(lbl_hidden,      sizeof(lbl_hidden),      "Show Hidden: %s",      on_off(menu->settings.show_protected_entries));
-    snprintf(lbl_soundfx,     sizeof(lbl_soundfx),     "Sound Effects: %s",    on_off(menu->settings.soundfx_enabled));
-    snprintf(lbl_bgm,         sizeof(lbl_bgm),         "Background Music: %s", on_off(menu->settings.bgm_enabled));
-    snprintf(lbl_splash,      sizeof(lbl_splash),      "Boot Splash: %s",      on_off(menu->settings.splash_enabled));
-    snprintf(lbl_bg_image,    sizeof(lbl_bg_image),    "Custom Splash: %s", on_off(menu->settings.custom_splash_enabled));
-    snprintf(lbl_custom_files,sizeof(lbl_custom_files), "Use Custom Files: %s", on_off(menu->settings.use_custom_files));
-    snprintf(lbl_saves_use,   sizeof(lbl_saves_use),   "Use Saves Folder: %s", on_off(menu->settings.use_saves_folder));
-    snprintf(lbl_saves_show,  sizeof(lbl_saves_show),  "Show Saves Folder: %s",on_off(menu->settings.show_saves_folder));
-    snprintf(lbl_save_files,  sizeof(lbl_save_files),  "Show Save Files: %s",  on_off(menu->settings.show_save_files));
-    snprintf(lbl_cheat_files, sizeof(lbl_cheat_files), "Show Cheat Files: %s", on_off(menu->settings.show_cheat_files));
-    snprintf(lbl_pal60,       sizeof(lbl_pal60),       "PAL60 Mode: %s",       on_off(menu->settings.pal60_enabled));
-    snprintf(lbl_font,        sizeof(lbl_font),        "Font: %s",            menu->settings.use_legacy_font ? "Classic" : "Pixel");
-    snprintf(lbl_screensaver, sizeof(lbl_screensaver), "Screensaver: %s",     screensaver_name(menu->settings.screensaver_mode));
-    snprintf(lbl_ss_fav,      sizeof(lbl_ss_fav),      "Favorite Screensaver: %s", on_off(menu->settings.screensaver_favorites_only));
-    snprintf(lbl_ss_timer,    sizeof(lbl_ss_timer),    "Screensaver Timer: %s", fmt_ss_timer(menu->settings.screensaver_timeout_sec));
+    const char *const modes[RUMBLE_COUNT] = {UI("Off", "No"), UI("Subtle", "Suave"), "Normal", UI("Full", "Completa")};
+    snprintf(lbl_language, sizeof(lbl_language), "Language / Idioma: %s", UI("English", "Español"));
+    snprintf(lbl_rumble, sizeof(lbl_rumble), UI("Rumble Feedback: %s", "Vibración: %s"),
+             modes[rumble_checked(menu->settings.rumble_mode)]);
+    snprintf(lbl_hidden,      sizeof(lbl_hidden),      UI("Show Hidden: %s", "Mostrar ocultos: %s"),      on_off(menu->settings.show_protected_entries));
+    snprintf(lbl_soundfx,     sizeof(lbl_soundfx),     UI("Sound Effects: %s", "Efectos de sonido: %s"),    on_off(menu->settings.soundfx_enabled));
+    snprintf(lbl_bgm,         sizeof(lbl_bgm),         UI("Background Music: %s", "Música de fondo: %s"), on_off(menu->settings.bgm_enabled));
+    snprintf(lbl_splash,      sizeof(lbl_splash),      UI("Boot Splash: %s", "Logo de inicio: %s"),      on_off(menu->settings.splash_enabled));
+    snprintf(lbl_bg_image,    sizeof(lbl_bg_image),    UI("Custom Splash: %s", "Inicio personalizado: %s"), on_off(menu->settings.custom_splash_enabled));
+    snprintf(lbl_custom_files,sizeof(lbl_custom_files), UI("Use Custom Files: %s", "Usar archivos propios: %s"), on_off(menu->settings.use_custom_files));
+    snprintf(lbl_saves_use,   sizeof(lbl_saves_use),   UI("Use Saves Folder: %s", "Carpeta de partidas: %s"), on_off(menu->settings.use_saves_folder));
+    snprintf(lbl_saves_show,  sizeof(lbl_saves_show),  UI("Show Saves Folder: %s", "Ver carpeta de partidas: %s"),on_off(menu->settings.show_saves_folder));
+    snprintf(lbl_save_files,  sizeof(lbl_save_files),  UI("Show Save Files: %s", "Ver partidas: %s"),  on_off(menu->settings.show_save_files));
+    snprintf(lbl_cheat_files, sizeof(lbl_cheat_files), UI("Show Cheat Files: %s", "Ver trucos: %s"), on_off(menu->settings.show_cheat_files));
+    snprintf(lbl_pal60,       sizeof(lbl_pal60),       UI("PAL60 Mode: %s", "Modo PAL60: %s"),       on_off(menu->settings.pal60_enabled));
+    snprintf(lbl_font,        sizeof(lbl_font),        UI("Font: %s", "Fuente: %s"),            menu->settings.use_legacy_font ? "Classic" : "Pixel");
+    snprintf(lbl_screensaver, sizeof(lbl_screensaver), UI("Screensaver: %s", "Salvapantallas: %s"),     screensaver_name(menu->settings.screensaver_mode));
+    snprintf(lbl_ss_fav,      sizeof(lbl_ss_fav),      UI("Favorite Screensaver: %s", "Solo favoritos: %s"), on_off(menu->settings.screensaver_favorites_only));
+    snprintf(lbl_ss_timer,    sizeof(lbl_ss_timer),    UI("Screensaver Timer: %s", "Tiempo de espera: %s"), fmt_ss_timer(menu->settings.screensaver_timeout_sec));
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    snprintf(lbl_boot_opt, sizeof(lbl_boot_opt), "ROM Loading Bar: %s",  on_off(menu->settings.loading_progress_bar_enabled));
+    snprintf(lbl_boot_opt, sizeof(lbl_boot_opt), UI("ROM Loading Bar: %s", "Barra de carga: %s"),  on_off(menu->settings.loading_progress_bar_enabled));
 #else
-    snprintf(lbl_boot_opt, sizeof(lbl_boot_opt), "Fast Reboot ROM: %s",  on_off(menu->settings.rom_fast_reboot_enabled));
+    snprintf(lbl_boot_opt, sizeof(lbl_boot_opt), UI("Fast Reboot ROM: %s", "Reinicio rápido: %s"),  on_off(menu->settings.rom_fast_reboot_enabled));
 #endif
 #ifdef BETA_SETTINGS
-    snprintf(lbl_rom_ext,  sizeof(lbl_rom_ext),  "Hide ROM Extension: %s", on_off(menu->settings.show_browser_file_extensions));
-    snprintf(lbl_rom_tags, sizeof(lbl_rom_tags), "Hide ROM Tags: %s",      on_off(menu->settings.show_browser_rom_tags));
-    snprintf(lbl_rumble,   sizeof(lbl_rumble),   "Rumble Feedback: %s",    on_off(menu->settings.rumble_enabled));
+    snprintf(lbl_rom_ext,  sizeof(lbl_rom_ext),  UI("Hide ROM Extension: %s", "Ocultar extensión: %s"), on_off(menu->settings.show_browser_file_extensions));
+    snprintf(lbl_rom_tags, sizeof(lbl_rom_tags), UI("Hide ROM Tags: %s", "Ocultar etiquetas: %s"),      on_off(menu->settings.show_browser_rom_tags));
 #endif
 }
 
@@ -83,6 +89,13 @@ static void update_settings_labels(menu_t *menu) {
 static bool settings_action_fired = false;
 static bool settings_was_open     = false;
 static int  settings_saved_row    = 0;
+
+static void toggle_language(menu_t *menu, void *arg) {
+    (void)arg;
+    settings_action_fired = true;
+    settings_toggle_language(&menu->settings);
+    update_settings_labels(menu);
+}
 
 static void toggle_hidden(menu_t *menu, void *arg) {
     settings_action_fired = true;
@@ -127,7 +140,7 @@ static void toggle_font(menu_t *menu, void *arg) {
     settings_action_fired = true;
     menu->settings.use_legacy_font = !menu->settings.use_legacy_font;
     settings_save(&menu->settings);
-    /* Free the grid cover cache first: the Firple font is a 486KB contiguous alloc that a
+    /* Free the grid cover cache first: the Firple font is a 791224-byte contiguous alloc that a
        full+fragmented cache (cap 80) can't make room for -> asset_load asserts ("Out of memory"
        toggling the font). The grid isn't visible from Settings and reloads covers on return. */
     view_grid_release_boxart();
@@ -253,13 +266,15 @@ static void toggle_rom_tags(menu_t *menu, void *arg) {
     settings_save(&menu->settings);
     update_settings_labels(menu);
 }
+#endif
 static void toggle_rumble(menu_t *menu, void *arg) {
     settings_action_fired = true;
-    menu->settings.rumble_enabled = !menu->settings.rumble_enabled;
+    (void)arg;
+    menu->settings.rumble_mode = (rumble_mode_t)((rumble_checked(menu->settings.rumble_mode) + 1) % RUMBLE_COUNT);
+    rumble_set_mode(menu->settings.rumble_mode);
     settings_save(&menu->settings);
     update_settings_labels(menu);
 }
-#endif
 
 /* ---------- context menu ---------- */
 
@@ -283,8 +298,10 @@ static void gs_clear_history (menu_t *menu, void *arg) {
 }
 
 static component_context_menu_t options_context_menu = { .list = {
+    { .text = lbl_language,    .action = toggle_language    },
     { .text = lbl_hidden,      .action = toggle_hidden      },
     { .text = lbl_soundfx,     .action = toggle_soundfx     },
+    { .text = lbl_rumble,      .action = toggle_rumble      },
     { .text = lbl_bgm,         .action = toggle_bgm         },
     { .text = lbl_splash,      .action = toggle_splash      },
     { .text = lbl_bg_image,    .action = toggle_bg_image    },
@@ -306,12 +323,11 @@ static component_context_menu_t options_context_menu = { .list = {
 #ifdef BETA_SETTINGS
     { .text = lbl_rom_ext,     .action = toggle_rom_ext     },
     { .text = lbl_rom_tags,    .action = toggle_rom_tags    },
-    { .text = lbl_rumble,      .action = toggle_rumble      },
 #endif
     { .text = "" },
-    { .text = "Clear all favorites", .action = gs_clear_favorites },
-    { .text = "Clear all history",   .action = gs_clear_history   },
-    { .text = "Reset settings",      .action = gs_reset           },
+    { .text = "Clear all favorites", .text_es = "Borrar favoritos", .action = gs_clear_favorites },
+    { .text = "Clear all history", .text_es = "Borrar historial",   .action = gs_clear_history   },
+    { .text = "Reset settings", .text_es = "Restablecer ajustes",      .action = gs_reset           },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -359,7 +375,7 @@ static void process(menu_t *menu) {
     if (show_message_reset_settings) {
         if (menu->actions.enter) {
             settings_reset_to_defaults();
-            menu_show_error(menu, "Reboot N64 to take effect!");
+            menu_show_error(menu, UI("Reboot N64 to take effect!", "Reinicia la N64 para aplicar los cambios."));
             show_message_reset_settings = false;
             sound_play_effect(SFX_SETTING);
         } else if (menu->actions.back) {
@@ -433,25 +449,37 @@ static void draw(menu_t *menu, surface_t *d) {
 
     if (show_message_reset_settings) {
         ui_components_messagebox_draw(
-            "Reset ALL settings?\n"
+            UI(
+               "Reset ALL settings?\n"
             "This cannot be undone.\n\n"
-            "A: Yes, B: Back"
+            "A: Yes, B: Back",
+               "¿Restablecer TODOS los ajustes?\n"
+            "Esta acción es irreversible.\n\n"
+            "A: Sí, B: Volver")
         );
     }
 
     if (show_message_clear_favorites) {
         ui_components_messagebox_draw(
-            "Clear ALL favorites?\n"
+            UI(
+               "Clear ALL favorites?\n"
             "This cannot be undone.\n\n"
-            "A: Yes, B: Back"
+            "A: Yes, B: Back",
+               "¿Borrar TODOS los favoritos?\n"
+            "Esta acción es irreversible.\n\n"
+            "A: Sí, B: Volver")
         );
     }
 
     if (show_message_clear_history) {
         ui_components_messagebox_draw(
-            "Clear ALL history?\n"
+            UI(
+               "Clear ALL history?\n"
             "This cannot be undone.\n\n"
-            "A: Yes, B: Back"
+            "A: Yes, B: Back",
+               "¿Borrar TODO el historial?\n"
+            "Esta acción es irreversible.\n\n"
+            "A: Sí, B: Volver")
         );
     }
 
@@ -459,12 +487,18 @@ static void draw(menu_t *menu, surface_t *d) {
         uint32_t now = (uint32_t)get_ticks_ms();
         int secs = (pal60_deadline_ms > now) ? (int)((pal60_deadline_ms - now + 999) / 1000) : 0;
         ui_components_messagebox_draw(
-            "PAL60 Mode changed to %s\n"
+            UI(
+               "PAL60 Mode changed to %s\n"
             "Is your display OK?\n\n"
             "%s Keep setting\n"
             "%s Revert setting\n\n"
             "Auto-reverting in %d s...",
-            menu->settings.pal60_enabled ? "ON" : "OFF",
+               "Modo PAL60: %s\n"
+            "¿Ves bien la imagen?\n\n"
+            "%s Mantener el cambio\n"
+            "%s Deshacer el cambio\n\n"
+            "Se deshará en %d s..."),
+            menu->settings.pal60_enabled ? UI("ON", "SÍ") : UI("OFF", "NO"),
             pal60_choice == 0 ? ">" : " ",
             pal60_choice == 1 ? ">" : " ",
             secs

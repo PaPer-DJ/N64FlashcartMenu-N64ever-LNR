@@ -2,11 +2,55 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## Stable 1.1.0
+
+**[v1.1.0 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0) · 2026-12-17** · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.1.0) · [Verification workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.0/.github/workflows/release-n64ever-stable.yml)
+
+Probada en Nintendo 64 real con SummerCart64, Jumper Pak y Expansion Pak. La galería, el zoom y las fichas se han comprobado en un televisor de tubo. La sensación de 60 FPS con el Expansion Pak es una impresión de uso. Las pruebas automáticas que figuran más abajo se ejecutan en ordenador.
+
+The owner confirmed the menu on hardware with both memory configurations. The tested binary carries the internal label `v1.1.0-beta.4-FULL`. SHA-256 of `sc64menu.n64` is `e5bd03fe887d47b8f8766dc535307fa6337f414dd8aea63a92acb9f55305ca0d`. The internal version, timestamp and debug paths stay fixed so the complete ROM can be matched against the console build.
+
+### RAM fija / Fixed program memory
+
+| SummerCart64 FULL | Text | Data | BSS | Total bytes |
+|---|---:|---:|---:|---:|
+| v0.1.1-beta.2 | 719,032 | 256,116 | 767,184 | 1,742,332 |
+| v1.0.0 | 696,120 | 174,740 | 274,520 | 1,145,380 |
+| **v1.1.0** | **716,856** | **193,324** | **272,904** | **1,183,084** |
+
+Desde la beta pública v0.1.1-beta.2, la parte fija del programa ha bajado **559.248 bytes (546,14 KiB, un 32,1 %)**. La ordenación en la propia lista ahorró 96 KiB y reducir cada ficha interna de 116 a 20 bytes en 2.048 posiciones recuperó 192 KiB. Ambos cambios ya están incluidos en esa comparación. Frente a la versión estable 1.0, las nuevas funciones suponen **37.704 bytes más** en esta parte del programa.
+
+The table adds the ELF text, data and BSS figures. The total is down 559,248 bytes from the old public beta.2 and up 37,704 bytes from 1.0. It excludes live heap allocations, framebuffers and the number of images actually resident. None of these figures measures peak free RAM.
+
+### Archivo del menú y recursos / ROM and resource sizes
+
+| Qué medimos / Measurement | v1.0.0 | v1.1.0 | Cambio / Change |
+|---|---:|---:|---:|
+| `sc64menu.n64` in bytes | 48,693,248 | 43,974,656 | −4,718,592 (4.5 MiB) |
+| Game images | 3,160 | 2,759 | −401 backs |
+| DragonFS entries | 3,178 | 2,778 | −400 including the new PixelUI face |
+| DragonFS entry table in bytes, excluding the fixed header | 50,848 | 44,448 | −6,400 |
+| Screensaver catalog, including four-byte header | 15,804 | 5,759 | −10,045 |
+| Decoded Classic font in bytes | 791,224 | 791,224 | 0 |
+
+Las 401 traseras sumaban 4.752.319 bytes de imágenes codificadas. Al contar los cambios de código, fuentes, catálogos y alineación, el archivo final baja exactamente 4,5 MiB. El catálogo del salvapantallas contiene 722 cajas y 429 cartuchos 3D. Su tabla temporal se reduce en 10.045 bytes. Los dos archivos de Pixel descomprimidos suman 234.472 bytes, frente a los 324.880 de la prueba privada v1.1.0-beta.3. Son **90.408 bytes menos con Pixel** en esa comparación concreta. Estas cantidades corresponden a recursos distintos y no se suman como RAM libre.
+
+The release reuses the 2,759 retained game sprites exactly. The 4.5 MiB reduction is the net file size change. The two decoded Pixel faces are 90,408 bytes smaller than in the private v1.1.0-beta.3 test. The colored button guide shares a single 288-byte circle texture.
+
+### Precarga y comprobaciones / Prefetch and checks
+
+Con cinco juegos por fila, una vista de tres filas necesita 15 carátulas. Tener listas las dos filas vecinas requiere otras diez posiciones. La precarga heredada de la 1.0 se adapta al sentido de navegación. Si os movéis muy rápido, el trabajo pendiente se dedica a lo que se ve. La caché se ajusta al espacio disponible. El Jumper Pak permite hasta 32 copias de pantalla y mantiene dos zonas separadas de 50 KiB. El Expansion Pak admite hasta 48 imágenes originales.
+
+- The host gallery model covered 132 layout and memory configurations, 18 stops each and 297,120 settled or popup frames. It recorded zero recurring cover reads, waits or evictions during those settled checks. In a separate 5 × 3 test, all 15 visible covers were ready at each of 140 single-row moves on each memory model. This allows time for prefetch between moves.
+- Image tests compared 2,759 original sprites in both decode areas. The largest required 50,080 of 51,200 bytes. Other tests included 95,256 zoom draws, 206,868 screensaver model frames, 100 credits visits and 32 boot configurations.
+- Both bundled fonts fit all 445 built-in descriptions in the 270 × 296 area. Across 21 English and Spanish controller layouts, the smallest gap between actions was 21 pixels in Classic and 26 in Pixel. The checks also covered accents, saved preferences, settings migration, four controller ports, long button holds and simulated rumble at 50 and 60 Hz.
+- [Exact replay instructions](ARTWORK.md#reproduce-v110) · [Host suite](tests/run_beta2.sh) · [Full change history](CHANGELOG.md)
+
 ## Stable 1.0.0
 
 **[v1.0.0 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0) · 2026-12-17**
 
-[Source tag](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.0.0) · [Verification and publication](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/release-n64ever-stable.yml)
+[Source tag](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.0.0) · [Verification and publication](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/runs/49963564697)
 
 Esta es la primera versión estable del fork. He probado en mi Nintendo 64 el archivo que ahora publicamos como v1.0.0. Veréis `v0.1.1-beta.4-r1-FULL` en los créditos porque se ha conservado la compilación que usé en la consola. La versión anterior con distribución pública fue la beta.3.
 

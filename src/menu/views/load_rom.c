@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include "../bookkeeping.h"
 #include "../cart_load.h"
 #include "../datel_codes.h"
@@ -7,6 +8,7 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "../rumble.h"
 #include <string.h>
 
 static void draw_load_content(float progress); /* forward decl */
@@ -19,30 +21,30 @@ static menu_t *load_menu_ptr = NULL; /* used by draw_progress to access from_gri
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
-        case ROM_ERR_LOAD_IO: return "I/O error during loading ROM information and/or options";
-        case ROM_ERR_SAVE_IO: return "I/O error during storing ROM options";
-        case ROM_ERR_NO_FILE: return "Couldn't open ROM file";
-        default: return "Unknown ROM info load error";
+        case ROM_ERR_LOAD_IO: return UI("I/O error during loading ROM information and/or options", "Error al leer los datos y ajustes de la ROM.");
+        case ROM_ERR_SAVE_IO: return UI("I/O error during storing ROM options", "Error al guardar los ajustes de la ROM.");
+        case ROM_ERR_NO_FILE: return UI("Couldn't open ROM file", "No se pudo abrir la ROM.");
+        default: return UI("Unknown ROM info load error", "Error al leer los datos de la ROM.");
     }
 }
 
 static const char *format_rom_endianness (rom_endianness_t endianness) {
     switch (endianness) {
-        case ENDIANNESS_BIG: return "Big (default)";
-        case ENDIANNESS_LITTLE: return "Little (unsupported)";
-        case ENDIANNESS_BYTE_SWAP: return "Byte swapped";
-        default: return "Unknown";
+        case ENDIANNESS_BIG: return UI("Big (default)", "Big (por defecto)");
+        case ENDIANNESS_LITTLE: return UI("Little (unsupported)", "Little (incompatible)");
+        case ENDIANNESS_BYTE_SWAP: return UI("Byte swapped", "Bytes invertidos");
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
 static const char *format_rom_media_type (rom_category_type_t media_type) {
     switch (media_type) {
-        case N64_CART: return "Cartridge";
-        case N64_DISK: return "Disk";
-        case N64_CART_EXPANDABLE: return "Cartridge (Expandable)";
-        case N64_DISK_EXPANDABLE: return "Disk (Expandable)";
+        case N64_CART: return UI("Cartridge", "Cartucho");
+        case N64_DISK: return UI("Disk", "Disco");
+        case N64_CART_EXPANDABLE: return UI("Cartridge (Expandable)", "Cartucho ampliable");
+        case N64_DISK_EXPANDABLE: return UI("Disk (Expandable)", "Disco ampliable");
         case N64_ALECK64: return "Aleck64";
-        default: return "Unknown";
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
@@ -50,41 +52,41 @@ static const char *format_rom_destination_market (rom_destination_type_t market_
     // TODO: These are all assumptions and should be corrected if required.
     // From http://n64devkit.square7.ch/info/submission/pal/01-01.html
     switch (market_type) {
-        case MARKET_JAPANESE_MULTI: return "Japanese & English"; // 1080 Snowboarding JPN
-        case MARKET_BRAZILIAN: return "Brazilian (Portuguese)";
-        case MARKET_CHINESE: return "Chinese";
-        case MARKET_GERMAN: return "German";
-        case MARKET_NORTH_AMERICA: return "American English";
-        case MARKET_FRENCH: return "French";
-        case MARKET_DUTCH: return "Dutch";
-        case MARKET_ITALIAN: return "Italian";
-        case MARKET_JAPANESE: return "Japanese";
-        case MARKET_KOREAN: return "Korean";
-        case MARKET_CANADIAN: return "Canadaian (English & French)";
-        case MARKET_SPANISH: return "Spanish";
-        case MARKET_AUSTRALIAN: return "Australian (English)";
-        case MARKET_SCANDINAVIAN: return "Scandinavian";
+        case MARKET_JAPANESE_MULTI: return UI("Japanese & English", "Japonés e inglés"); // 1080 Snowboarding JPN
+        case MARKET_BRAZILIAN: return UI("Brazilian (Portuguese)", "Portugués de Brasil");
+        case MARKET_CHINESE: return UI("Chinese", "Chino");
+        case MARKET_GERMAN: return UI("German", "Alemán");
+        case MARKET_NORTH_AMERICA: return UI("American English", "Inglés de EE. UU.");
+        case MARKET_FRENCH: return UI("French", "Francés");
+        case MARKET_DUTCH: return UI("Dutch", "Neerlandés");
+        case MARKET_ITALIAN: return UI("Italian", "Italiano");
+        case MARKET_JAPANESE: return UI("Japanese", "Japonés");
+        case MARKET_KOREAN: return UI("Korean", "Coreano");
+        case MARKET_CANADIAN: return UI("Canadaian (English & French)", "Canadá (inglés y francés)");
+        case MARKET_SPANISH: return UI("Spanish", "Español");
+        case MARKET_AUSTRALIAN: return UI("Australian (English)", "Australia (inglés)");
+        case MARKET_SCANDINAVIAN: return UI("Scandinavian", "Escandinavia");
         case MARKET_GATEWAY64_NTSC: return "LodgeNet/Gateway (NTSC)";
         case MARKET_GATEWAY64_PAL: return "LodgeNet/Gateway (PAL)";
-        case MARKET_EUROPEAN_BASIC: return "PAL (includes English)"; // Mostly EU but is used on some Australian ROMs
-        case MARKET_OTHER_X: return "Regional (non specific)"; // FIXME: AUS HSV Racing ROM's and Asia Top Gear Rally use this so not only EUR
-        case MARKET_OTHER_Y: return "European (non specific)";
-        case MARKET_OTHER_Z: return "Regional (unknown)";
-        default: return "Unknown";
+        case MARKET_EUROPEAN_BASIC: return UI("PAL (includes English)", "PAL (incluye inglés)"); // Mostly EU but is used on some Australian ROMs
+        case MARKET_OTHER_X: return UI("Regional (non specific)", "Regional (sin especificar)"); // FIXME: AUS HSV Racing ROM's and Asia Top Gear Rally use this so not only EUR
+        case MARKET_OTHER_Y: return UI("European (non specific)", "Europa (sin especificar)");
+        case MARKET_OTHER_Z: return UI("Regional (unknown)", "Región desconocida");
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
 static const char *format_rom_save_type (rom_save_type_t save_type, bool supports_cpak) {
     switch (save_type) {
-        case SAVE_TYPE_NONE: return supports_cpak ? "Controller PAK" : "None";
+        case SAVE_TYPE_NONE: return supports_cpak ? "Controller PAK" : UI("None", "Ninguno");
         case SAVE_TYPE_EEPROM_4KBIT: return supports_cpak ?   "EEPROM 4kbit | Controller PAK" : "EEPROM 4kbit";
         case SAVE_TYPE_EEPROM_16KBIT: return supports_cpak ?  "EEPROM 16kbit | Controller PAK" : "EEPROM 16kbit";
         case SAVE_TYPE_SRAM_256KBIT: return supports_cpak ?   "SRAM 256kbit | Controller PAK" : "SRAM 256kbit";
-        case SAVE_TYPE_SRAM_BANKED: return supports_cpak ?    "SRAM 768kbit / 3 banks | Controller PAK" : "SRAM 768kbit / 3 banks";
+        case SAVE_TYPE_SRAM_BANKED: return supports_cpak ?    UI("SRAM 768kbit / 3 banks | Controller PAK", "SRAM 768kbit / 3 bancos \x7c Controller PAK") : UI("SRAM 768kbit / 3 banks", "SRAM 768kbit / 3 bancos");
         case SAVE_TYPE_SRAM_1MBIT: return supports_cpak ?     "SRAM 1Mbit | Controller PAK" : "SRAM 1Mbit";
         case SAVE_TYPE_FLASHRAM_1MBIT: return supports_cpak ? "FlashRAM 1Mbit | Controller PAK" : "FlashRAM 1Mbit";
         case SAVE_TYPE_FLASHRAM_PKST2: return supports_cpak ? "FlashRAM (Pokemon Stadium 2) | Controller PAK" : "FlashRAM (Pokemon Stadium 2)";
-        default: return "Unknown";
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
@@ -93,25 +95,25 @@ static const char *format_rom_tv_type (rom_tv_type_t tv_type) {
         case ROM_TV_TYPE_PAL: return "PAL";
         case ROM_TV_TYPE_NTSC: return "NTSC";
         case ROM_TV_TYPE_MPAL: return "MPAL";
-        default: return "Unknown";
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
 static const char *format_rom_expansion_pak_info (rom_expansion_pak_t expansion_pak_info) {
     switch (expansion_pak_info) {
-        case EXPANSION_PAK_REQUIRED: return "Required";
-        case EXPANSION_PAK_RECOMMENDED: return "Recommended";
-        case EXPANSION_PAK_SUGGESTED: return "Suggested";
-        case EXPANSION_PAK_FAULTY: return "May require ROM patch";
-        default: return "Not required";
+        case EXPANSION_PAK_REQUIRED: return UI("Required", "Obligatorio");
+        case EXPANSION_PAK_RECOMMENDED: return UI("Recommended", "Recomendado");
+        case EXPANSION_PAK_SUGGESTED: return UI("Suggested", "Sugerido");
+        case EXPANSION_PAK_FAULTY: return UI("May require ROM patch", "Puede necesitar parche");
+        default: return UI("Not required", "Opcional");
     }
 }
 
 static const char *format_rom_pak_feature_info (bool pak_feature_info) {
     if (pak_feature_info) {
-        return "Supported";
+        return UI("Supported", "Compatible");
     } else {
-        return "Not used";
+        return UI("Not used", "Sin uso");
     }
 }
 
@@ -130,36 +132,36 @@ static const char *format_cic_type (rom_cic_type_t cic_type) {
         case ROM_CIC_TYPE_8303: return "8303";
         case ROM_CIC_TYPE_8401: return "8401";
         case ROM_CIC_TYPE_8501: return "8501";
-        default: return "Unknown";
+        default: return UI("Unknown", "Desconocido");
     }
 }
 
 static const char *format_age_rating (uint32_t age_rating) {
     if (age_rating >= 18) {
-        return "Adults Only";
+        return UI("Adults Only", "Solo adultos");
     }
     else if (age_rating >= 17) {
-        return "Mature";
+        return UI("Mature", "Mayores de 17");
     }
     else if (age_rating >= 13) {
-        return "Teen";
+        return UI("Teen", "Adolescentes");
     }
     else if (age_rating >= 10) {
-        return "Everyone 10+";
+        return UI("Everyone 10+", "Mayores de 10");
     }
     else if (age_rating > 0) {
-        return "Everyone";
+        return UI("Everyone", "Todos los públicos");
     }
     else if (age_rating == 0) {
-        return "None";
+        return UI("None", "Ninguno");
     }
     else {
-        return "Unknown";
+        return UI("Unknown", "Desconocido");
     }
 }
 
 static inline const char *format_boolean_type (bool bool_value) {
-    return bool_value ? "On" : "Off";
+    return bool_value ? UI("On", "Sí") : UI("Off", "No");
 }
 
 static void set_cic_type (menu_t *menu, void *arg) {
@@ -224,7 +226,7 @@ static void set_patcher_option(menu_t *menu, void *arg) {
 #endif
 
 static component_context_menu_t set_cic_type_context_menu = { .list = {
-    {.text = "Automatic", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_AUTOMATIC) },
+    {.text = "Automatic", .text_es = "Automático", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_AUTOMATIC) },
     {.text = "CIC-6101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_6101) },
     {.text = "CIC-7102", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_7102) },
     {.text = "CIC-6102 / CIC-7101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_x102) },
@@ -232,7 +234,7 @@ static component_context_menu_t set_cic_type_context_menu = { .list = {
     {.text = "CIC-6105 / CIC-7105", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_x105) },
     {.text = "CIC-6106 / CIC-7106", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_x106) },
     {.text = "Aleck64 CIC-5101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_5101) },
-    {.text = "64DD ROM conversion CIC-5167", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_5167) },
+    {.text = "64DD ROM conversion CIC-5167", .text_es = "Conversión de ROM 64DD CIC-5167", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_5167) },
     {.text = "NDDJ0 64DD IPL", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_8301) },
     {.text = "NDDJ1 64DD IPL", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_8302) },
     {.text = "NDDJ2 64DD IPL", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_8303) },
@@ -242,19 +244,19 @@ static component_context_menu_t set_cic_type_context_menu = { .list = {
 }};
 
 static component_context_menu_t set_save_type_context_menu = { .list = {
-    { .text = "Automatic", .action = set_save_type, .arg = (void *) (SAVE_TYPE_AUTOMATIC) },
-    { .text = "None", .action = set_save_type, .arg = (void *) (SAVE_TYPE_NONE) },
+    { .text = "Automatic", .text_es = "Automático", .action = set_save_type, .arg = (void *) (SAVE_TYPE_AUTOMATIC) },
+    { .text = "None", .text_es = "Ninguno", .action = set_save_type, .arg = (void *) (SAVE_TYPE_NONE) },
     { .text = "EEPROM 4kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_EEPROM_4KBIT) },
     { .text = "EEPROM 16kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_EEPROM_16KBIT) },
     { .text = "SRAM 256kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_256KBIT) },
-    { .text = "SRAM 768kbit / 3 banks", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_BANKED) },
+    { .text = "SRAM 768kbit / 3 banks", .text_es = "SRAM 768kbit / 3 bancos", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_BANKED) },
     { .text = "SRAM 1Mbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_1MBIT) },
     { .text = "FlashRAM 1Mbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_FLASHRAM_1MBIT) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static component_context_menu_t set_tv_type_context_menu = { .list = {
-    { .text = "Automatic", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_AUTOMATIC) },
+    { .text = "Automatic", .text_es = "Automático", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_AUTOMATIC) },
     { .text = "PAL", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_PAL) },
     { .text = "NTSC", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_NTSC) },
     { .text = "MPAL", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_MPAL) },
@@ -262,15 +264,15 @@ static component_context_menu_t set_tv_type_context_menu = { .list = {
 }};
 
 static component_context_menu_t set_cheat_options_menu = { .list = {
-    { .text = "Enable", .action = set_cheat_option, .arg = (void *) (true)},
-    { .text = "Disable", .action = set_cheat_option, .arg = (void *) (false)},
+    { .text = "Enable", .text_es = "Activar", .action = set_cheat_option, .arg = (void *) (true)},
+    { .text = "Disable", .text_es = "Desactivar", .action = set_cheat_option, .arg = (void *) (false)},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static component_context_menu_t set_patcher_options_menu = { .list = {
-    { .text = "Enable", .action = set_patcher_option, .arg = (void *) (true)},
-    { .text = "Disable", .action = set_patcher_option, .arg = (void *) (false)},
+    { .text = "Enable", .text_es = "Activar", .action = set_patcher_option, .arg = (void *) (true)},
+    { .text = "Disable", .text_es = "Desactivar", .action = set_patcher_option, .arg = (void *) (false)},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 #endif
@@ -282,16 +284,16 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
 
 /* "Advanced options" — the legacy ROM option popup, now a submenu of Game settings. */
 static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
-    { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
-    { .text = "Set TV Type", .submenu = &set_tv_type_context_menu },
+    { .text = "Set CIC Type", .text_es = "Elegir CIC", .submenu = &set_cic_type_context_menu },
+    { .text = "Set Save Type", .text_es = "Tipo de guardado", .submenu = &set_save_type_context_menu },
+    { .text = "Set TV Type", .text_es = "Tipo de TV", .submenu = &set_tv_type_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = "Set ROM to autoload", .action = set_autoload_type },
+    { .text = "Set ROM to autoload", .text_es = "Iniciar ROM al encender", .action = set_autoload_type },
 #endif
-    { .text = "Use Cheats", .submenu = &set_cheat_options_menu },
-    { .text = "Datel Code Editor", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_DATEL_CODE_EDITOR) },
+    { .text = "Use Cheats", .text_es = "Usar trucos", .submenu = &set_cheat_options_menu },
+    { .text = "Datel Code Editor", .text_es = "Editor de códigos Datel", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_DATEL_CODE_EDITOR) },
 #ifdef FEATURE_PATCHER_GUI_ENABLED
-    { .text = "Use Patches", .submenu = &set_patcher_options_menu },
+    { .text = "Use Patches", .text_es = "Usar parches", .submenu = &set_patcher_options_menu },
 #endif
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -317,9 +319,9 @@ static component_context_menu_t game_settings_context_menu = { .list = {
     { .text = gs_transfer_label },                             /* read-only info */
     { .text = gs_cheats_label,    .submenu = &set_cheat_options_menu },
     { .text = "" },                                            /* separator */
-    { .text = "Advanced options", .submenu = &options_context_menu },
-    { .text = "Advanced Info",    .action = gs_show_advanced_info },
-    { .text = "Extra ROM Info",   .action = gs_show_extra_info },
+    { .text = "Advanced options", .text_es = "Opciones avanzadas", .submenu = &options_context_menu },
+    { .text = "Advanced Info", .text_es = "Información avanzada",    .action = gs_show_advanced_info },
+    { .text = "Extra ROM Info", .text_es = "Más datos de la ROM",   .action = gs_show_extra_info },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -338,9 +340,9 @@ static void gs_show_extra_info (menu_t *menu, void *arg) {
 }
 
 static void refresh_game_settings_labels (menu_t *menu) {
-    snprintf(gs_save_label, sizeof(gs_save_label), "Save Type: %s",
+    snprintf(gs_save_label, sizeof(gs_save_label), UI("Save Type: %s", "Guardado: %s"),
         format_rom_save_type(rom_info_get_save_type(&menu->load.rom_info), menu->load.rom_info.features.controller_pak));
-    snprintf(gs_tv_label, sizeof(gs_tv_label), "TV region: %s",
+    snprintf(gs_tv_label, sizeof(gs_tv_label), UI("TV region: %s", "Región de TV: %s"),
         format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)));
     snprintf(gs_exp_label, sizeof(gs_exp_label), "Expansion PAK: %s",
         format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak));
@@ -348,7 +350,7 @@ static void refresh_game_settings_labels (menu_t *menu) {
         format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak));
     snprintf(gs_transfer_label, sizeof(gs_transfer_label), "Transfer PAK: %s",
         format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak));
-    snprintf(gs_cheats_label, sizeof(gs_cheats_label), "Datel Cheats: %s",
+    snprintf(gs_cheats_label, sizeof(gs_cheats_label), UI("Datel Cheats: %s", "Trucos Datel: %s"),
         format_boolean_type(menu->load.rom_info.settings.cheats_enabled));
 }
 
@@ -437,7 +439,8 @@ static void draw (menu_t *menu, surface_t *d) {
            rdpq_paragraph_build ("invalid font id"). Drawn as a literal so no field re-escapes. */
         char info[1024];
         snprintf(info, sizeof info,
-            "EXTRA ROM INFO\n"
+            UI(
+               "EXTRA ROM INFO\n"
             "\n"
             "Title: %.20s\n"
             "Age Rating: %s\n"
@@ -451,6 +454,20 @@ static void draw (menu_t *menu, surface_t *d) {
             "Version: %hhu\n"
             "CIC: %s\n\n\n"
             "Press B to return.\n",
+               "DATOS DE LA ROM\n"
+            "\n"
+            "Título: %.20s\n"
+            "Clasificación: %s\n"
+            "Lanzamiento: %s\n"
+            "Autor: %s\n"
+            "Sitio web: %s\n"
+            "Licencia: %s\n"
+            "Código: %c%c%c%c\n"
+            "Soporte: %s\n"
+            "Variante: %s\n"
+            "Versión: %hhu\n"
+            "CIC: %s\n\n\n"
+            "Pulsa B para volver.\n"),
             menu->load.rom_info.title,
             format_age_rating(menu->load.rom_info.meta.age_rating),
             menu->load.rom_info.meta.release_date,
@@ -469,7 +486,8 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (show_advanced_info_message) {
         ui_components_messagebox_draw(
-            "ADVANCED ROM INFO\n"
+            UI(
+               "ADVANCED ROM INFO\n"
             "\n"
             "Boot address: 0x%08lX\n"
             "SDK version: %.1f%c\n"
@@ -477,6 +495,14 @@ static void draw (menu_t *menu, surface_t *d) {
             "Check code: 0x%016llX\n"
             "Endianness: %s\n\n\n"
             "Press B to return.\n",
+               "INFORMACIÓN AVANZADA\n"
+            "\n"
+            "Dirección de inicio: 0x%08lX\n"
+            "Versión del SDK: %.1f%c\n"
+            "Frecuencia: %.2f MHz\n"
+            "Verificación: 0x%016llX\n"
+            "Orden de bytes: %s\n\n\n"
+            "Pulsa B para volver.\n"),
             menu->load.rom_info.boot_address,
             (menu->load.rom_info.libultra.version / 10.0f), menu->load.rom_info.libultra.revision,
             menu->load.rom_info.clock_rate,
@@ -504,6 +530,7 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
+    rumble_launch();
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -720,7 +747,7 @@ void view_load_rom_init (menu_t *menu) {
         memcpy(gc, menu->load.rom_info.game_code, 4);
         gc[4] = '\0';
         int lv_ovr = rom_config_get_image_view(menu->load.rom_path, 2);
-        int lv = (lv_ovr >= 0 && lv_ovr < GRID_IMAGE_COUNT) ? lv_ovr : menu->settings.image_view_load;
+        int lv = (grid_image_valid(lv_ovr)) ? lv_ovr : menu->settings.image_view_load;
         file_image_type_t img_type = ui_components_boxart_view_to_type(lv);
         load_boxart = ui_components_boxart_init(
             menu->storage_prefix, gc,

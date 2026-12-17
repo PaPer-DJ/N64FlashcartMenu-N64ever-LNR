@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
@@ -18,7 +19,7 @@ static bool restore_controller_pak(int controller) {
     snprintf(failure_message, sizeof(failure_message), " ");
 
     if (!has_cpak(controller)) {
-        snprintf(failure_message, sizeof(failure_message), "No Controller Pak detected on controller %d!", controller + 1);
+        snprintf(failure_message, sizeof(failure_message), UI("No Controller Pak detected on controller %d!", "No hay Controller Pak en el mando %d."), controller + 1);
         return false;
     }
 
@@ -26,26 +27,26 @@ static bool restore_controller_pak(int controller) {
 
     uint8_t *data = malloc(CONTROLLERPAK_BANK_SIZE);
     if (!data) {
-        snprintf(failure_message, sizeof(failure_message), "Memory allocation failed!");
+        snprintf(failure_message, sizeof(failure_message), UI("Memory allocation failed!", "Memoria insuficiente."));
         return false;
     }
 
     FILE *fp = fopen(cpak_path, "rb");
     if (!fp) {
-        snprintf(failure_message, sizeof(failure_message), "Failed to open file for reading!");
+        snprintf(failure_message, sizeof(failure_message), UI("Failed to open file for reading!", "No se pudo abrir el archivo para leerlo."));
         free(data);
         return false;
     }
 
     if (fseek(fp, 0, SEEK_END) != 0) {
-        snprintf(failure_message, sizeof(failure_message), "Seek failed!");
+        snprintf(failure_message, sizeof(failure_message), UI("Seek failed!", "Error al buscar en el archivo."));
         fclose(fp);
         free(data);
         return false;
     }
     long filesize = ftell(fp);
     if (filesize < 0) {
-        snprintf(failure_message, sizeof(failure_message), "ftell failed!");
+        snprintf(failure_message, sizeof(failure_message), UI("ftell failed!", "Error al consultar la posición del archivo."));
         fclose(fp);
         free(data);
         return false;
@@ -56,13 +57,13 @@ static bool restore_controller_pak(int controller) {
 
     int banks_on_device = cpak_probe_banks(controller);
     if (banks_on_device < 1) {
-        snprintf(failure_message, sizeof(failure_message), "Cannot probe Controller Pak banks (err=%d)!", banks_on_device);
+        snprintf(failure_message, sizeof(failure_message), UI("Cannot probe Controller Pak banks (err=%d)!", "No se pueden leer los bancos del Controller Pak (%d)."), banks_on_device);
         fclose(fp);
         free(data);
         return false;
     }
     if (total_banks > banks_on_device) {
-        snprintf(failure_message, sizeof(failure_message), "Dump file too large (%d banks) for controller (%d banks)!",
+        snprintf(failure_message, sizeof(failure_message), UI("Dump file too large (%d banks) for controller (%d banks)!", "La copia ocupa %d bancos y el mando admite %d."),
                 total_banks, banks_on_device);
         fclose(fp);
         free(data);
@@ -74,7 +75,7 @@ static bool restore_controller_pak(int controller) {
     for (int bank = 0; bank < total_banks; bank++) {
         size_t bytesRead = fread(data, 1, CONTROLLERPAK_BANK_SIZE, fp);
         if (bytesRead == 0 && ferror(fp)) {
-            snprintf(failure_message, sizeof(failure_message), "Read error from dump file!");
+            snprintf(failure_message, sizeof(failure_message), UI("Read error from dump file!", "Error al leer la copia."));
             fclose(fp);
             free(data);
             return false;
@@ -83,13 +84,13 @@ static bool restore_controller_pak(int controller) {
 
         int written = cpak_write((joypad_port_t)controller, (uint8_t)bank, 0, data, bytesRead);
         if (written < 0) {
-            snprintf(failure_message, sizeof(failure_message), "Failed to write bank %d to Controller Pak! errno=%d", bank, written);
+            snprintf(failure_message, sizeof(failure_message), UI("Failed to write bank %d to Controller Pak! errno=%d", "Error en el banco %d del Controller Pak. Código %d"), bank, written);
             fclose(fp);
             free(data);
             return false;
         }
         if ((size_t)written != bytesRead) {
-            snprintf(failure_message, sizeof(failure_message), "Short write on bank %d: wrote %d / %zu bytes", bank, written, bytesRead);
+            snprintf(failure_message, sizeof(failure_message), UI("Short write on bank %d: wrote %d / %zu bytes", "Banco %d incompleto: %d de %zu bytes"), bank, written, bytesRead);
             fclose(fp);
             free(data);
             return false;
@@ -99,7 +100,7 @@ static bool restore_controller_pak(int controller) {
     fclose(fp);
     free(data);
 
-    snprintf(failure_message, sizeof(failure_message), "Dump restored on controller %d!", controller + 1);
+    snprintf(failure_message, sizeof(failure_message), UI("Dump restored on controller %d!", "Copia restaurada en el mando %d."), controller + 1);
     return true;
 }
 
@@ -129,7 +130,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_main_text_draw(STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "Controller Pak dump:\n"
+        UI("Controller Pak dump:\n", "Copia del Controller Pak\n")
     );
     ui_components_main_text_draw(STL_GREEN,
         ALIGN_CENTER, VALIGN_TOP,
@@ -150,15 +151,20 @@ static void draw (menu_t *menu, surface_t *d) {
 
     
     ui_components_messagebox_draw(
-        "Do you want to restore this dump to the Controller Pak?\n\n"
+        UI(
+           "Do you want to restore this dump to the Controller Pak?\n\n"
         "Controller selected: %d\n\n"
         "A: Yes  B: No \n"
         "◀- / -▶: Change controller",
+           "¿Restaurar esta copia en el Controller Pak?\n\n"
+        "Mando seleccionado: %d\n\n"
+        "A: Sí   B: No\n"
+        "◀- / -▶: Cambiar de mando"),
         controller_selected + 1
     );
 
     if (start_complete_restore) {
-        ui_components_loader_draw(0, "Writing Controller Pak...");
+        ui_components_loader_draw(0, UI("Writing Controller Pak...", "Escribiendo en el Controller Pak..."));
         rdpq_detach_show();
         if (restore_controller_pak(controller_selected) && !failure_message[0]) {
             menu->next_mode = MENU_MODE_BROWSER;

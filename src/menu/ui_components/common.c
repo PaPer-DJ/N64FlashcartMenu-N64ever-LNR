@@ -6,10 +6,12 @@
 
 #include <stdarg.h>
 #include <malloc.h>
+#include <string.h>
 
 #include "../ui_components.h"
 #include "../fonts.h"
 #include "constants.h"
+#include "button_bar.h"
 
 /* Native 1-bit glyphs sampled from the approved white LNR wordmark.
    The original 242x78 artwork stays in ROM, including all its scanlines.
@@ -664,7 +666,9 @@ void ui_components_actions_bar_text_draw (menu_font_type_t style, rdpq_align_t a
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-            .height = VISIBLE_AREA_Y1 - LAYOUT_ACTIONS_SEPARATOR_Y - BORDER_THICKNESS - (TEXT_MARGIN_VERTICAL * 2),
+            /* The 20 pt font needs 45 px for two complete help lines. */
+            .height = VISIBLE_AREA_Y1 - LAYOUT_ACTIONS_SEPARATOR_Y - BORDER_THICKNESS
+                    - (fonts_is_pixel() ? TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL : TEXT_MARGIN_VERTICAL * 2),
             .align = align,
             .valign = valign,
             .wrap = WRAP_ELLIPSES,
@@ -682,56 +686,85 @@ void ui_components_actions_bar_text_draw (menu_font_type_t style, rdpq_align_t a
     }
 }
 
-/* Draw one button hint at a fixed slot in the actions bar. */
-static void actions_bar_slot_draw (const char *txt, int x, int width, rdpq_align_t align) {
-    if (!txt || !txt[0]) {
-        return;
+/* One antialiased I4 disc, shared by every action. Tint from PRIM and
+   use texture intensity as alpha. The font renderer can reuse TMEM once
+   all discs have been emitted. No image loading or heap work per frame. */
+static const uint8_t key_disc[KEY_D*KEY_D/2] __attribute__((aligned(16))) = {
+    0x00,0x00,0x00,0x00,0x03,0x67,0x76,0x30,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x29,0xEF,0xFF,0xFF,0xFE,0x92,0x00,0x00,0x00,
+    0x00,0x00,0x07,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x70,0x00,0x00,
+    0x00,0x00,0xAF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFA,0x00,0x00,
+    0x00,0x0A,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xA0,0x00,
+    0x00,0x7F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF7,0x00,
+    0x02,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x20,
+    0x09,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x90,
+    0x0E,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xE0,
+    0x3F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF3,
+    0x6F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF6,
+    0x7F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF7,
+    0x7F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF7,
+    0x6F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF6,
+    0x3F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF3,
+    0x0E,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xE0,
+    0x09,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x90,
+    0x02,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x20,
+    0x00,0x7F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF7,0x00,
+    0x00,0x0A,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xA0,0x00,
+    0x00,0x00,0xAF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFA,0x00,0x00,
+    0x00,0x00,0x07,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x70,0x00,0x00,
+    0x00,0x00,0x00,0x29,0xEF,0xFF,0xFF,0xFE,0x92,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x03,0x67,0x76,0x30,0x00,0x00,0x00,0x00,
+};
+
+static color_t key_color(char key) {
+    switch (key) {
+        case 'A': return RGBA32(30, 95, 220, 255);
+        case 'B': return RGBA32(48, 208, 112, 255);
+        case 'S': return RGBA32(201, 39, 51, 255);
+        case 'C': return RGBA32(255, 211, 39, 255);
+        default:  return RGBA32(189, 194, 205, 255);
     }
-    rdpq_text_print(
-        &(rdpq_textparms_t) {
-            .style_id = STL_DEFAULT,
-            .width = width,
-            .height = VISIBLE_AREA_Y1 - LAYOUT_ACTIONS_SEPARATOR_Y - BORDER_THICKNESS - (TEXT_MARGIN_VERTICAL * 2),
-            .align = align,
-            .valign = VALIGN_BOTTOM,
-            .wrap = WRAP_NONE,
-            .line_spacing = TEXT_LINE_SPACING_ADJUST,
-        },
-        FNT_DEFAULT,
-        x,
-        LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
-        txt
-    );
 }
 
-/**
- * @brief Draw the standardized actions bar with up to five button hints.
- *
- * The five buttons always occupy the same equidistant slots so a given button
- * means the same screen position in every view: A is anchored to the left edge,
- * R to the right edge, and B/S/C are distributed equidistantly between them.
- * Pass NULL (or "") for any slot a view does not use.
- *
- * @param a Label for the A slot (left-anchored), e.g. "A: Open".
- * @param b Label for the B slot.
- * @param s Label for the S (Start) slot.
- * @param c Label for the C slot.
- * @param r Label for the right-anchored slot, e.g. "Z: Menu" (the physical button behind
- *          this slot is view-dependent; Z=options is the convention almost everywhere).
- */
-void ui_components_actions_bar_buttons_draw (const char *a, const char *b, const char *s, const char *c, const char *r) {
-    int x0 = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
-    int w  = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
-    int q  = w / 4;
-
-    /* A anchored left, R anchored right (each given the full width to align in). */
-    actions_bar_slot_draw(a, x0, w, ALIGN_LEFT);
-    actions_bar_slot_draw(r, x0, w, ALIGN_RIGHT);
-
-    /* B/S/C centered on the 1/4, 2/4, 3/4 slots (box of width w/2 centered on slot). */
-    actions_bar_slot_draw(b, x0,         2 * q, ALIGN_CENTER);
-    actions_bar_slot_draw(s, x0 + q,     2 * q, ALIGN_CENTER);
-    actions_bar_slot_draw(c, x0 + 2 * q, 2 * q, ALIGN_CENTER);
+void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const char *s,
+                                            const char *c, const char *r) {
+    static key_bar_t bar;
+    static const char *last[KEY_COUNT];
+    const char *labels[KEY_COUNT] = {a, b, s, c, r};
+    if (bar.revision != fonts_revision() || memcmp(last, labels, sizeof(last))) {
+        memcpy(last, labels, sizeof(last));
+        key_bar_layout(&bar, labels, fonts_revision());
+    }
+    if (!bar.count) return;
+    const int y = VISIBLE_AREA_Y1 - KEY_D - 4;
+    surface_t disc = surface_make_linear((void *)key_disc, FMT_I4, KEY_D, KEY_D);
+    rdpq_mode_push();
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM), (0,0,0,TEX0)));
+    rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    rdpq_tex_upload(TILE0, &disc, NULL);
+    for (int i = 0; i < bar.count; ++i) {
+        const key_hint_t *h = &bar.hints[i];
+        rdpq_set_prim_color(key_color(h->label[0]));
+        rdpq_texture_rectangle(TILE0, h->x, y, h->x+KEY_D, y+KEY_D, 0, 0);
+    }
+    rdpq_mode_pop();
+    for (int i = 0; i < bar.count; ++i) {
+        const key_hint_t *h = &bar.hints[i];
+        char key = h->label[0];
+        int style = key == 'A' || key == 'B' || key == 'S' ? STL_DEFAULT : STL_KEY_INK;
+        rdpq_text_printn(&(rdpq_textparms_t){.style_id = style}, bar.font,
+                         h->x + h->key_dx, y + h->key_dy, h->label, 1);
+        int x = h->x + KEY_D + KEY_GAP;
+        if (h->clipped) {
+            rdpq_set_scissor(x, y, x + h->width, y + KEY_D);
+            rdpq_text_print(&(rdpq_textparms_t){.width=h->width, .wrap=WRAP_ELLIPSES},
+                            bar.font, x, y + bar.baseline, h->label + 3);
+            rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+        } else {
+            rdpq_text_print(NULL, bar.font, x - h->left, y + bar.baseline, h->label + 3);
+        }
+    }
 }
 
 /**
@@ -797,7 +830,7 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
         .width = width,
         .height = 24,
         .align = ALIGN_CENTER,
-        .wrap = WRAP_NONE
+        .wrap = WRAP_ELLIPSES
     };
     x = starting_x;
     for(int i=0;i< count;i++) {
@@ -805,7 +838,7 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
             &tab_textparms,
             FNT_DEFAULT,
             x,
-            y,
+            y - (fonts_is_pixel() ? 2 : 0),
             text[i]
         );
         x += width;

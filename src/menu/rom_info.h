@@ -289,7 +289,7 @@ rom_err_t rom_config_override_presents_as(path_t *path, rom_info_t *rom_info, ro
 
 /**
  * @brief Get a per-game image-view override (context 0=grid, 1=inspect, 2=load).
- * @return The override value (0..5), or -1 if none is set (use the global setting).
+ * @return The override value (0, 2..5), or -1 if none is set (use the global setting).
  */
 int rom_config_get_image_view(path_t *path, int context);
 

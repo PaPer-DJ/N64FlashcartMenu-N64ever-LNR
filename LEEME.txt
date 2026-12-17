@@ -1,0 +1,36 @@
+N64ever-LNR v1.1.0 · SummerCart64 FULL · 17/12/2026
+PaPer-DJ / LaNaveRETRO
+
+INSTALACIÓN
+
+Con la consola apagada, guardad una copia de sc64menu.n64, de la carpeta
+menu/ y de vuestras partidas. Sustituid solo sc64menu.n64 en la raíz de
+la microSD. Las carátulas ya están integradas.
+
+La primera pulsación quita la presentación. Si aún no tenéis favoritos
+ni bibliotecas, pulsad A en la bienvenida para poner el menú en castellano.
+Con Z abrís el explorador, con A entráis en la carpeta y manteniendo B
+sobre un juego lo añadís a Favoritos. START vuelve a la galería.
+
+Si ya tenéis juegos en pantalla, cambiad el idioma en
+Z → Extra → Menu Settings → Language / Idioma.
+Probad Z → Ajustes de galería → Zoom de selección → Extragrande en un CRT.
+
+Información del menú muestra v1.1.0-beta.4-FULL porque es el mismo archivo
+que he probado en la consola con el Jumper Pak y el Expansion Pak.
+
+INSTALLATION
+
+Power off. Back up sc64menu.n64, menu/ and your saves. Replace only
+sc64menu.n64 at the root of your microSD. All artwork is built in.
+
+Touch the controller to dismiss the intro. On the welcome screen press
+Z to browse, A to open a folder, hold B on a game to add it to Favorites
+and press START to return. From the gallery press A for details or START
+to launch. Try Z → Grid settings → Selection Zoom → Extra Large on a CRT.
+
+Menu Information shows v1.1.0-beta.4-FULL. This is the exact menu tested
+on original Nintendo 64 hardware with both memory configurations.
+
+GUIA-1.1.0.md · README.md · RELEASE-NOTES.md · CHANGELOG.md
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0

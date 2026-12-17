@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file file_info.c
  * @brief Implementation of the file information UI component.
@@ -35,33 +36,33 @@ static const char *format_file_type(char *name, file_info_t *info) {
     if (info->directory) {
         return "";
     } if (file_has_extensions(name, n64_rom_extensions)) {
-        return " Type: N64 ROM\n";
+        return UI(" Type: N64 ROM\n", " Tipo: ROM de N64\n");
     } else if (file_has_extensions(name, text_extensions)) {
-        return " Type: Text file\n";
+        return UI(" Type: Text file\n", " Tipo: archivo de texto\n");
     } else if (file_has_extensions(name, config_extensions)) {
-        return " Type: Config file\n";
+        return UI(" Type: Config file\n", " Tipo: configuración\n");
     } else if (file_has_extensions(name, save_extensions)) {
-        return " Type: N64 save\n";
+        return UI(" Type: N64 save\n", " Tipo: partida de N64\n");
     } else if (file_has_extensions(name, patch_extensions)) {
-        return " Type: ROM patch\n";
+        return UI(" Type: ROM patch\n", " Tipo: parche de ROM\n");
     } else if (file_has_extensions(name, archive_extensions)) {
-        return " Type: Archive\n";
+        return UI(" Type: Archive\n", " Tipo: archivo comprimido\n");
     } else if (file_has_extensions(name, image_extensions)) {
-        return " Type: Image file\n";
+        return UI(" Type: Image file\n", " Tipo: imagen\n");
     } else if (file_has_extensions(name, music_extensions)) {
-        return " Type: Music file\n";
+        return UI(" Type: Music file\n", " Tipo: música\n");
     } else if (file_has_extensions(name, controller_pak_extensions)) {
         info->pak_file_attributes.is_controller_pak_dump = true;
-        return " Type: Controller Pak file\n";
+        return UI(" Type: Controller Pak file\n", " Tipo: copia de Controller Pak\n");
     } else if (file_has_extensions(name, controller_pak_note_extensions)) {
         info->pak_file_attributes.is_controller_pak_dump_note = true;
-        return " Type: Controller Pak note file\n";
+        return UI(" Type: Controller Pak note file\n", " Tipo: nota de Controller Pak\n");
     } else if (file_has_extensions(name, emulator_extensions)) {
-        return " Type: Emulator ROM file\n";
+        return UI(" Type: Emulator ROM file\n", " Tipo: ROM para emulador\n");
     } else if (file_has_extensions(name, cheat_extensions)) {
-        return " Type: Cheats file\n";
+        return UI(" Type: Cheats file\n", " Tipo: trucos\n");
     }
-    return " Type: Unknown file\n";
+    return UI(" Type: Unknown file\n", " Tipo: desconocido\n");
 }
 
 /**
@@ -100,20 +101,25 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "ENTRY INFORMATION\n"
+        UI(
+           "ENTRY INFORMATION\n"
         "\n"
         "%s",
+           "PROPIEDADES\n"
+        "\n"
+        "%s"),
         filename
     );
 
     const char *file_type = format_file_type(filename, info);
-    const char *file_mode = info->directory ? "Directory" : "File";
-    const char *zip_file_access = info->zip_file_attributes.encrypted ? "(Encrypted)" : info->zip_file_attributes.writeable ? "" : "(Read only)";
+    const char *file_mode = info->directory ? UI("Directory", "Carpeta") : UI("File", "Archivo");
+    const char *zip_file_access = info->zip_file_attributes.encrypted ? UI("(Encrypted)", "(Cifrado)") : info->zip_file_attributes.writeable ? "" : UI("(Read only)", "(Solo lectura)");
     if (info->zip_file_attributes.compressed_size > 0) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
+            UI(
+               "\n"
             "\n"
             "\n"
             "\n"
@@ -123,6 +129,16 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
             "%s"
             " Modified: %s"
             " CRC32: %08X",
+               "\n"
+            "\n"
+            "\n"
+            "\n"
+            " Tamaño real: %llu bytes\n"
+            " Tamaño comprimido: %llu bytes\n"
+            " Atributos: %s %s %s\n"
+            "%s"
+            " Modificado: %s"
+            " CRC32: %08X"),
             info->size,
             info->zip_file_attributes.compressed_size,
             file_mode,
@@ -136,13 +152,21 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
+            UI(
+               "\n"
             "\n"
             "\n"
             "\n"
             " Attributes: %s %s\n"
             "%s"
             " Modified: %s",
+               "\n"
+            "\n"
+            "\n"
+            "\n"
+            " Atributos: %s %s\n"
+            "%s"
+            " Modificado: %s"),
             file_mode,
             format_fat_file_attributes_type(filename, info),
             file_type,
@@ -152,7 +176,8 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
+            UI(
+               "\n"
             "\n"
             "\n"
             "\n"
@@ -160,6 +185,14 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
             " Attributes: %s %s\n"
             "%s"
             " Modified: %s",
+               "\n"
+            "\n"
+            "\n"
+            "\n"
+            " Tamaño: %llu bytes\n"
+            " Atributos: %s %s\n"
+            "%s"
+            " Modificado: %s"),
             info->size,
             file_mode,
             format_fat_file_attributes_type(filename, info),

@@ -1,6 +1,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "rumble.h"
 
 
 /* Frames before the first auto-repeat after a press. Raised from 6 for the 60fps render: at
@@ -39,6 +40,7 @@ static void actions_update_direction (menu_t *menu) {
         held_dir = joypad_get_direction(i, JOYPAD_2D_DPAD | JOYPAD_2D_STICK);
         fast_dir = joypad_get_direction(i, JOYPAD_2D_C);
         if (held_dir != JOYPAD_8WAY_NONE || fast_dir != JOYPAD_8WAY_NONE) {
+            rumble_input(i);
             break;
         }
     }
@@ -112,6 +114,7 @@ static void actions_update_buttons (menu_t *menu) {
     JOYPAD_PORT_FOREACH (i) {
         pressed = joypad_get_buttons_pressed(i);
         if (pressed.raw) {
+            rumble_input(i);
             break;
         }
     }
@@ -141,6 +144,14 @@ void actions_init (void) {
 
 void actions_update (menu_t *menu) {
     joypad_poll();
+    rumble_set_mode(menu->settings.rumble_mode);
+    /* Held/released B can commit a favorite or go up a directory. */
+    JOYPAD_PORT_FOREACH (i) {
+        if (joypad_get_buttons_held(i).raw || joypad_get_buttons_released(i).raw) {
+            rumble_input(i);
+            break;
+        }
+    }
 
     actions_clear(menu);
     actions_update_direction(menu);

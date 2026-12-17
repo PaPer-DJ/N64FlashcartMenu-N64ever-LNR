@@ -40,15 +40,17 @@ int main(void) {
         assert(!cover_can_copy(w,h,w+1,h,false));
         assert(!cover_can_copy(w,h,w,h+1,false));
         assert(!cover_can_copy(64,46,w,h,false));
-        for (int extra=0; extra<=16; ++extra) {
+        for (int extra=0; extra<=80; ++extra) {
             check_fit(158,112,w+extra,h+extra);
+            check_fit(158,130,w+extra,h+extra);
+            check_fit(82,158,w+extra,h+extra);
             check_fit(112,158,w+extra,h+extra);
             check_fit(158,158,w+extra,h+extra);
             check_fit(175,63,w+extra,h+extra);
             assert(!cover_can_copy(w,h,w+extra,h+extra,true));
         }
     }
-    printf("Native cover geometry OK: 8 layouts, 17 hover sizes, 2048 independent lane reuses\n");
+    printf("Native cover geometry OK: 8 layouts, 81 hover sizes, 2048 independent lane reuses\n");
     cover_rect_t square = cover_rect(158,112,104,104);
     printf("20 landscape display copies: %u bytes, 15 square with landscape art: %u bytes\n",
            20*cover_bytes(104,74),15*cover_bytes(square.w,square.h));

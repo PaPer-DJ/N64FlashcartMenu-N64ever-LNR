@@ -1,8 +1,69 @@
 # Changelog — N64ever-LNR
 
+## v1.1.0 — SummerCart64 FULL, Spanish menus and a CRT-friendly gallery (2026-12-17)
+
+**Stable.** PaPer-DJ tested the final menu on a Nintendo 64 with a SummerCart64, Jumper Pak and Expansion Pak. The distributed `sc64menu.n64` matches `v1.1.0-beta.4-FULL` byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) · [Guía de uso](GUIA-1.1.0.md) · [Memory and verification](BUILD-VERSIONS.md#stable-110)
+
+### Changes from v1.0.0
+
+- Show 3D boxes in the gallery, front covers in Inspect and 2D cartridges at launch by default. Allow four selection zoom levels. Keep the glow within the safe area of a 640 × 480 display. Give Inspect the full safe width, preserve D-pad navigation, expand artwork and description space, and hide the gallery behind the panel.
+- Add an animated boot screen, bilingual first-use guide, saved English/Spanish switch, colored controller hints and intermediate Pixel sizing. The guide offers a manual import of Favorites or Favourites. Fresh installs use Classic, sound effects, a one-minute screensaver and Boot Splash. Respect compatible settings and keep credits under Extra.
+- Add four Rumble Pak modes with distinct cues and an independent motor stop. Repair the duplicated F-Zero X Expansion Kit description. Keep the 445 built-in descriptions in English.
+- Remove 401 box backs and retain all 2,759 other images at identical resolution and compression. The menu file shrank from 48,693,248 to 43,974,656 bytes. Index only 3D boxes and cartridges for the screensaver. Reuse 1.0's direction-aware prefetch, prioritize visible covers, share existing images with Inspect where possible and remember failed lookups while the panel stays open.
+- Verify the executable, fonts, descriptions and screensaver catalog against the tested binary. Include complete sources, original media inputs, dependency revisions and checksums. The development notes below describe intermediate builds. The final settings and hardware result above supersede their earlier defaults and test status.
+
+## v1.1.0-beta.4 — Animated startup, bilingual menus and a new Pixel size (2026-12-17)
+
+Development build for SummerCart64 FULL.
+
+- Keep the built-in N64ever-LNR logo on screen over the moving rows of boxes and cartridges until controller input. Wait for release so a held button cannot launch a game, open a menu or import a folder. Free the intro resources before loading the gallery. Preserve the Boot Splash switch, custom PNG path on 8 MiB systems and ROM boot priority.
+- Show a short bilingual guide when Favorites is empty and there are no pinned libraries. Keep the thank-you to Bjerreman and the full credits under Extra. Offer START for an explicit folder import when available. Z always opens the browser on this page. Preserve read protection for unavailable favorites.
+- Switch between English and Spanish with A on the empty Favorites page or Language / Idioma in Menu Settings. Save the choice in config.ini. Localize the menu, dialogs, file browser, hardware tools, errors and control hints. Retain the original 445 game descriptions in English.
+- Default to English, Classic, sound effects on, Boot Splash on and a one-minute idle screensaver. Keep music off and Rumble Feedback on Normal. Load previously saved choices as before.
+- Set Pixel text to 16 pt and the guide and short menus to 18 pt. Include Spanish glyphs. Decoded Pixel files now total 234,472 bytes, down 90,408 bytes from beta 3. Classic is unchanged. Code, data and BSS together grew by 31,456 bytes. These are build sizes, not measurements of peak RAM during play.
+- Retain the same 43,974,656-byte menu size and all 2,759 encoded game images. Two clean builds were byte-identical. Host tests exercised 17 inputs on each of four virtual ports, held buttons, language persistence, 21 button guide layouts with each font, both welcome variants, all descriptions and 4/8 MiB cache models. The subsequent hardware check passed with both memory configurations.
+
+## v1.1.0-beta.3 — Full-width Inspect, larger Pixel text and longer Rumble Pak cues (2026-12-17)
+
+Development build for SummerCart64 FULL.
+
+- Replace the gallery while Inspect is open. The 568 × 392 panel and its 4 px glow span the safe screen width. Leave 4 px before the button guide. Skip the hidden tab and tile passes while keeping the selection, scroll position and shortcuts.
+- Increase artwork bounds from 200 × 220 to 272 × 296. Preserve the native artwork, aspect ratio and cache. Even the largest fully zoomed grid cell has less room in both dimensions. Increase the description area to 270 × 296 and the metadata strip to 71 px. All 445 built-in descriptions fit with both fonts, including the longest hyphenated word.
+- Extend each motor pulse by one video field, about 16.7 ms at 60 Hz and 20 ms at 50 Hz. Read the actual video timing to handle PAL60. Preserve cue priorities, 60 ms pauses, the 150 ms cursor rate limit, the four modes and the stop on exit.
+- Draw the B label in white on its green button. Preserve the other button colors. Keep at least 10 px between actions in the tested Pixel layouts and 29 px with Classic.
+- Increase the bundled Pixel face from 12 to 20 pt for filenames, descriptions and dense lists. Use a second 24 pt face for the button guide and short ASCII menus. The small extra face contains only the 95 printable ASCII characters and the ellipsis. Keep Classic and the user font override unchanged.
+- Fit 15 rows in the Pixel file browser and 19 in Classic. Adjust room for filenames, region markers and file sizes. Keep the last settings row selectable. Expand the height of history rows for Pixel and fit both lines of the text guide.
+- Relative to beta 2, the menu file grows by 65,536 bytes. The two decoded Pixel font files total 324,880 bytes, up from 145,952 bytes. The original decoded Classic file is 791,224 bytes. These figures exclude runtime bookkeeping and cover caches.
+- Rebuilt twice with identical output. All 2,759 game images, Classic, descriptions, screensaver catalog, audio and logos match beta 2 byte for byte. Test coverage includes both font layouts, all 445 descriptions, 95,256 grid draws, 4 and 8 MiB host models, 50/60 Hz motor timing and repeated settings changes. Feedback from console testing led to the Pixel adjustments in beta 4.
+
+## v1.1.0-beta.2 — 3D shelves, front covers, 2D carts and Rumble Pak (2026-12-17)
+
+Development build for SummerCart64 FULL.
+
+- Default to 3D Box in the grid, Front in Inspect and Cart on the launch screen. Recognize the previous factory combination on read. Preserve other supported global choices and per-game overrides. Retire ID 1 without renumbering existing choices. Former per-game Back values inherit the global preference.
+- Remove all 401 box backs from the FULL payload, art selectors, metadata display and SD export. Preserve the 2,759 remaining compiled images byte for byte. Every retired back had a matching regional front and 3D box. Keep alternatives for games without a given format.
+- Use only the 722 boxes and 429 cartridges in the 3D screensaver index. Keep the two outside rows of boxes and the center row of cartridges. The index falls from 15,804 to 5,759 bytes, reducing the temporary allocation by 10,045 bytes.
+- Keep Normal at 8 pixels of growth per edge. Raise Medium, Large and Extra Large to 20, 32 and 40. Fit the frame to the artwork and keep the glow inside the usable screen. Large is the default.
+- Reuse the loaded grid art when possible. Cache failed Inspect lookups for the open panel, keep headroom for the menu on low-memory systems and release the detail image before loading launch art.
+- Measure the footer text with the selected font. Reuse a single 288-byte circle texture for controller-colored button labels. The gap between Inspect and B in the favorites grid measures 29 pixels in Classic and 54 in Pixel.
+- Add Rumble Feedback under Z → Extra → Menu Settings. Off, Subtle, Normal and Full change which actions vibrate. Normal is the default. Route cues to the active compatible controller, independent of sound. Limit movement cues to one per 150 ms, time pulses during long loads and stop the motor before handing control to the game.
+- The SC64 menu shrinks from 48,693,248 to 43,909,120 bytes versus beta 1. The DragonFS table saves 6,416 bytes of RAM. The static image through the end of BSS grows by 4,656 bytes including alignment, leaving 1,760 bytes saved across those two items. Live free memory varies.
+- Two clean builds matched byte for byte. The host tests cover simulated 4 and 8 MiB operation, missing resources, settings migration, zoom, labels, descriptions, marquee, credits, boot and rumble. The tester confirmed menu operation and Rumble Pak feedback with an Expansion Pak on hardware.
+
+## v1.1.0-beta.1 — Selection Zoom and expanded game details (2026-12-17)
+
+Private SummerCart64 FULL test build based on v1.0.0.
+
+- Open Z → Grid settings → Selection Zoom and press A to cycle through Normal, Medium, Large and Extra Large. The selected frame grows by 8, 16, 24 or 32 pixels per edge. The default is Large. The menu saves grid_selection_zoom in the menu section of config.ini. Missing or invalid values select Large.
+- Shift the selected frame inward at the viewport edges. Keep the existing animation, glow, aspect ratio, gallery row count and original texture cache. Regular and popup backgrounds use the same drawing path.
+- Expand the A-button Inspect panel to 480 × 312 with a 200 × 220 artwork area, a 248 × 220 description and a 61-pixel metadata strip. Keep the per-game artwork overrides and the D-pad controls.
+- Measure wrapped text with the loaded font, scroll by full lines with C up/down and show a margin scrollbar when needed. Use the existing temporary decode buffer during rendering. The focused image has its own separate buffer.
+- Repair the duplicated, incomplete F-Zero X Expansion Kit description. All 445 built-in descriptions fit with either bundled font in the host layout checks.
+- Verified 68,040 zoom draws, settings persistence, long text and all original artwork assets. The tester reported successful use on console. The published v1.0.0 release is unchanged.
+
 ## v1.0.0 — First stable SummerCart64 FULL release (2026-12-17)
 
-The first stable release promotes the console-tested `v0.1.1-beta.4-r1-FULL` menu byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) · [Build and memory figures](BUILD-VERSIONS.md#stable-100)
+The first stable release promotes the console-tested `v0.1.1-beta.4-r1-FULL` menu byte for byte. [Archived release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.0.0) · [Build and memory figures](BUILD-VERSIONS.md#stable-100)
 
 - Add PaPer-DJ / LaNaveRETRO, the fork URL and its contribution to Extra → Menu Information. Preserve the upstream credits and cache the text layout only while this popup is open.
 - Draw the approved white LNR glyphs below the original red “ever” when loading the shared 242 × 78 sprite. Show the same centered logo on boot when enabled on 4 or 8 MiB. Keep optional custom PNGs on 8 MiB. The native built-in logo allocation is 75,728 bytes instead of 614,608 for the old 8 MiB splash.
@@ -134,4 +195,3 @@ room for `L`/`R` grid-tab switching); `L` alone is the remaining `L`/`Z` context
 - Upstream project & full upstream changelog: <https://github.com/Polprzewodnikowy/N64FlashcartMenu>
 
 Licensed under the GNU AGPL-3.0 — see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
-

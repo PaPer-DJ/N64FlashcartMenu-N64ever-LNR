@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdarg.h>
 #include <string.h>
 #include <time.h>
@@ -9,9 +10,9 @@
 #include "views.h"
 
 
-#define HISTORY_VISIBLE   9
-#define HISTORY_ROW_H     (19 * 2)
-#define HISTORY_ROW_PAD   5
+#define HISTORY_VISIBLE   (fonts_is_pixel() ? 8 : 9)
+#define HISTORY_ROW_H     (fonts_is_pixel() ? 40 : 38)
+#define HISTORY_ROW_PAD   (fonts_is_pixel() ? 18 : 5)
 
 /* Thumbnail dimensions for the art strip on the left of each row */
 #define HIST_ART_W        48
@@ -250,7 +251,7 @@ static void draw_list(menu_t *menu) {
                     .wrap   = WRAP_ELLIPSES,
                 },
                 FNT_DEFAULT,
-                name_x, row_y + HISTORY_ROW_PAD + 14,
+                name_x, row_y + HISTORY_ROW_PAD + (fonts_is_pixel() ? 18 : 14),
                 sec, strlen(sec)
             );
         }
@@ -302,34 +303,40 @@ static void draw(menu_t *menu, surface_t *display) {
         draw_list(menu);
         ui_components_actions_bar_text_draw(
             STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-            "A: Load Game\n"
-            "B: Favorite"
+            UI(
+               "A: Load Game\n"
+            "B: Favorite",
+               "A: Cargar juego\n"
+            "B: Favorito")
         );
     } else {
         ui_components_main_text_draw(
             STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-            "No history yet."
+            UI("No history yet.", "Historial vacío.")
         );
     }
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-        "C▲▼: Scroll\n"
-        "Tabs: ◀ L   Z ▶"
+        UI(
+           "C▲▼: Scroll\n"
+        "Tabs: ◀ L   Z ▶",
+           "C▲▼: Avanzar\n"
+        "Pestañas: ◀ L   Z ▶")
     );
 
     if (menu->current_time >= 0) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-            "Bjerreman Build " BJERREMAN_BUILD "\n"
-            "%s",
+            "%s" BJERREMAN_BUILD "\n"
+            "%s", UI("Bjerreman Build ", "Versión de Bjerreman "),
             ctime(&menu->current_time)
         );
     } else {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-            "Bjerreman Build " BJERREMAN_BUILD "\n"
-            "\n"
+            "%s" BJERREMAN_BUILD "\n"
+            "\n", UI("Bjerreman Build ", "Versión de Bjerreman ")
         );
     }
 

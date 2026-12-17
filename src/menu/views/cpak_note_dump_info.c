@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
@@ -15,7 +16,7 @@ static bool restore_controller_pak_note(int controller) {
     snprintf(failure_message_note, sizeof(failure_message_note), " ");
 
     if (!has_cpak(controller)) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "No Controller Pak detected on controller %d!", controller + 1);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("No Controller Pak detected on controller %d!", "No hay Controller Pak en el mando %d."), controller + 1);
         return false;
     }
 
@@ -32,7 +33,7 @@ static bool restore_controller_pak_note(int controller) {
     //mounting the CPAK:
     if (mount_cpakfs(controller) < 0){
         snprintf(failure_message_note, sizeof failure_message_note,
-            "Failed to mount Controller Pak on controller %d!", controller + 1);
+            UI("Failed to mount Controller Pak on controller %d!", "No se pudo montar el Controller Pak del mando %d."), controller + 1);
             return false;
     }
     
@@ -45,7 +46,7 @@ static bool restore_controller_pak_note(int controller) {
     //debugf("Free notes: %d notes\n", free_notes);
 
     if (free_notes <= 0) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Not enough pages left on Controller Pak in controller %d!\n(Required: 1 / Available: 0)", controller + 1);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Not enough pages left on Controller Pak in controller %d!\n(Required: 1 / Available: 0)", "Faltan páginas en el mando %d.\nHace falta 1 y quedan 0."), controller + 1);
         cpakfs_unmount(controller);
         return false;
     }
@@ -55,7 +56,7 @@ static bool restore_controller_pak_note(int controller) {
     //Opening the source file (the dump note file)
     fSource = fopen(cpak_note_path, "rb");
     if (fSource == NULL) {
-        snprintf(failure_message_note, sizeof failure_message_note, "Failed to open source file: %s\n", cpak_note_path);
+        snprintf(failure_message_note, sizeof failure_message_note, UI("Failed to open source file: %s\n", "No se pudo abrir el archivo de origen: %s\n"), cpak_note_path);
         cpakfs_unmount(controller);
         return false;
     }
@@ -64,7 +65,7 @@ static bool restore_controller_pak_note(int controller) {
     //debugf("Size in blocks: %d\n", size);
 
     if (size > free_blocks) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Not enough space on Controller Pak in controller %d!\n(Required: %d / Available: %d)", controller + 1, size, free_blocks);
+        snprintf(failure_message_note, sizeof(failure_message_note), UI("Not enough space on Controller Pak in controller %d!\n(Required: %d / Available: %d)", "Falta espacio en el mando %d.\nSe necesitan %d páginas y quedan %d."), controller + 1, size, free_blocks);
         fclose(fSource);
         cpakfs_unmount(controller);
         return false;
@@ -92,7 +93,7 @@ static bool restore_controller_pak_note(int controller) {
             cpakfs_unmount(controller);
             fclose(fSource);
             snprintf(failure_message_note, sizeof failure_message_note,
-                     "Unable to pick a unique destination name for %s", title);
+                     UI("Unable to pick a unique destination name for %s", "No hay un nombre libre para %s"), title);
             return false;
         }
     }
@@ -102,7 +103,7 @@ static bool restore_controller_pak_note(int controller) {
         fclose(fSource);
         cpakfs_unmount(controller);
         snprintf(failure_message_note, sizeof failure_message_note,
-                 "Failed to open destination file: %s", filename_note);
+                 UI("Failed to open destination file: %s", "No se pudo abrir el destino: %s"), filename_note);
         return false;
     }
 
@@ -110,7 +111,7 @@ static bool restore_controller_pak_note(int controller) {
     rdpq_attach(d, NULL);
     
     ui_components_layout_draw();
-    ui_components_loader_draw(0, "Restoring Controller Pak note...");
+    ui_components_loader_draw(0, UI("Restoring Controller Pak note...", "Restaurando nota del Controller Pak..."));
     rdpq_detach_show();
 
     char buffer[4096];
@@ -132,7 +133,7 @@ static bool restore_controller_pak_note(int controller) {
 
     cpakfs_unmount(controller);
 
-    snprintf(failure_message_note, sizeof(failure_message_note), "Note restored on controller %d!", controller + 1);
+    snprintf(failure_message_note, sizeof(failure_message_note), UI("Note restored on controller %d!", "Nota restaurada en el mando %d."), controller + 1);
 
     return true;
 }
@@ -163,7 +164,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_main_text_draw(STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "Controller Pak dump:\n"
+        UI("Controller Pak dump:\n", "Copia del Controller Pak\n")
     );
     
     ui_components_main_text_draw(STL_GREEN,
@@ -188,10 +189,15 @@ static void draw (menu_t *menu, surface_t *d) {
 
     
     ui_components_messagebox_draw(
-        "Do you want to restore this note dump to the Controller Pak?\n\n"
+        UI(
+           "Do you want to restore this note dump to the Controller Pak?\n\n"
         "Controller selected: %d\n\n"
         "A: Yes  B: No \n"
         "<- / ->: Change controller",
+           "¿Restaurar la nota en el Controller Pak?\n\n"
+        "Mando seleccionado: %d\n\n"
+        "A: Sí   B: No\n"
+        "<- / ->: Cambiar de mando"),
         controller_selected + 1
     );
 

@@ -2,19 +2,8 @@
 #include "views.h"
 
 
-static void draw (menu_t *menu, surface_t *d) {
-    /* Hold the boot splash through the startup frame instead of clearing to black,
-       so there's no splash -> black -> grid flash between menu_init's early splash
-       and the grid's own splash. */
-    rdpq_attach(d, NULL);
-    if (menu->settings.splash_enabled) {
-        ui_components_background_draw_splash(menu->settings.custom_splash_enabled);
-    } else {
-        ui_components_background_draw();   /* match menu_init: no flash when Boot Splash is off */
-    }
-    rdpq_detach_show();
-}
-
+#include "../ui_components/constants.h"
+#include "../welcome.h"
 
 void view_startup_init (menu_t *menu) {
     /* ROM boot (userland power-on convenience). Hold START at power-on to DISABLE it -- the
@@ -48,13 +37,31 @@ void view_startup_init (menu_t *menu) {
     if (menu->settings.first_run) {
         menu->settings.first_run = false;
         settings_save(&menu->settings);
-        menu->next_mode = MENU_MODE_CREDITS;
     }
-    else {
+
+    /* Keep custom SD artwork and "off" on their established paths. No
+       additional logo decode or grid cache is needed for the built-in intro. */
+    if (!menu->settings.splash_enabled || !ui_components_background_boot_logo()) {
         menu->next_mode = MENU_MODE_GAMES_GRID;
+        return;
     }
+    view_grid_screensaver_begin(menu);
 }
 
 void view_startup_display (menu_t *menu, surface_t *display) {
-    draw(menu, display);
+    if (view_grid_input_active()) {
+        /* Submit one last frame before menu_run waits for the RDP, releases
+           the marquee and the logo, and starts building the gallery. */
+        menu->intro_wait_release = true;
+        menu->next_mode = MENU_MODE_GAMES_GRID;
+    }
+    rdpq_attach(display, NULL);
+    ui_components_background_draw();
+    view_grid_screensaver_frame(menu);
+    ui_components_dialog_draw(356, 132);
+    ui_components_draw_logo(ui_components_background_boot_logo(), DISPLAY_CENTER_Y - 52);
+    rdpq_text_print(&(rdpq_textparms_t){.width = 336, .align = ALIGN_CENTER,
+                        .wrap = WRAP_ELLIPSES}, FNT_DEFAULT, DISPLAY_CENTER_X - 168,
+                    DISPLAY_CENTER_Y + 49, INTRO_BUTTONS);
+    rdpq_detach_show();
 }

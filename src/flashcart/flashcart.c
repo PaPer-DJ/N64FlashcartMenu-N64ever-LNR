@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file flashcart.c
  * @brief Flashcart functions implementation
@@ -126,15 +127,15 @@ static flashcart_t *flashcart = &((flashcart_t) {
  */
 char *flashcart_convert_error_message (flashcart_err_t err) {
     switch (err) {
-        case FLASHCART_OK: return "No error";
-        case FLASHCART_ERR_OUTDATED: return "Outdated flashcart firmware";
-        case FLASHCART_ERR_SD_CARD: return "Error during SD card initialization";
-        case FLASHCART_ERR_BBFS: return "Error during iQue NAND initialization";
-        case FLASHCART_ERR_ARGS: return "Invalid argument passed to flashcart function";
-        case FLASHCART_ERR_LOAD: return "Error during loading data into flashcart";
-        case FLASHCART_ERR_INT: return "Internal flashcart error";
-        case FLASHCART_ERR_FUNCTION_NOT_SUPPORTED: return "Flashcart doesn't support this function";
-        default: return "Unknown flashcart error";
+        case FLASHCART_OK: return UI("No error", "Sin errores");
+        case FLASHCART_ERR_OUTDATED: return UI("Outdated flashcart firmware", "Firmware del cartucho desactualizado");
+        case FLASHCART_ERR_SD_CARD: return UI("Error during SD card initialization", "Error al iniciar la SD");
+        case FLASHCART_ERR_BBFS: return UI("Error during iQue NAND initialization", "Error al iniciar la NAND de iQue");
+        case FLASHCART_ERR_ARGS: return UI("Invalid argument passed to flashcart function", "Parámetro de cartucho no válido");
+        case FLASHCART_ERR_LOAD: return UI("Error during loading data into flashcart", "Error al cargar datos en el cartucho");
+        case FLASHCART_ERR_INT: return UI("Internal flashcart error", "Error interno del cartucho");
+        case FLASHCART_ERR_FUNCTION_NOT_SUPPORTED: return UI("Flashcart doesn't support this function", "El cartucho no admite esta función");
+        default: return UI("Unknown flashcart error", "Error desconocido del cartucho");
     }
 }
 

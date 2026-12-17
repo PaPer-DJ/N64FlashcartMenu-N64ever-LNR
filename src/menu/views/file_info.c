@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <sys/stat.h>
 #include "../sound.h"
 
@@ -30,11 +31,11 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_file_info_draw(menu->browser.entry->name, &info);
 
     if (info.pak_file_attributes.is_controller_pak_dump) {
-        ui_components_actions_bar_buttons_draw("A: Restore", "B: Back", NULL, NULL, NULL);
+        ui_components_actions_bar_buttons_draw(UI("A: Restore", "A: Restaurar"), UI("B: Back", "B: Volver"), NULL, NULL, NULL);
     } else if (info.pak_file_attributes.is_controller_pak_dump_note) {
-        ui_components_actions_bar_buttons_draw("A: Restore", "B: Back", NULL, NULL, NULL);
+        ui_components_actions_bar_buttons_draw(UI("A: Restore", "A: Restaurar"), UI("B: Back", "B: Volver"), NULL, NULL, NULL);
     } else {
-        ui_components_actions_bar_buttons_draw(NULL, "B: Back", NULL, NULL, NULL);
+        ui_components_actions_bar_buttons_draw(NULL, UI("B: Back", "B: Volver"), NULL, NULL, NULL);
     }
 
     rdpq_detach_show();
@@ -45,7 +46,7 @@ void view_file_info_init (menu_t *menu) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
     if (stat(path_get(path), &st)) {
-        menu_show_error(menu, "Couldn't obtain file information");
+        menu_show_error(menu, UI("Couldn't obtain file information", "No se pudieron leer los datos del archivo."));
         info = (file_info_t){0};
     } else {
         info = (file_info_t){

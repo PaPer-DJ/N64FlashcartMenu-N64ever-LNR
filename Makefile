@@ -43,6 +43,7 @@ SRCS = \
 	libs/miniz/miniz.c \
 	menu/ini_parser.c \
 	menu/actions.c \
+	menu/rumble.c \
 	menu/game_metadata.c \
 	menu/game_special.c \
 	menu/bookkeeping.c \
@@ -141,7 +142,7 @@ DEPS = $(OBJS:.o=.d)
 #                          official 48 MB release binary fails identically, so it is a
 #                          boot-time ROM-size limit, not a runtime RAM limit and not our fix).
 #                          Build the SD payload with tools/make_sdcard_boxart.sh.
-# BAKE_BOXART=1            LEGACY: bake every cover into the DFS -> ~48 MB ROM. Will NOT boot on
+# BAKE_BOXART=1            FULL: bake the artwork into DFS (~42 MiB). Will NOT boot on
 #                          ED64 X-series. Kept only for SC64/64drive experiments.
 #
 # Baked path, when enabled: assets/images/boxart/<CODE>/<type>.png
@@ -161,6 +162,7 @@ $(BUILD_DIR)/flashcart/ed64/ed64_xseries.o: FLAGS+=-DLNR_SC64_FULL
 # Prefer compact code for secondary views, archive and PNG support.
 # Keep the renderer, loader, navigation, audio and hardware drivers at -O2.
 SMALL_OBJS := $(filter-out $(BUILD_DIR)/menu/views/games_grid.o,$(filter $(BUILD_DIR)/menu/views/%.o,$(OBJS))) $(MINIZ_OBJS) $(SPNG_OBJS)
+SMALL_OBJS += $(BUILD_DIR)/menu/rumble.o $(BUILD_DIR)/menu/settings.o $(BUILD_DIR)/menu/fonts.o
 $(SMALL_OBJS): N64_CFLAGS+=-Os
 # Store the long descriptions in DragonFS. Only the index belongs in RAM.
 ROM_DESCRIPTIONS := $(FILESYSTEM_DIR)/descriptions.bin
@@ -175,7 +177,7 @@ $(BUILD_DIR)/menu/game_metadata_rom.h $(ROM_DESCRIPTIONS) &: tools/pack_descript
 endif
 endif
 
-BOXART_PNGS    = $(shell find $(ASSETS_DIR)/images/boxart -name '*.png' 2>/dev/null)
+BOXART_PNGS    = $(shell find $(ASSETS_DIR)/images/boxart -name '*.png' ! -name 'back.png' 2>/dev/null)
 ifeq ($(BAKE_BOXART),1)
 BOXART_SPRITES = $(patsubst $(ASSETS_DIR)/images/%.png,$(FILESYSTEM_DIR)/%.sprite,$(BOXART_PNGS))
 else
@@ -187,12 +189,23 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(BOXART_SPRITES) \
+	$(FILESYSTEM_DIR)/PixelUI.font64 \
 	$(FILESYSTEM_DIR)/screensaver.idx
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
 $(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
-$(FILESYSTEM_DIR)/PixelMplus12-Bold.font64: MKFONT_FLAGS+=--compress 1 --monochrome --outline 1 --size 12 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/PixelMplus12-Bold.font64: MKFONT_FLAGS+=--compress 1 --monochrome --outline 1 --size 16 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/PixelMplus12-Bold.font64: Makefile $(ASSETS_DIR)/fonts/charset.txt
+
+# The 18 pt controls include Latin-1 for Spanish. Keep filenames, body
+# text and non-ASCII labels on the full character set without a second copy.
+$(FILESYSTEM_DIR)/PixelUI.font64: $(ASSETS_DIR)/fonts/PixelMplus12-Bold.ttf Makefile
+	@echo "    [FONT] $@"
+	@mkdir -p $(BUILD_DIR)/pixel-ui $(FILESYSTEM_DIR)
+	@$(N64_MKFONT) --compress 1 --monochrome --outline 1 --size 18 --range 20-7E --range A0-FF --range 2026-2026 --ellipsis 2026,1 -o $(BUILD_DIR)/pixel-ui "$<"
+	@mv $(BUILD_DIR)/pixel-ui/PixelMplus12-Bold.font64 "$@"
+
 $(FILESYSTEM_DIR)/placeholder-cart.sprite: MKSPRITE_FLAGS+=--format RGBA32
 $(FILESYSTEM_DIR)/placeholder-disc.sprite: MKSPRITE_FLAGS+=--format RGBA32
 $(FILESYSTEM_DIR)/credits_logo.sprite: MKSPRITE_FLAGS+=--format RGBA32
@@ -228,15 +241,17 @@ $(FILESYSTEM_DIR)/boxart/%.sprite: $(ASSETS_DIR)/images/boxart/%.png
 	@$(N64_MKSPRITE) --format $(MKBOXART_FMT) $(MKBOXART_DITHER) --compress 3 -o $(dir $@) "$<"
 
 # Compact ROM-only screensaver catalog: SS01 + 5-byte records (code[4],
-# type ASCII 0..5). Generate from actual baked sprite outputs, not SD paths.
+# type ASCII 2 or 4, only assets displayed by the marquee). Generate from actual baked sprite outputs, not SD paths.
 # LITE emits a valid header-only catalog; its screensaver stays inactive.
 $(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
 	@mkdir -p $(FILESYSTEM_DIR)
 	@if [ -z "$(ROM_DESCRIPTIONS)" ]; then rm -f $(FILESYSTEM_DIR)/descriptions.bin; fi
+	@# mkdfs scans the entire build tree, including stale outputs of prior builds.
+	@if [ -d "$(FILESYSTEM_DIR)/boxart" ]; then find "$(FILESYSTEM_DIR)/boxart" -type f -name back.sprite -delete; fi
 	@printf 'SS01' > "$@.tmp"
 	@if [ "$(BAKE_BOXART)" = "1" ]; then \
 	  find "$(FILESYSTEM_DIR)/boxart" -type f -name '*.sprite' | LC_ALL=C sort | \
-	  awk -F/ 'BEGIN { t["front.sprite"]=0; t["back.sprite"]=1; t["box3d.sprite"]=2; t["cart.sprite"]=3; t["cart3d.sprite"]=4; t["logo.sprite"]=5 } length($$(NF-1)) == 4 && $$NF in t { printf "%s%d", $$(NF-1), t[$$NF] }' >> "$@.tmp"; \
+	  awk -F/ 'BEGIN { t["box3d.sprite"]=2; t["cart3d.sprite"]=4 } length($$(NF-1)) == 4 && $$NF in t { printf "%s%d", $$(NF-1), t[$$NF] }' >> "$@.tmp"; \
 	fi
 	@mv "$@.tmp" "$@"
 

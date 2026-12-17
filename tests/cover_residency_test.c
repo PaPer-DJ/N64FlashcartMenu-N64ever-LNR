@@ -400,6 +400,13 @@ int main(void) {
         assert(!ui_components_boxart_prepare_focus(&b,&work));
     }
     assert(reads==1 && originals==1000);
+    for (int i=0;i<=40;i++) {
+        cover_rect_t frame=ui_components_zoom_frame(&b,104,74,i);
+        assert(frame.w==104+2*i && frame.h>=74 && frame.h<=74+2*i);
+        assert(cover_fit(158,112,frame.w,frame.h).scale==cover_fit(158,112,104+2*i,74+2*i).scale);
+    }
+    assert(ui_components_zoom_frame(&b,104,74,40).h<154);
+    assert(reads==1);
     b.source_path = "rom:/boxart/ABCP/front.sprite";
     read_error = true;
     assert(ui_components_boxart_prepare_focus(&b,&work));

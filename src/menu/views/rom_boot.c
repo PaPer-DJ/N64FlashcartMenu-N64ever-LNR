@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file rom_boot.c
  * @brief ROM-boot countdown view.
@@ -90,7 +91,7 @@ void view_rom_boot_init (menu_t *menu) {
         memcpy(gc, rb_info.game_code, 4);
         gc[4] = '\0';
         int lv_ovr = rom_config_get_image_view(menu->load.rom_path, 2);   /* 2 = Load context */
-        int lv = (lv_ovr >= 0 && lv_ovr < GRID_IMAGE_COUNT) ? lv_ovr : menu->settings.image_view_load;
+        int lv = (grid_image_valid(lv_ovr)) ? lv_ovr : menu->settings.image_view_load;
         file_image_type_t img_type = ui_components_boxart_view_to_type(lv);
         rb_boxart = ui_components_boxart_init(
             menu->storage_prefix, gc, rb_info.title,
@@ -137,9 +138,13 @@ static void draw (menu_t *menu, surface_t *d, int secs) {
     }
 
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM,
-        "Booting this game in %d...\n"
+        UI(
+           "Booting this game in %d...\n"
         "\n"
         "B: Cancel        S: Boot now\n",
+           "El juego se iniciará en %d...\n"
+        "\n"
+        "B: Cancelar        S: Jugar ya\n"),
         secs
     );
 

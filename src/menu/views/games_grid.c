@@ -1,3 +1,5 @@
+#include "menu/ui_language.h"
+#include "../welcome.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +22,7 @@
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "../rumble.h"
 
 /* ---------- Grid area ----------
    The tab bar is always shown now: Favorites plus either the pinned libraries, or (when none
@@ -59,35 +62,29 @@ static int grid_y0(void) {
    hardcoded: rdpq silently discards a text line that doesn't fit its box. */
 #define CAPTION_PAD         2       /* breathing room between the art edge and the glyphs */
 #define TEXT_LINES_MAX      4       /* upper bound for the measured line-height cache */
-/* Full-name strip under the grid, above the action bar. The action-bar labels are
-   VALIGN_BOTTOM in a box at y=411..451, so they start around y=432 (Classic) / y=437
-   (Pixel), and nothing draws a separator line -- the band below GRID_Y1 is dead space,
+/* Full-name strip under the grid, above the action bar. The buttons start
+   at y=428, leaving room for the name strip below GRID_Y1,
    which is why this strip costs the grid no height and can never drop a tile row. */
 #define FOOTER_GAP          2       /* px between the tile area and the full-name strip */
 
-/* ---------- Inspect popup ---------- */
-/* 2+2 inspect layout: smaller frame; top band = art | description (with a
-   vertical divider between them); a full-width horizontal divider; then a bottom metadata
-   strip split into two columns (Name/Developer under the art, Date/Region under the
-   description). Dimensions are deliberately easy to fine-tune -- they only feed draw_inspect. */
-#define INSPECT_W           316
-#define INSPECT_H           237    /* 4:3 popup (316:237 = 4:3), shrunk ~1/3 diagonally from
-                                      472x354 per request. Still centred in the 576x432 area. */
-#define INSPECT_PAD         10
-#define INSPECT_CENTER_X    ((VISIBLE_AREA_X0 + VISIBLE_AREA_X1) / 2)
-#define INSPECT_CENTER_Y    ((VISIBLE_AREA_Y0 + VISIBLE_AREA_Y1) / 2)
-#define INSPECT_LEFT_W      120          /* left column width (art + left metadata); scaled for the smaller 4:3 popup */
+/* Inspect replaces the entire shelf, including the tab bar. Keep its rim
+   inside the CRT safe area. The footer begins at y=428, four pixels below
+   the outer edge. No additional framebuffer or upscaled image is stored. */
+#define INSPECT_W           (VISIBLE_AREA_WIDTH - 2*GLOW_OUTER)
+#define INSPECT_H           (INSPECT_BOTTOM - VISIBLE_AREA_Y0 - 2*GLOW_OUTER)
+#define INSPECT_BOTTOM      (VISIBLE_AREA_Y1 - 32)
+#define INSPECT_PAD         8
+#define INSPECT_CENTER_X    DISPLAY_CENTER_X
+#define INSPECT_CENTER_Y    ((VISIBLE_AREA_Y0 + INSPECT_BOTTOM) / 2)
+#define INSPECT_LEFT_W      272
 #define INSPECT_BOXART_W    INSPECT_LEFT_W
-#define INSPECT_BOXART_H    160          /* top band = art height = description band height */
+#define INSPECT_BOXART_H    296
 /* Rainbow glow layers (px outside dialog edge) */
 #define GLOW_OUTER          4
 #define GLOW_INNER          2
-/* Description scroll step (px per button press) */
-#define DESC_SCROLL_STEP    14
 /* Gradient segments per border side (more = smoother rainbow) */
 #define BORDER_SEGS         10
 /* Hover: selected cell enlarges and gets a rainbow glow rim */
-#define CELL_HOVER_ENLARGE  8
 #define CELL_GLOW_OUTER     3
 #define CELL_GLOW_INNER     2
 /* Hold B for this many frames to enter move mode */
@@ -219,7 +216,7 @@ static bool    show_confirm_autosort = false; /* Favorites submenu: confirm enab
 static bool    fav_working         = false; /* drives the "Working..." box during a sort */
 static int     fav_working_phase   = 0;     /* 0 = show the box this frame, 1 = run */
 static bool    reopen_inspect = false;      /* Z→Info page: reopen popup on return to grid */
-static int     desc_scroll   = 0;
+static int     desc_scroll   = 0; /* first visible description line */
 
 static uint8_t inspect_hue   = 0;    /* rainbow colour rotation */
 static uint8_t inspect_pulse = 0;    /* brightness breathing */
@@ -332,12 +329,13 @@ static component_context_menu_t *gm_reopen_submenu = NULL;  /* submenu to re-ent
 static int     gm_reopen_subrow      = 0;
 
 /* Dynamic label strings */
-static char    gm_fav_lbl[24]       = "Unfavorite 0/128";
+static char    gm_fav_lbl[40]       = "Unfavorite 0/128";
 static char    gm_gs_grid_lbl[28]   = "Grid: Front";
 static char    gm_gs_insp_lbl[28]   = "Inspect: Front";
 static char    gm_gs_load_lbl[28]   = "Load: Front";
 static char    gm_gs_sq_lbl[28]     = "Tile: Square";
 static char    gm_gs_tile_lbl[28]   = "Tile size: Small";
+static char    gm_gs_zoom_lbl[40]    = "Selection Zoom: Large";
 static char    gm_gs_caption_lbl[32] = "Favorites captions: Off";
 /* Per-game "Presents As" labels (override for THIS game) */
 static char    gm_pa_grid_lbl[28]   = "Grid: Default";
@@ -387,6 +385,7 @@ static void gm_gs_cycle_inspect(menu_t *menu, void *arg);
 static void gm_gs_cycle_load(menu_t *menu, void *arg);
 static void gm_gs_toggle_square(menu_t *menu, void *arg);
 static void gm_gs_toggle_tile(menu_t *menu, void *arg);
+static void gm_gs_cycle_zoom(menu_t *menu, void *arg);
 static void gm_gs_toggle_caption(menu_t *menu, void *arg);
 static void gm_gs_set_region(menu_t *menu, void *arg);
 static void gm_hist_launch(menu_t *menu, void *arg);
@@ -405,19 +404,19 @@ static void gm_rescan_library(menu_t *menu, void *arg);
 
 /* Hardware submenu */
 static component_context_menu_t gm_hw_cm = { .list = {
-    { .text = "Controller Pak manager", .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_CONTROLLER_PAKFS) },
-    { .text = "Time (RTC) settings",    .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_RTC) },
-    { .text = "Flashcart information",  .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_FLASHCART) },
-    { .text = "N64 information",        .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_SYSTEM_INFO) },
+    { .text = "Controller Pak manager", .text_es = "Gestionar Controller Pak", .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_CONTROLLER_PAKFS) },
+    { .text = "Time (RTC) settings", .text_es = "Ajustar el reloj (RTC)",    .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_RTC) },
+    { .text = "Flashcart information", .text_es = "Información del cartucho",  .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_FLASHCART) },
+    { .text = "N64 information", .text_es = "Información de la N64",        .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_SYSTEM_INFO) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 /* "Extra" submenu — menu-wide settings/info, hardware, and per-game details. */
 static component_context_menu_t gm_extra_cm = { .list = {
-    { .text = "Menu Settings",    .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_SETTINGS_EDITOR) },
-    { .text = "Menu Information", .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_CREDITS) },
-    { .text = "Hardware",         .submenu = &gm_hw_cm },
-    { .text = "Game details",     .action = gm_game_settings },
+    { .text = "Menu Settings", .text_es = "Ajustes del menú",    .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_SETTINGS_EDITOR) },
+    { .text = "Menu Information", .text_es = "Información del menú", .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_CREDITS) },
+    { .text = "Hardware", .text_es = "Hardware",         .submenu = &gm_hw_cm },
+    { .text = "Game details", .text_es = "Detalles del juego",     .action = gm_game_settings },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -425,40 +424,39 @@ static component_context_menu_t gm_extra_cm = { .list = {
    (mirrors the per-game "Region art" submenu, but stored in settings). */
 static component_context_menu_t gm_gs_region_cm = { .list = {
     { .text = "Auto",            .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_AUTO },
-    { .text = "NTSC (American)", .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC },
-    { .text = "PAL (European)",  .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_PAL },
-    { .text = "NTSC-J (Japan)",  .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC_J },
+    { .text = "NTSC (American)", .text_es = "NTSC (América)", .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC },
+    { .text = "PAL (European)", .text_es = "PAL (Europa)",  .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_PAL },
+    { .text = "NTSC-J (Japan)", .text_es = "NTSC-J (Japón)",  .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC_J },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-/* Grid settings submenu — image-view toggles, the global Game art region default, plus the
- * favorites tools that used to live in a separate "Grid Favorites" submenu. The action .arg
- * values and GM_GS_ROW_* below MUST track each item's row (used to reopen at the right row). */
+/* Grid settings. Keep the cycling actions' row arguments in sync with this list. */
 static component_context_menu_t gm_gs_cm = { .list = {
     { .text = gm_gs_grid_lbl, .action = gm_gs_cycle_grid,    .arg = (void*)(intptr_t)0 },  /* row 0 */
     { .text = gm_gs_insp_lbl, .action = gm_gs_cycle_inspect, .arg = (void*)(intptr_t)1 },  /* row 1 */
     { .text = gm_gs_load_lbl, .action = gm_gs_cycle_load,    .arg = (void*)(intptr_t)2 },  /* row 2 */
     { .text = "" },                                              /* row 3 */
-    { .text = "Game art",     .submenu = &gm_gs_region_cm },     /* row 4 (global region default) */
+    { .text = "Game art", .text_es = "Imágenes del juego",     .submenu = &gm_gs_region_cm },     /* row 4 (global region default) */
     { .text = "" },                                              /* row 5 */
     { .text = gm_gs_sq_lbl,   .action = gm_gs_toggle_square, .arg = (void*)(intptr_t)6 },  /* row 6 */
     { .text = gm_gs_tile_lbl, .action = gm_gs_toggle_tile,   .arg = (void*)(intptr_t)7 },  /* row 7 (tile size) */
-    { .text = "" },                                              /* row 8 */
-    { .text = gm_sort_lbl,           .action = gm_fav_sort },    /* row 9 */
-    { .text = gm_autosort_lbl,       .action = gm_fav_toggle_autosort }, /* row 10 */
-    { .text = "" },                                              /* row 11 */
-    { .text = gm_clear_lbl,          .action = gm_fav_clear },   /* row 12 */
-    { .text = "" },                                              /* row 13 */
-    { .text = gm_gs_caption_lbl,     .action = gm_gs_toggle_caption, .arg = (void*)(intptr_t)14 },  /* row 14 */
+    { .text = gm_gs_zoom_lbl, .action = gm_gs_cycle_zoom,    .arg = (void*)(intptr_t)8 },  /* row 8 */
+    { .text = "" },
+    { .text = gm_sort_lbl,           .action = gm_fav_sort },
+    { .text = gm_autosort_lbl,       .action = gm_fav_toggle_autosort },
+    { .text = "" },
+    { .text = gm_clear_lbl,          .action = gm_fav_clear },
+    { .text = "" },
+    { .text = gm_gs_caption_lbl, .action = gm_gs_toggle_caption, .arg = (void*)(intptr_t)15 },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 /* Region-art toggle (which region's box art this game uses) */
 static component_context_menu_t gm_pa_region_cm = { .list = {
     { .text = "Auto",            .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_AUTO },
-    { .text = "NTSC (American)", .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC },
-    { .text = "PAL (European)",  .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_PAL },
-    { .text = "NTSC-J (Japan)",  .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC_J },
+    { .text = "NTSC (American)", .text_es = "NTSC (América)", .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC },
+    { .text = "PAL (European)", .text_es = "PAL (Europa)",  .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_PAL },
+    { .text = "NTSC-J (Japan)", .text_es = "NTSC-J (Japón)",  .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC_J },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -469,28 +467,28 @@ static component_context_menu_t gm_pa_cm = { .list = {
     { .text = gm_pa_insp_lbl, .action = gm_pa_cycle_inspect, .arg = (void*)(intptr_t)1 },  /* row 1 */
     { .text = gm_pa_load_lbl, .action = gm_pa_cycle_load,    .arg = (void*)(intptr_t)2 },  /* row 2 */
     { .text = "" },                                                                        /* row 3 */
-    { .text = "Region art",   .submenu = &gm_pa_region_cm },                               /* row 4 */
+    { .text = "Region art", .text_es = "Región de las imágenes",   .submenu = &gm_pa_region_cm },                               /* row 4 */
     { .text = "" },                                                                        /* row 5 */
-    { .text = "Game Metadata",     .action = gm_show_metadata },                           /* row 6 */
+    { .text = "Game Metadata", .text_es = "Datos del juego",     .action = gm_show_metadata },                           /* row 6 */
     { .text = "" },                                                                        /* row 7 */
-    { .text = "Reset to defaults", .action = gm_pa_reset },                                /* row 8 */
+    { .text = "Reset to defaults", .text_es = "Restaurar valores iniciales", .action = gm_pa_reset },                                /* row 8 */
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 
 /* ROM-specific universal More menu */
 static component_context_menu_t gm_more_cm = { .list = {
-    { .text = "Launch",           .action = gm_launch },
+    { .text = "Launch", .text_es = "Jugar",           .action = gm_launch },
     { .text = gm_fav_lbl,         .action = gm_fav_toggle },
     { .text = gm_rescan_lbl,      .action = gm_rescan_library },   /* blank/hidden off a library tab */
     { .text = "" },
-    { .text = "Game Look",        .submenu = &gm_pa_cm },
-    { .text = "Grid settings",    .submenu = &gm_gs_cm },   /* + Sort / Clear / Always-sort */
+    { .text = "Game Look", .text_es = "Imágenes del juego",        .submenu = &gm_pa_cm },
+    { .text = "Grid settings", .text_es = "Ajustes de galería",    .submenu = &gm_gs_cm },   /* + Sort / Clear / Always-sort */
     { .text = "" },
     { .text = "Extra",            .submenu = &gm_extra_cm },
     { .text = "" },
-    { .text = "History",          .action = gm_open_history },
-    { .text = "File Browser",     .action = gm_file_browser },
+    { .text = "History", .text_es = "Historial",          .action = gm_open_history },
+    { .text = "File Browser", .text_es = "Explorador",     .action = gm_file_browser },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -504,7 +502,7 @@ static const char *region_label(char dest) {
         case 'D': case 'F': case 'I': case 'S':             /* DE, FR, IT, ES */
         case 'X': case 'Y':
             return "PAL";
-        default:  return "Unknown";
+        default:  return UI("Unknown", "Desconocido");
     }
 }
 
@@ -595,7 +593,7 @@ static void draw_glow_layer(int x0, int y0, int x1, int y1,
    grid view changes (init + the cycle action). */
 static bool gv_is_box = true;
 static bool is_box_view(grid_image_view_t v) {
-    return v == GRID_IMAGE_BOX_FRONT || v == GRID_IMAGE_BOX_BACK || v == GRID_IMAGE_BOX_3D;
+    return v == GRID_IMAGE_BOX_FRONT || v == GRID_IMAGE_BOX_3D;
 }
 
 /* Japanese *box* covers are vertical; everything else is landscape. Region is the
@@ -678,8 +676,8 @@ static int grid_rows_that_fit(int tile_h) {
    caption line; Box tiles don't and stay single-line.
 
    But only take that second line if it's actually free. Strip height is measured from the
-   live font, and the Classic font's is nearly double the Pixel font's -- on Large square
-   tiles a 2-line strip pushes 135+40 past the point where two rows fit, halving the grid.
+   live font. On Large square tiles a two-line strip can leave too
+   little room for a second row, halving the grid.
    Checking rather than assuming keeps this correct for an SD custom.font64 too. */
 static int caption_lines(void) {
     if (!grid_sq) return 1;
@@ -1061,17 +1059,17 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
     if (!entry->grid_view_cached) {
         int override = rom_config_get_image_view(grid_items[fav_i].primary_path, 0);
         entry->grid_view_override =
-            (override >= 0 && override < GRID_IMAGE_COUNT) ? (int8_t)override : -1;
+            (grid_image_valid(override)) ? (int8_t)override : -1;
         entry->grid_view_cached = true;
     }
     int gv_ovr = entry->grid_view_override;
-    int gv = (gv_ovr >= 0 && gv_ovr < GRID_IMAGE_COUNT) ? gv_ovr : menu->settings.image_view_grid;
+    int gv = (grid_image_valid(gv_ovr)) ? gv_ovr : menu->settings.image_view_grid;
     file_image_type_t img_type = ui_components_boxart_view_to_type(gv);
-    /* The presents_as region override only affects box front/back art; cart, 3D and
+    /* The presents_as region override only affects box front art; cart, 3D and
        logo art aren't region-specific, so use the base region for them. */
     char eff_gc[5];
     memcpy(eff_gc, fav_entry_cache[fav_i].game_code, 4);
-    if (gv == GRID_IMAGE_BOX_FRONT || gv == GRID_IMAGE_BOX_BACK) {
+    if (gv == GRID_IMAGE_BOX_FRONT) {
         eff_gc[3] = fav_entry_cache[fav_i].destination_code;
     }
     eff_gc[4] = '\0';
@@ -1605,23 +1603,38 @@ static void draw_tile_caption(int fav_i, int x0, int y, int w, int h, int lines)
     );
 }
 
+/* Keep the whole animated frame, including its rainbow rim, inside the
+   gallery. Near an edge the tile grows toward the inside of the screen. */
+static int zoom_origin(int start, int span, int lo, int hi) {
+    lo += CELL_GLOW_OUTER;
+    hi -= CELL_GLOW_OUTER + span;
+    return start < lo ? lo : start > hi ? hi : start;
+}
+
 /* anim_f 0.0=not selected, 1.0=fully selected — scales size and glow.
    The cell already matches the cover's orientation, so the rainbow rim hugs
    the art instead of a loose square. */
-static void draw_tile(int gi, int cx, int cy, int cw, int ch, float anim_f, bool is_move_sel) {
+static void draw_tile(int gi, int cx, int cy, int cw, int ch, grid_zoom_t zoom, float anim_f, bool is_move_sel) {
     int fav_i = fav_indices[gi];
     component_boxart_t *b = boxart_cache[fav_i];
 
-    int enlarge = (int)(CELL_HOVER_ENLARGE * anim_f);
-    int x0 = cx - enlarge;
-    int y0 = cy - enlarge;
-    int x1 = cx + cw + enlarge;
-    int y1 = cy + ch + enlarge;
+    static const uint8_t growth[GRID_ZOOM_COUNT] = {8, 20, 32, 40};
+    int grow = (int)(growth[grid_zoom_checked(zoom)] * anim_f);
+    bool show_caption = grid_captions_on();
+    int cap_h = show_caption ? caption_strip_h() : 0;
+    int w = cw, h = ch, x0 = cx, y0 = cy;
+    if (anim_f > 0.01f) {
+        cover_rect_t frame = ui_components_zoom_frame(b, cw, ch - cap_h, grow);
+        w = frame.w;
+        h = frame.h + cap_h;
+        int bob = is_move_sel ? ((move_tick & 8) ? -1 : 1) : 0;
+        x0 = zoom_origin(cx - (w-cw)/2, w, GRID_X0, GRID_X1);
+        y0 = zoom_origin(cy - (h-ch)/2 + bob, h, GRID_Y0, GRID_Y1);
+    }
+    int x1 = x0 + w, y1 = y0 + h;
 
     if (anim_f > 0.01f) {
         if (is_move_sel) {
-            int bob = (move_tick & 8) ? -1 : 1;
-            y0 += bob; y1 += bob;
             uint8_t mb_i = (move_tick & 4) ? (uint8_t)(200 * anim_f) : (uint8_t)(60 * anim_f);
             uint8_t mb_o = (move_tick & 4) ? (uint8_t)(80  * anim_f) : (uint8_t)(20 * anim_f);
             draw_glow_layer(x0, y0, x1, y1, CELL_GLOW_OUTER, (uint8_t)(grid_hue * 3), mb_o);
@@ -1642,10 +1655,8 @@ static void draw_tile(int gi, int cx, int cy, int cw, int ch, float anim_f, bool
        them apart. compute_flow() already grew the cell by cap_h, so the art band below is
        the tile's designed size. Note the hover enlarge inflates inner_h but not cap_h, so
        the selection's extra pixels go to the art and the strip stays a constant height. */
-    bool show_caption = grid_captions_on();
-    int  cap_lines    = caption_lines();
-    int  cap_h = show_caption ? caption_strip_h() : 0;
-    int  art_h = inner_h - cap_h;
+    int cap_lines = caption_lines();
+    int art_h = inner_h - cap_h;
     if (art_h < 1) art_h = 1;
 
     if (ui_components_boxart_blit(b, x0, y0, inner_w, art_h, gi == sel_fav)) {
@@ -1691,9 +1702,9 @@ static void draw_selected_name_footer(void) {
     grid_file_label(fi, name, sizeof(name));
     if (grid_decoder() && !boxart_cache[fi] && entry->art_status != COVER_OK) {
         const char *why = entry->art_status == COVER_RAM ? "RAM" :
-                          entry->art_status == COVER_READ ? "READ" :
+                          entry->art_status == COVER_READ ? UI("READ", "LECTURA") :
                           entry->art_status == COVER_CODE ? "ID" :
-                          entry->art_status == COVER_FORMAT ? "FORMAT" : "MISS";
+                          entry->art_status == COVER_FORMAT ? UI("FORMAT", "FORMATO") : UI("MISS", "FALTA");
         char label[128];
         snprintf(label, sizeof(label), "[ART %s %.4s] %.96s", why,
                  entry->game_code[0] ? entry->game_code : "----", name);
@@ -1727,7 +1738,7 @@ static void game_display_name(int fav_i, char *out, size_t out_size) {
     size_t n = strlen(out);
     while (n && out[n-1] == ' ') out[--n] = '\0';
     if (!n) fav_name_from_filename(grid_items[fav_i].primary_path, out, out_size);
-    if (!out[0]) snprintf(out, out_size, "Unknown");
+    if (!out[0]) snprintf(out, out_size, UI("Unknown", "Desconocido"));
     sanitize_display_name(out);
     char *paren = strstr(out, " (");
     if (paren) *paren = '\0';
@@ -1749,31 +1760,101 @@ static void gm_free_inspect_boxart(void) {
 }
 
 static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
-    if (insp_boxart_fav == fav_i && (insp_boxart || grid_decoder())) return;
+    /* Cache misses too. Reopening the panel or changing Game Look retries. */
+    if (insp_boxart_fav == fav_i) return;
     gm_free_inspect_boxart();
     insp_boxart_fav = fav_i;
     /* A low-memory Inspect still draws the native focused original. */
     int iv_ovr = rom_config_get_image_view(grid_items[fav_i].primary_path, 1);
-    int iv = (iv_ovr >= 0 && iv_ovr < GRID_IMAGE_COUNT) ? iv_ovr : menu->settings.image_view_inspect;
+    int iv = (grid_image_valid(iv_ovr)) ? iv_ovr : (int)menu->settings.image_view_inspect;
     file_image_type_t img_type = ui_components_boxart_view_to_type(iv);
-    /* presents_as region only matters for box front/back; other types aren't region-specific. */
+    /* presents_as region only matters for box front; other types aren't region-specific. */
     char eff_gc[5];
     memcpy(eff_gc, fav_entry_cache[fav_i].game_code, 4);
-    if (iv == GRID_IMAGE_BOX_FRONT || iv == GRID_IMAGE_BOX_BACK) {
+    if (iv == GRID_IMAGE_BOX_FRONT) {
         eff_gc[3] = fav_entry_cache[fav_i].destination_code;
     }
     eff_gc[4] = '\0';
+    if (boxart_cache[fav_i] && boxart_cache[fav_i]->type == img_type &&
+        !menu->settings.use_custom_files && boxart_cache[fav_i]->image &&
+        !boxart_cache[fav_i]->loading) return;
     gm_trim_prefetch();
     bool room = art_can_fit();
-    if (!room) return; /* Keep the native focused cover as a safe fallback. */
-    if (grid_decoder() && boxart_cache[fav_i] && boxart_cache[fav_i]->type == img_type &&
-        !menu->settings.use_custom_files) return;
+    /* A baked front fits in under 50 KiB. If the contiguous 128 KiB PNG
+       probe fails, isolate a 40 KiB reserve and try only the bounded DFS
+       loader. An allocation failure leaves the existing grid art intact. */
+    void *guard = room ? NULL : malloc(40 * 1024);
+    if (!room && !guard) return;
     cover_request_t request = { .allow_png = room };
     insp_boxart = ui_components_boxart_init_grid(
         menu->storage_prefix, eff_gc,
         grid_title(&fav_entry_cache[fav_i]),
         path_get(grid_items[fav_i].primary_path),
         img_type, menu->settings.use_custom_files, &request);
+    free(guard);
+}
+
+/* Lay out literal text in the transient half of grid_work. It is idle during
+   drawing, unlike the focused original. The RDP consumes font textures, not
+   the paragraph, so background loads can reuse this space after the draw.
+   Literal spans also keep '$' and '^' from being interpreted as markup. */
+static void draw_inspect_description(const char *desc, int x, int y, int w, int h) {
+    enum { CAPACITY = 2048 };  /* DB < 1024 bytes, custom descriptions < 512 */
+    _Static_assert(sizeof(rdpq_paragraph_t) + (CAPACITY + 1) * sizeof(rdpq_paragraph_char_t)
+                   <= sizeof(grid_work.draw.next.bytes), "Inspect layout must fit in the idle lane");
+    rdpq_paragraph_t *p = (rdpq_paragraph_t *)(void *)grid_work.draw.next.bytes;
+    p->flags = 0;
+    p->capacity = CAPACITY;
+    /* Glyph positions are signed 12-bit values. Bound pathological custom
+       text (e.g. hundreds of blank lines) before the builder reaches 2048. */
+    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
+        .width = w, .height = 2040, .wrap = WRAP_WORD,
+    }, FNT_DEFAULT, p);
+    const char *end = desc + strnlen(desc, CAPACITY - 1);
+    while (desc < end) {
+        const char *nl = memchr(desc, '\n', end - desc);
+        if (!nl) nl = end;
+        if (nl > desc) rdpq_paragraph_builder_span(desc, nl - desc);
+        if (nl == end) break;
+        rdpq_paragraph_builder_newline();
+        desc = nl + 1;
+    }
+    p = rdpq_paragraph_builder_end();
+    if (!p->nchars) { desc_scroll = 0; return; }
+
+    /* Use the actual word wrapping and the current font's line spacing.
+       Show only complete lines and keep the last line reachable. */
+    int pitch = caption_box_h(2) - caption_box_h(1);
+    if (pitch < 1) pitch = 1;
+    int height = (int)(p->bbox.y1 - p->bbox.y0);
+    int last = height > h ? (height - h + pitch - 1) / pitch : 0;
+    if (desc_scroll > last) desc_scroll = last;
+    int visible = height - last * pitch;
+    int offset = desc_scroll * pitch;
+    if (last) {
+        /* libdragon groups glyphs by atlas, so filter by baseline rather
+           than assuming contiguous lines. Keep the existing draw order. */
+        int count = 0;
+        for (int i = 0; i < p->nchars; ++i) {
+            rdpq_paragraph_char_t c = p->chars[i];
+            int baseline = c.y - offset - (int)p->bbox.y0;
+            if (baseline < 0 || baseline >= visible) continue;
+            c.y -= offset;
+            p->chars[count++] = c;
+        }
+        p->nchars = count;
+        p->chars[count].sort_key = 0;
+        p->bbox.y1 = p->bbox.y0 + visible;
+        /* The track is in the right margin, outside the description column. */
+        int thumb = h * visible / height;
+        if (thumb < 12) thumb = 12;
+        int top = y + (h - thumb) * desc_scroll / last;
+        ui_components_box_draw(x+w+3, y, x+w+6, y+h, RGBA32(55, 59, 77, 255));
+        ui_components_box_draw(x+w+3, top, x+w+6, top+thumb, RGBA32(130, 212, 255, 255));
+    }
+    rdpq_set_scissor(x, y, x + w, y + h);
+    rdpq_paragraph_render(p, x, y + (h - visible) / 2 - p->bbox.y0);
+    rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
 }
 
 static void draw_inspect(menu_t *menu) {
@@ -1790,6 +1871,7 @@ static void draw_inspect(menu_t *menu) {
 
     if (fav_i != inspect_fav_i_cached) {
         inspect_fav_i_cached = fav_i;
+        desc_scroll = 0;
         bookkeeping_item_t *item = &grid_items[fav_i];
         if (item->primary_path && path_has_value(item->primary_path)) {
             inspect_has_custom = rom_custom_load(
@@ -1842,7 +1924,7 @@ static void draw_inspect(menu_t *menu) {
     }
     grid_entry_t *e = &fav_entry_cache[fav_i];
 
-    /* Dialog coords, centered in the grid area */
+    /* Full-width card above the button guide. */
     int dlg_x0 = INSPECT_CENTER_X - INSPECT_W / 2;
     int dlg_y0 = INSPECT_CENTER_Y - INSPECT_H / 2;
     int dlg_x1 = dlg_x0 + INSPECT_W;
@@ -1867,7 +1949,7 @@ static void draw_inspect(menu_t *menu) {
     if (!grid_decoder()) gm_load_inspect_boxart(menu, fav_i);
     component_boxart_t *b = insp_boxart_fav == fav_i ? insp_boxart : NULL;
     /* Borrow only for drawing. The grid retains ownership across Inspect. */
-    if (!b && grid_decoder()) b = boxart_cache[fav_i];
+    if (!b) b = boxart_cache[fav_i];
     if (ui_components_boxart_blit(b, art_x, art_y, INSPECT_BOXART_W, INSPECT_BOXART_H, true)) {
         /* Already drawn from a resident original. */
     } else if (b && b->loading) {
@@ -1924,8 +2006,8 @@ static void draw_inspect(menu_t *menu) {
                                    ? inspect_meta.title : name_buf;
         /* Developer: DB meta, else fallback */
         const char *author = (inspect_has_meta && inspect_meta.developer)
-                             ? inspect_meta.developer : "Developer unknown";
-        const char *standard = e->destination_code ? region_label(e->destination_code) : "Unknown";
+                             ? inspect_meta.developer : UI("Developer unknown", "Autor desconocido");
+        const char *standard = e->destination_code ? region_label(e->destination_code) : UI("Unknown", "Desconocido");
         /* Hardware-variant carts read better as their platform than a region byte. */
         if (inspect_platform == GAME_PLATFORM_ALECK64) standard = "Aleck64 (arcade)";
         else if (inspect_platform == GAME_PLATFORM_IQUE) standard = "iQue (China)";
@@ -1938,7 +2020,7 @@ static void draw_inspect(menu_t *menu) {
             else if (region == 'E') date = inspect_meta.release_us;   /* North America */
             else                    date = inspect_meta.release_eu;   /* P/D/F/I/S/U/X/Y/Z -- PAL */
         }
-        if (!date || !date[0]) date = "Date unknown";
+        if (!date || !date[0]) date = UI("Date unknown", "Fecha desconocida");
 
         /* Narrow LEFT column (under the art) holds the SHORT fields: Date + Region.
            Wide RIGHT column (under the description) holds the LONG ones: Name + Developer
@@ -1954,9 +2036,8 @@ static void draw_inspect(menu_t *menu) {
            three game-code chars, so a hack inherits its base game's title and this popup
            used to name the wrong game. The DB title stays as a subtitle -- it's still the
            nicer label for a legit ROM with an ugly filename -- but drop it when there's no
-           DB hit, when it just repeats the filename, or when the strip can't hold three
-           lines. That last case is real: the Classic font's line height only leaves room for
-           two here, and rdpq would silently drop the developer rather than the subtitle. */
+           DB hit, when it repeats the filename, or when a custom font leaves
+           less than three lines. Keep the developer visible in that case. */
         char file_label[64];
         grid_file_label(fav_i, file_label, sizeof(file_label));
         if (!file_label[0]) {
@@ -1984,8 +2065,8 @@ static void draw_inspect(menu_t *menu) {
        title, developer) and a filename is long enough to wrap to two lines on its own, which
        would push the developer out of the box entirely. rdpq re-evaluates its fits-in-box
        test at every explicit newline, so ellipsising each entry to one line keeps them all
-       visible. meta_h (45px) holds 3 lines of the Pixel font but only 2 of the Classic one,
-       which is why the DB-title line is gated on text_lines_that_fit() above. */
+       visible. The 71px strip holds at least three lines with either stock font.
+       Keep the measured line check for custom fonts. */
     rdpq_text_printn(
         &(rdpq_textparms_t){ .width = right_w, .height = meta_h,
                              .align = ALIGN_LEFT, .valign = VALIGN_CENTER, .wrap = WRAP_ELLIPSES },
@@ -2000,13 +2081,20 @@ static void draw_inspect(menu_t *menu) {
 
     /* No description -> use the description area to warn about non-N64 hardware variants. */
     if (!desc && inspect_platform == GAME_PLATFORM_ALECK64)
-        desc = "Aleck64 arcade-board title (Seta's N64-based arcade hardware). "
-               "It may not run on a standard Nintendo 64 or the SC64 flashcart.";
+        desc = UI(
+           "Aleck64 arcade-board title (Seta's N64-based arcade hardware). "
+               "It may not run on a standard Nintendo 64 or the SC64 flashcart.",
+           "Juego de la placa arcade Aleck64 de Seta, basada en la N64. "
+               "Es posible que no funcione en una Nintendo 64 o con el SC64.");
     else if (!desc && inspect_platform == GAME_PLATFORM_IQUE)
-        desc = "iQue Player release (China) - a China-only N64 variant with encrypted, "
-               "integrated cartridges. It may not run on a standard Nintendo 64 or the SC64 flashcart.";
+        desc = UI(
+           "iQue Player release (China) - a China-only N64 variant with encrypted, "
+               "integrated cartridges. It may not run on a standard Nintendo 64 or the SC64 flashcart.",
+           "Versión para iQue Player, una variante china de N64 con juegos "
+               "cifrados e integrados. Es posible que no funcione en una Nintendo 64 o con el SC64.");
 
-    if (!desc) {
+    if (!desc || !desc[0]) {
+        desc_scroll = 0;
         /* No description at all: show the game's logo centred in the box if one is
            baked in, otherwise a short notice. Cached per inspected game. */
         if (inspect_logo_fav != fav_i) {
@@ -2033,64 +2121,15 @@ static void draw_inspect(menu_t *menu) {
         } else {
             rdpq_text_print(
                 &(rdpq_textparms_t){ .width = right_w, .align = ALIGN_CENTER },
-                FNT_DEFAULT, right_x, right_y + right_h / 2, "No description available."
+                FNT_DEFAULT, right_x, right_y + right_h / 2, UI("No description available.", "Sin descripción disponible.")
             );
         }
     } else {
-        /* Custom .meta.ini descriptions may carry rdpq escapes ('$'/'^'); neutralise a copy
-           and use that everywhere below. (DB descriptions are clean, but be safe.) */
-        static char descbuf[2048];
-        strncpy(descbuf, desc, sizeof(descbuf) - 1); descbuf[sizeof(descbuf) - 1] = '\0';
-        neutralize_rdpq_escapes(descbuf);
-        desc = descbuf;
-        int desc_len = strlen(desc);
-
-        /* Estimate rendered height to decide whether the description overflows the pane
-           (and may therefore scroll). The Classic font is larger than the Pixel font, so
-           it wraps to more/taller lines -- account for that or it gets mis-cut. */
-        bool classic = menu->settings.use_legacy_font;
-        const int EST_CHAR_W = classic ? 9 : 8;
-        const int EST_LINE_H = classic ? 18 : 14;
-        int cpl = right_w / EST_CHAR_W; if (cpl < 1) cpl = 1;
-        int lines = 1, col = 0;
-        for (const char *p = desc; *p; p++) {
-            if (*p == '\n') { lines++; col = 0; }
-            else if (++col >= cpl) { lines++; col = 0; }
-        }
-        int est_h = lines * EST_LINE_H;
-
-        /* When the description FITS the pane, vertically centre it (matches the metadata).
-           When it overflows, fall back to top-aligned + scrollable. */
-        int max_scroll = (est_h > right_h) ? (est_h - right_h) : 0;
-        if (desc_scroll > max_scroll) desc_scroll = max_scroll;
-        bool desc_fits = (max_scroll == 0);
-
-        rdpq_set_scissor(right_x, right_y, right_x + right_w, right_y + right_h);
-        rdpq_text_printn(
-            &(rdpq_textparms_t){
-                .width  = right_w,
-                .height = desc_fits ? right_h : (right_h + desc_scroll + 200),
-                .align  = ALIGN_LEFT,
-                .valign = desc_fits ? VALIGN_CENTER : VALIGN_TOP,
-                .wrap   = WRAP_WORD,
-            },
-            FNT_DEFAULT, right_x, right_y - (desc_fits ? 0 : desc_scroll),
-            desc, desc_len
-        );
-        rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+        draw_inspect_description(desc, right_x, right_y, right_w, right_h);
     }
 
-    if (desc_scroll > 0) {
-        rdpq_text_print(
-            &(rdpq_textparms_t){ .align = ALIGN_RIGHT, .width = right_w },
-            FNT_DEFAULT, right_x, right_y,
-            "▲"
-        );
-    }
-
-    /* ---- Action bar (replaces grid action bar while inspect is open) — standardized
-       fixed slots so C/Z line up with the grid bar behind it. ---- */
-    ui_components_actions_bar_buttons_draw("A: Launch", "B: Back", NULL, "C: Scroll", "Z: Menu");
+    /* The button guide remains outside the card. */
+    ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Back", "B: Volver"), NULL, UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
 }
 
 /* Destructive-action confirmation drawn on top of the inspect dialog.
@@ -2098,7 +2137,7 @@ static void draw_inspect(menu_t *menu) {
 static void draw_confirm_remove(menu_t *menu) {
     (void)menu;
     char name_buf[128];
-    strcpy(name_buf, "this game");
+    strcpy(name_buf, UI("this game", "este juego"));
     if (fav_count > 0 && sel_fav >= 0 && sel_fav < fav_count) {
         /* Prefer custom JSON name field if available */
         bool used_custom = false;
@@ -2119,7 +2158,7 @@ static void draw_confirm_remove(menu_t *menu) {
                against "Super Mario 64" when you're actually removing a hack of it is exactly
                the wrong time to show the base game's name. */
             grid_file_label(fav_indices[sel_fav], name_buf, sizeof(name_buf));
-            if (!name_buf[0]) strcpy(name_buf, "this game");
+            if (!name_buf[0]) strcpy(name_buf, UI("this game", "este juego"));
         }
     }
     const char *name = name_buf;
@@ -2148,7 +2187,7 @@ static void draw_confirm_remove(menu_t *menu) {
             .wrap   = WRAP_ELLIPSES,
         },
         FNT_DEFAULT, x0 + 8, y0 + 8,
-        "Remove from Favorites?\n%s\nSTART: Remove     B: Cancel",
+        UI("Remove from Favorites?\n%s\nSTART: Remove     B: Cancel", "¿Quitar de favoritos?\n%s\nSTART: Quitar     B: Cancelar"),
         name
     );
 }
@@ -2266,20 +2305,24 @@ static void launch_favorite(menu_t *menu, int fav_i, bool direct) {
    ==================================================================== */
 
 static const char *gm_view_name(grid_image_view_t v) {
-    static const char *names[] = { "Front", "Back", "3D Box", "Cart", "3D Cart", "Logo" };
-    return (v >= 0 && v < GRID_IMAGE_COUNT) ? names[v] : "?";
+    return grid_image_name(v);
 }
 
 static void gm_gs_update_labels(menu_t *menu) {
-    snprintf(gm_gs_grid_lbl, sizeof(gm_gs_grid_lbl), "Grid: %s",    gm_view_name(menu->settings.image_view_grid));
-    snprintf(gm_gs_insp_lbl, sizeof(gm_gs_insp_lbl), "Inspect: %s", gm_view_name(menu->settings.image_view_inspect));
-    snprintf(gm_gs_load_lbl, sizeof(gm_gs_load_lbl), "Load: %s",    gm_view_name(menu->settings.image_view_load));
+    snprintf(gm_gs_grid_lbl, sizeof(gm_gs_grid_lbl), UI("Grid: %s", "Galería: %s"),    gm_view_name(menu->settings.image_view_grid));
+    snprintf(gm_gs_insp_lbl, sizeof(gm_gs_insp_lbl), UI("Inspect: %s", "Ficha: %s"), gm_view_name(menu->settings.image_view_inspect));
+    snprintf(gm_gs_load_lbl, sizeof(gm_gs_load_lbl), UI("Load: %s", "Carga: %s"),    gm_view_name(menu->settings.image_view_load));
     snprintf(gm_gs_sq_lbl,   sizeof(gm_gs_sq_lbl),
-             "Tile: %s", menu->settings.grid_square_tiles ? "Square" : "Box");
-    snprintf(gm_gs_tile_lbl, sizeof(gm_gs_tile_lbl), "Tile size: %s",
-             menu->settings.grid_large_tiles ? "Large" : "Small");
-    snprintf(gm_gs_caption_lbl, sizeof(gm_gs_caption_lbl), "Favorites captions: %s",
-             menu->settings.grid_show_captions_favorites ? "On" : "Off");
+             UI("Tile: %s", "Formato: %s"), menu->settings.grid_square_tiles ? UI("Square", "Cuadrado") : UI("Box", "Caja"));
+    snprintf(gm_gs_tile_lbl, sizeof(gm_gs_tile_lbl), UI("Tile size: %s", "Tamaño: %s"),
+             menu->settings.grid_large_tiles ? UI("Large", "Grande") : UI("Small", "Pequeño"));
+    const char *const zoom_names[GRID_ZOOM_COUNT] = {
+        "Normal", UI("Medium", "Medio"), UI("Large", "Grande"), UI("Extra Large", "Extragrande")
+    };
+    snprintf(gm_gs_zoom_lbl, sizeof(gm_gs_zoom_lbl), UI("Selection Zoom: %s", "Zoom de selección: %s"),
+             zoom_names[grid_zoom_checked(menu->settings.grid_selection_zoom)]);
+    snprintf(gm_gs_caption_lbl, sizeof(gm_gs_caption_lbl), UI("Favorites captions: %s", "Títulos en favoritos: %s"),
+             menu->settings.grid_show_captions_favorites ? UI("On", "Sí") : UI("Off", "No"));
 }
 
 static void gm_rebuild_history(menu_t *menu) {
@@ -2305,7 +2348,7 @@ static void gm_rebuild_history(menu_t *menu) {
     }
     hist_n = n;   /* real history count for the modal (0 = empty) */
     if (n == 0) {
-        strncpy(gm_hist_lbuf[0], "No history", sizeof(gm_hist_lbuf[0]) - 1);
+        strncpy(gm_hist_lbuf[0], UI("No history", "Sin historial"), sizeof(gm_hist_lbuf[0]) - 1);
         gm_hist_cm.list[0].text   = gm_hist_lbuf[0];
         gm_hist_cm.list[0].action = NULL;
         gm_hist_cm.list[0].arg    = NULL;
@@ -2372,9 +2415,9 @@ static void gm_pa_update_labels(void) {
         i = rom_config_get_image_view(grid_more_target, 1);
         l = rom_config_get_image_view(grid_more_target, 2);
     }
-    snprintf(gm_pa_grid_lbl, sizeof(gm_pa_grid_lbl), "Grid: %s",    (g >= 0 && g < GRID_IMAGE_COUNT) ? gm_view_name(g) : "Default");
-    snprintf(gm_pa_insp_lbl, sizeof(gm_pa_insp_lbl), "Inspect: %s", (i >= 0 && i < GRID_IMAGE_COUNT) ? gm_view_name(i) : "Default");
-    snprintf(gm_pa_load_lbl, sizeof(gm_pa_load_lbl), "Load: %s",    (l >= 0 && l < GRID_IMAGE_COUNT) ? gm_view_name(l) : "Default");
+    snprintf(gm_pa_grid_lbl, sizeof(gm_pa_grid_lbl), UI("Grid: %s", "Galería: %s"),    (grid_image_valid(g)) ? gm_view_name(g) : UI("Default", "Por defecto"));
+    snprintf(gm_pa_insp_lbl, sizeof(gm_pa_insp_lbl), UI("Inspect: %s", "Ficha: %s"), (grid_image_valid(i)) ? gm_view_name(i) : UI("Default", "Por defecto"));
+    snprintf(gm_pa_load_lbl, sizeof(gm_pa_load_lbl), UI("Load: %s", "Carga: %s"),    (grid_image_valid(l)) ? gm_view_name(l) : UI("Default", "Por defecto"));
 }
 
 static void gm_update_dynamic_labels(menu_t *menu) {
@@ -2385,7 +2428,7 @@ static void gm_update_dynamic_labels(menu_t *menu) {
         /* Library tab: a one-way "Add to Favorites" (see gm_fav_toggle), not the
            Favorite/Unfavorite toggle -- this tab isn't the favorites list itself. */
         bool already = (gm_target_fav_index(menu) >= 0);
-        snprintf(gm_fav_lbl, sizeof(gm_fav_lbl), "%s", already ? "Already a Favorite" : "Add to Favorites");
+        snprintf(gm_fav_lbl, sizeof(gm_fav_lbl), "%s", already ? UI("Already a Favorite", "Ya está en favoritos") : UI("Add to Favorites", "Añadir a favoritos"));
     } else {
         /* The toggle is deferred (committed on menu dismiss), so show the count the list WILL
            have once the pending change applies: +1 for a pending add, -1 for a pending remove,
@@ -2394,7 +2437,7 @@ static void gm_update_dynamic_labels(menu_t *menu) {
         int shown = fav_count + ((grid_more_is_fav && !cur_fav) ? 1 : 0)
                               - ((!grid_more_is_fav && cur_fav) ? 1 : 0);
         snprintf(gm_fav_lbl, sizeof(gm_fav_lbl), "%s %d/%d",
-                 grid_more_is_fav ? "Unfavorite" : "Favorite", shown, FAVORITES_COUNT);
+                 grid_more_is_fav ? UI("Unfavorite", "Quitar de favoritos") : UI("Favorite", "Añadir a favoritos"), shown, FAVORITES_COUNT);
     }
     if (grid_tab != 0) {
         /* Favorites-only tools: blank text = the row is skipped/hidden (see
@@ -2403,15 +2446,15 @@ static void gm_update_dynamic_labels(menu_t *menu) {
         gm_sort_lbl[0]     = '\0';
         gm_clear_lbl[0]    = '\0';
         gm_autosort_lbl[0] = '\0';
-        strncpy(gm_rescan_lbl, "Rescan library", sizeof(gm_rescan_lbl) - 1);
+        strncpy(gm_rescan_lbl, UI("Rescan library", "Revisar biblioteca"), sizeof(gm_rescan_lbl) - 1);
         gm_rescan_lbl[sizeof(gm_rescan_lbl) - 1] = '\0';
     } else {
-        strncpy(gm_sort_lbl, "Run Once: Sort A-Z", sizeof(gm_sort_lbl) - 1);
+        strncpy(gm_sort_lbl, UI("Run Once: Sort A-Z", "Ordenar A-Z una vez"), sizeof(gm_sort_lbl) - 1);
         gm_sort_lbl[sizeof(gm_sort_lbl) - 1] = '\0';
-        strncpy(gm_clear_lbl, "Clear all favorites", sizeof(gm_clear_lbl) - 1);
+        strncpy(gm_clear_lbl, UI("Clear all favorites", "Borrar favoritos"), sizeof(gm_clear_lbl) - 1);
         gm_clear_lbl[sizeof(gm_clear_lbl) - 1] = '\0';
-        snprintf(gm_autosort_lbl, sizeof(gm_autosort_lbl), "Always sort A-Z: %s",
-                 menu->settings.always_sort_az ? "Yes" : "No");
+        snprintf(gm_autosort_lbl, sizeof(gm_autosort_lbl), UI("Always sort A-Z: %s", "Ordenar siempre A-Z: %s"),
+                 menu->settings.always_sort_az ? UI("Yes", "Sí") : "No");
         gm_rescan_lbl[0] = '\0';
     }
 }
@@ -2469,7 +2512,7 @@ static void gm_launch(menu_t *menu, void *arg) {
             }
         }
     }
-    if (fi < 0) { menu_show_error(menu, "ROM not found."); return; }
+    if (fi < 0) { menu_show_error(menu, UI("ROM not found.", "No se encontró la ROM.")); return; }
     gm_close();
     show_inspect = false;
     sound_play_effect(SFX_LAUNCH);
@@ -2487,6 +2530,7 @@ static void gm_fav_toggle(menu_t *menu, void *arg) {
     if (!grid_more_target) return;
     /* Library tab: one-way "Add to Favorites" -- this row never removes an existing
        favorite from a read-only library tab (see gm_update_dynamic_labels). */
+    if (grid_tab == 0 || !grid_more_is_fav) rumble_favorite();
     grid_more_is_fav = (grid_tab != 0) ? true : !grid_more_is_fav;
     gm_update_dynamic_labels(menu);   /* label + count reflect the pending state */
     gm_fav_fired = true;              /* reopen the menu so the new label shows */
@@ -2535,7 +2579,7 @@ static void gm_game_settings(menu_t *menu, void *arg) {
             }
         }
     }
-    if (fi < 0) { menu_show_error(menu, "ROM not found."); return; }
+    if (fi < 0) { menu_show_error(menu, UI("ROM not found.", "No se encontró la ROM.")); return; }
     /* Remember to reopen this game's More menu (at the same row) when it closes. */
     gm_reopen_pending = true;
     gm_reopen_row     = gm_more_cm.row_selected;
@@ -2796,15 +2840,10 @@ static void gm_run_sort_az(menu_t *menu) {
     bookkeeping_save_favorites(bk);
 }
 
-/* These three now live in the Grid settings submenu (gm_gs_cm). The rows below
- * are their indices there, used so a cancelled confirm reopens at the right row. */
-#define GM_GS_ROW_SORT     9
-#define GM_GS_ROW_AUTOSORT 10
-#define GM_GS_ROW_CLEAR    12
-
+/* Return to the actual invoking row even after new settings are inserted. */
 static void gm_fav_sort(menu_t *menu, void *arg) {
     (void)menu; (void)arg;
-    gm_gs_row = GM_GS_ROW_SORT;
+    gm_gs_row = gm_gs_cm.row_selected;
     show_confirm_sort = true;   /* the context menu closes; confirm takes over */
 }
 
@@ -2813,13 +2852,13 @@ static void gm_fav_clear(menu_t *menu, void *arg) {
     /* Belt-and-braces: never arm the confirm on a library tab (unreachable via the menu
        anyway -- see gm_clear_lbl -- but this is a destructive op, so check again here). */
     if (grid_items != menu->bookkeeping.favorite_items) return;
-    gm_gs_row = GM_GS_ROW_CLEAR;
+    gm_gs_row = gm_gs_cm.row_selected;
     show_confirm_clear = true;
 }
 
 static void gm_fav_toggle_autosort(menu_t *menu, void *arg) {
     (void)arg;
-    gm_gs_row = GM_GS_ROW_AUTOSORT;
+    gm_gs_row = gm_gs_cm.row_selected;
     if (menu->settings.always_sort_az) {
         /* Turning OFF needs no confirmation. */
         menu->settings.always_sort_az = false;
@@ -2856,7 +2895,7 @@ static void gm_gs_cycle_grid(menu_t *menu, void *arg) {
     gm_gs_row = (int)(intptr_t)arg;
     gm_gs_fired = true;
     menu->settings.image_view_grid =
-        (grid_image_view_t)((menu->settings.image_view_grid + 1) % GRID_IMAGE_COUNT);
+        (grid_image_view_t)grid_image_next(menu->settings.image_view_grid, 0);
     settings_save(&menu->settings);
     gm_gs_update_labels(menu);
     gv_is_box = is_box_view(menu->settings.image_view_grid);  /* JP portrait only for box views */
@@ -2866,7 +2905,7 @@ static void gm_gs_cycle_inspect(menu_t *menu, void *arg) {
     gm_gs_row = (int)(intptr_t)arg;
     gm_gs_fired = true;
     menu->settings.image_view_inspect =
-        (grid_image_view_t)((menu->settings.image_view_inspect + 1) % GRID_IMAGE_COUNT);
+        (grid_image_view_t)grid_image_next(menu->settings.image_view_inspect, 0);
     settings_save(&menu->settings);
     insp_boxart_fav = -1;   /* inspect cover must reload with the new view */
     gm_gs_update_labels(menu);
@@ -2875,7 +2914,7 @@ static void gm_gs_cycle_load(menu_t *menu, void *arg) {
     gm_gs_row = (int)(intptr_t)arg;
     gm_gs_fired = true;
     menu->settings.image_view_load =
-        (grid_image_view_t)((menu->settings.image_view_load + 1) % GRID_IMAGE_COUNT);
+        (grid_image_view_t)grid_image_next(menu->settings.image_view_load, 0);
     settings_save(&menu->settings);
     gm_gs_update_labels(menu);
 }
@@ -2899,6 +2938,17 @@ static void gm_gs_toggle_tile(menu_t *menu, void *arg) {
     if (grid_decoder()) gm_invalidate_all_art();
     gm_gs_update_labels(menu);
 }
+/* Only the selected rectangle changes. Keep the base tiles, cached pixels,
+   adjacent rows, scroll position and current focus texture intact. */
+static void gm_gs_cycle_zoom(menu_t *menu, void *arg) {
+    gm_gs_row = (int)(intptr_t)arg;
+    gm_gs_fired = true;
+    grid_zoom_t level = grid_zoom_checked(menu->settings.grid_selection_zoom);
+    menu->settings.grid_selection_zoom = (grid_zoom_t)((level + 1) % GRID_ZOOM_COUNT);
+    settings_save(&menu->settings);
+    gm_gs_update_labels(menu);
+}
+
 /* Favorites-tab caption opt-in (library tabs always show captions regardless of this). */
 static void gm_gs_toggle_caption(menu_t *menu, void *arg) {
     gm_gs_row = (int)(intptr_t)arg;
@@ -2953,7 +3003,7 @@ static void gm_set_region(menu_t *menu, void *arg) {
     }
     int gi = gm_target_grid_index(menu);
     if (gi >= 0) fav_entry_cache[gi].info_loaded = false;
-    insp_boxart_fav = -1;               /* region changes box front/back -> reload inspect cover */
+    insp_boxart_fav = -1;               /* region changes box front -> reload inspect cover */
     gm_pa_refresh_target(menu, true);   /* region affects the grid (box art + orientation) */
     sound_play_effect(SFX_SETTING);
 }
@@ -2962,8 +3012,7 @@ static void gm_pa_cycle(menu_t *menu, int context, int row) {
     gm_pa_row = row;
     if (!grid_more_target) return;
     int cur  = rom_config_get_image_view(grid_more_target, context);
-    int next = cur + 1;
-    if (next > GRID_IMAGE_COUNT - 1) next = -1;   /* wrap back to Default */
+    int next = grid_image_next(cur, 1);
     rom_config_override_image_view(grid_more_target, context, next);
     if (context == 1) insp_boxart_fav = -1;     /* inspect cover must reload with the new view */
     gm_pa_refresh_target(menu, context == 0);   /* only the Grid context touches the tile */
@@ -3002,8 +3051,9 @@ static void gm_pa_reset(menu_t *menu, void *arg) {
    ==================================================================== */
 
 /* DFS sprite basenames, matched to boxart.c dfs_type_name(). */
-static const char *gm_md_type_label[6] = { "Box front", "Box back", "3D box", "Cart", "3D cart", "Logo" };
-static const char *gm_md_dfs_name[6]   = { "front", "back", "box3d", "cart", "cart3d", "logo" };
+static const char *gm_md_type_label[5] = { "Box front", "3D box", "Cart", "3D cart", "Logo" };
+static const char *const gm_md_type_es[5] = { "Portada", "Caja 3D", "Cartucho", "Cartucho 3D", "Logo" };
+static const char *gm_md_dfs_name[5]   = { "front", "box3d", "cart", "cart3d", "logo" };
 
 /* Does rom:/boxart/<CODE>/<name>.sprite exist? (This is the exact check
    try_dfs_sprite gates on — so the panel reveals whether baked art is reachable.) */
@@ -3025,7 +3075,7 @@ static bool gm_md_rom_exists(const char *code, const char *name) {
 /* Does a per-game custom override PNG exist on SD? */
 static bool gm_md_custom_exists(menu_t *menu, int type) {
     if (!grid_more_target) return false;
-    static const char *suf[6] = { "-front", "-back", "-3dbox", "-cart", "-3dcart", "-logo" };
+    static const char *suf[5] = { "-front", "-3dbox", "-cart", "-3dcart", "-logo" };
     const char *full = path_get(grid_more_target);
     const char *colon = strchr(full, ':');
     char prefix[16] = "sd:";
@@ -3050,7 +3100,7 @@ static bool md_txt_db  = false;   /* SD metadata database entry */
 static bool md_txt_cus = false;   /* custom JSON / gameconfigs text */
 
 static bool gm_str_present(const char *s) {
-    return s && s[0] && strcmp(s, "Not specified") != 0;
+    return s && s[0] && strcmp(s, UI("Not specified", "Sin especificar")) != 0;
 }
 
 static void gm_show_metadata(menu_t *menu, void *arg) {
@@ -3097,24 +3147,24 @@ static void draw_metadata_panel(menu_t *menu) {
     rdpq_text_printf(
         &(rdpq_textparms_t){ .style_id = STL_GRAY, .width = W - pad * 2, .align = ALIGN_LEFT },
         FNT_DEFAULT, x0 + pad, y0 + pad + 26,
-        "code %c%c%c%c   region %s",
+        UI("code %c%c%c%c   region %s", "código %c%c%c%c   región %s"),
         e->game_code[0], e->game_code[1], e->game_code[2], e->game_code[3],
         e->destination_code ? region_label(e->destination_code) : "?");
 
     /* ---- Art (per type: baked ROM / custom override) ---- */
     int row_y = y0 + pad + 48;
-    for (int t = 0; t < 6; t++) {
+    for (int t = 0; t < 5; t++) {
         bool rom = gm_md_rom_exists(e->game_code, gm_md_dfs_name[t]);
         bool cus = gm_md_custom_exists(menu, t);
         rdpq_text_printf(
             &(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = 160, .align = ALIGN_LEFT },
-            FNT_DEFAULT, x0 + pad, row_y, "%s", gm_md_type_label[t]);
+            FNT_DEFAULT, x0 + pad, row_y, "%s", UI(gm_md_type_label[t], gm_md_type_es[t]));
         rdpq_text_printf(
             &(rdpq_textparms_t){ .style_id = rom ? STL_GREEN : STL_GRAY, .width = 110, .align = ALIGN_LEFT },
-            FNT_DEFAULT, x0 + pad + 170, row_y, rom ? "ROM: yes" : "ROM: --");
+            FNT_DEFAULT, x0 + pad + 170, row_y, rom ? UI("ROM: yes", "ROM: sí") : "ROM: --");
         rdpq_text_printf(
             &(rdpq_textparms_t){ .style_id = cus ? STL_GREEN : STL_GRAY, .width = 110, .align = ALIGN_LEFT },
-            FNT_DEFAULT, x0 + pad + 290, row_y, cus ? "Custom: yes" : "Custom: --");
+            FNT_DEFAULT, x0 + pad + 290, row_y, cus ? UI("Custom: yes", "Propia: sí") : UI("Custom: --", "Propia: --"));
         row_y += 26;
     }
 
@@ -3123,9 +3173,9 @@ static void draw_metadata_panel(menu_t *menu) {
     ui_components_box_draw(x0 + pad, row_y, x0 + W - pad, row_y + 1, RGBA32(0x44, 0x44, 0x44, 0xFF));
     row_y += 22;   /* clear gap so the separator doesn't run through the first row */
     struct { const char *label; bool present; } txt[3] = {
-        { "ROM text (embedded)", md_txt_rom },
-        { "Database (SD)",       md_txt_db  },
-        { "Custom text",         md_txt_cus },
+        { UI("ROM text (embedded)", "Texto de la ROM"), md_txt_rom },
+        { UI("Database (SD)", "Base de datos (SD)"),       md_txt_db  },
+        { UI("Custom text", "Texto propio"),         md_txt_cus },
     };
     for (int t = 0; t < 3; t++) {
         rdpq_text_printf(
@@ -3139,12 +3189,12 @@ static void draw_metadata_panel(menu_t *menu) {
 
     rdpq_text_print(
         &(rdpq_textparms_t){ .style_id = STL_GRAY, .width = W - pad * 2, .align = ALIGN_CENTER },
-        FNT_DEFAULT, x0 + pad, y0 + H - pad, "B: Back");
+        FNT_DEFAULT, x0 + pad, y0 + H - pad, UI("B: Back", "B: Volver"));
 }
 
 /* History modal: a left-weighted list popup (like Files) with launch + fav star. */
 #define HISTP_W   (DISPLAY_WIDTH * 2 / 3)
-#define HISTP_LH  22
+#define HISTP_LH  (fonts_is_pixel() ? 24 : 22)
 #define HISTP_PAD 14
 static void draw_history_panel(menu_t *menu) {
     if (hist_sel < 0) hist_sel = 0;
@@ -3161,7 +3211,7 @@ static void draw_history_panel(menu_t *menu) {
 
     if (hist_n <= 0) {
         rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_GRAY, .width = rw, .align = ALIGN_LEFT },
-            FNT_DEFAULT, rx, y0 + HISTP_PAD + HISTP_LH - 4, "No history");
+            FNT_DEFAULT, rx, y0 + HISTP_PAD + HISTP_LH - 4, UI("No history", "Sin historial"));
     } else {
         int sel_row = hist_sel - hist_scroll;
         if (sel_row >= 0 && sel_row < GM_HIST_VIS) {
@@ -3186,7 +3236,7 @@ static void draw_history_panel(menu_t *menu) {
     }
     rdpq_text_print(
         &(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = HISTP_W, .align = ALIGN_CENTER },
-        FNT_DEFAULT, x0, y0 + box_h + 16, "A: Launch   B: Fav (hold)");
+        FNT_DEFAULT, x0, y0 + box_h + 16, UI("A: Launch   B: Fav (hold)", "A: Jugar   B: Fav. (mant.)"));
 }
 
 /* ------------------------------------------------------------------ */
@@ -3205,6 +3255,10 @@ static ss_input_t ss_read_input(void) {
         ss_input_add(&in, port, current.raw, pressed.raw, directional, lr.raw);
     }
     return in;
+}
+
+bool view_grid_input_active(void) {
+    return ss_read_input().any;
 }
 
 /* Do not enter over an active dialog, a move or a scan/sort. */
@@ -3576,10 +3630,10 @@ static int az_jump(menu_t *menu, int dir) {
 
 /* Greeting opt-in /Favorites import — state shared by process()/draw(); the scan/step/
    finish/popup helpers are defined further down (after draw()). Replaces the old
-   every-boot auto-scan: enumeration only runs when the user presses R on the greeting. */
-static bool     gs_can_scan   = false;  /* importable folder present -> greeting offers S/Z: Scan */
+   every-boot auto-scan: enumeration only runs when the user presses START on the greeting. */
+static bool     gs_can_scan   = false;  /* importable folder present -> greeting offers START to import */
 static char     gs_folder[16] = "";     /* "Favorites" / "Favourites" (label) */
-static bool     gs_pending    = false;  /* user pressed R -> run */
+static bool     gs_pending    = false;  /* user chose to import */
 static bool     gs_working    = false;  /* popup is up */
 static bool     gs_scanned    = false;  /* enumeration done */
 static path_t **gs_roms       = NULL;   /* enumerated ROM paths */
@@ -3590,13 +3644,57 @@ static void gs_step(menu_t *menu, int chunk);
 static void gs_finish(menu_t *menu);
 static void gs_popup_draw(void);
 
+/* Swallow the entire press, including auto-repeat and the release frame. */
+static bool consume_intro_input(menu_t *menu) {
+    if (!menu->intro_wait_release) return false;
+    menu->intro_wait_release = view_grid_input_active();
+    ss_timer_reset(&ss_timer);
+    return true;
+}
+
+static void process_empty_grid(menu_t *menu) {
+    /* The /Favorites-folder greeting/import is Favorites-only -- a library tab has no
+       equivalent "well-known folder" to offer, it's just empty until pinned ROMs show up. */
+    if (grid_tab == 0) {
+        /* Greeting "Scan SD:/Favorites" import — incremental so the popup animates.
+           Frame 1: show the box. Frame 2: enumerate. Then a few ROMs per frame. */
+        if (gs_pending) {
+            if (!gs_working) { gs_working = true; return; }   /* draw the box first */
+            if (!gs_scanned) { gs_scan(menu); return; }        /* draw 0% before mutating */
+            gs_step(menu, 8);
+            if (gs_done >= gs_total) gs_finish(menu);
+            return;
+        }
+        /* Keep Z predictable even if an import directory exists.
+           START is the only explicit bulk import. Never write on a read error. */
+        if (!bookkeeping_favorites_unavailable()) {
+            if (menu->actions.enter) {
+                settings_toggle_language(&menu->settings);
+                gm_gs_update_labels(menu);
+                sound_play_effect(SFX_SETTING);
+                return;
+            }
+            if (gs_can_scan && !gs_scanned && menu->actions.settings) {
+                gs_pending = true;
+                sound_play_effect(SFX_SETTING);
+                return;
+            }
+        }
+    }
+    if (menu->actions.options) {
+        view_browser_open_popup(menu);     /* the shrink-wrapped file popup */
+        sound_play_effect(SFX_CURSOR);
+    }
+}
+
 static void process(menu_t *menu) {
     compute_flow();
+    if (consume_intro_input(menu)) return;
     /* A newly resolved Japanese cover may have changed a row's height. */
     if (!ss_active && fav_count > 0) ensure_visible();
 
     /* Inspect closed since last frame -> release its dedicated cover (reclaim memory). */
-    if (!show_inspect && insp_boxart) {
+    if (!show_inspect && (insp_boxart || insp_boxart_fav >= 0)) {
         gm_free_inspect_boxart();
     }
 
@@ -3700,6 +3798,7 @@ static void process(menu_t *menu) {
                         /* add/remove already persist; just DEFER the grid re-flow (don't churn the
                            grid live behind the panel) -- it settles once when the overlays close. */
                         gm_fav_dirty = true;
+                        rumble_favorite();
                         sound_play_effect(SFX_SETTING);
                     }
                     hist_b_hold = 9999;
@@ -3857,6 +3956,9 @@ static void process(menu_t *menu) {
         return;
     }
 
+    /* Finish a requested import before a tab switch can orphan it. */
+    if (gs_pending && grid_tab == 0) { process_empty_grid(menu); return; }
+
     /* -------- Tab switching: Favorites <-> pinned libraries <-> Files --------
        Suppressed while inspect/move-mode/a confirm popup owns input (those are all
        gated behind show_inspect or move_mode below), and while the More menu or any
@@ -3882,7 +3984,7 @@ static void process(menu_t *menu) {
             int fav_i = fav_indices[sel_fav];
             path_t *rom_p = grid_items[fav_i].primary_path;
             if (!rom_p || !file_exists(path_get(rom_p))) {
-                menu_show_error(menu, "ROM file not found on SD card.");
+                menu_show_error(menu, UI("ROM file not found on SD card.", "No se encontró la ROM en la tarjeta SD."));
             } else {
                 show_inspect = false;
                 sound_play_effect(SFX_LAUNCH);
@@ -3894,10 +3996,10 @@ static void process(menu_t *menu) {
             gm_open(menu, true);
         } else if (menu->actions.go_fast) {
             if (menu->actions.go_down) {
-                desc_scroll += DESC_SCROLL_STEP;
+                ++desc_scroll;
                 sound_play_effect(SFX_CURSOR);
             } else if (menu->actions.go_up) {
-                desc_scroll -= DESC_SCROLL_STEP;
+                --desc_scroll;
                 if (desc_scroll < 0) desc_scroll = 0;
                 sound_play_effect(SFX_CURSOR);
             }
@@ -3915,35 +4017,7 @@ static void process(menu_t *menu) {
 
     /* -------- EMPTY LIST -------- */
     if (fav_count == 0) {
-        /* The /Favorites-folder greeting/import is Favorites-only -- a library tab has no
-           equivalent "well-known folder" to offer, it's just empty until pinned ROMs show up. */
-        if (grid_tab == 0) {
-            /* Greeting "Scan SD:/Favorites" import — incremental so the popup animates.
-               Frame 1: show the box. Frame 2: enumerate. Then a few ROMs per frame. */
-            if (gs_pending) {
-                if (!gs_working) { gs_working = true; return; }   /* draw the box first */
-                if (!gs_scanned) { gs_scan(menu); return; }        /* draw 0% before mutating */
-                gs_step(menu, 8);
-                if (gs_done >= gs_total) gs_finish(menu);
-                return;
-            }
-            /* When a Favorites folder exists, auto-import it a short moment AFTER the greeting
-               first appears (so the user sees the greet, then the scan runs in the background
-               while they read). S launches into the grid right away; Z still works too. */
-            if (gs_can_scan && !gs_scanned) {
-                /* Wait for the user: S (or Z) starts the import and launches into the grid.
-                   No auto-start -- the greeting stays up until they choose. */
-                if (menu->actions.settings || menu->actions.options) {
-                    gs_pending = true;
-                    sound_play_effect(SFX_SETTING);
-                }
-                return;
-            }
-        }
-        if (menu->actions.options) {           /* Z: no folder -> open the file browser */
-            view_browser_open_popup(menu);     /* the shrink-wrapped file popup */
-            sound_play_effect(SFX_CURSOR);
-        }
+        process_empty_grid(menu);
         return;
     }
 
@@ -3958,6 +4032,7 @@ static void process(menu_t *menu) {
                 int fav_i = fav_indices[sel_fav];
                 cache_compact_after_remove(fav_i);
                 bookkeeping_favorite_remove(&menu->bookkeeping, fav_i);
+                rumble_favorite();
                 refresh_grid(menu);
                 compute_flow();
                 if (fav_count == 0) {
@@ -4107,7 +4182,7 @@ static void draw_screensaver(menu_t *menu) {
    restores. The caller MUST call end on exit, or the grid would return showing the screensaver
    (it keys off ss_active). ---- */
 /* Release ALL grid cover art so a large contiguous block is available -- e.g. before loading
-   the 486KB Firple font, which a full+fragmented cover cache (cap 80) can't make room for, so
+   the 791224-byte Firple font, which a full+fragmented cover cache (cap 80) can't make room for, so
    asset_load asserts "Out of memory" (the font-toggle crash). Covers reload lazily when the grid
    is next shown. Skips any mid-decode cover (freeing it would use-after-free the PNG decode cb). */
 void view_grid_release_boxart (void) {
@@ -4133,32 +4208,20 @@ void view_grid_screensaver_end   (menu_t *menu) {
     else ss_free_resources();  /* also clean up any interrupted initialization */
 }
 
-static void draw(menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
-    ui_components_background_draw();
-
-    compute_flow();
-    ensure_visible();
-
-    if (ss_active) {
-        draw_screensaver(menu);
-        rdpq_detach_show();
-        return;
-    }
-
-    /* Tab bar is always shown: Favorites plus either the pinned libraries or a single
+static void draw_shelves(menu_t *menu) {
+    /* Gallery tabs: Favorites plus either the pinned libraries or a single
        placeholder tab explaining how to pin one. */
     int grid_tab_n = grid_tab_count();
     {
         const char *tab_labels[LIBRARIES_MAX + 1];
         int lib_n = library_count();
-        tab_labels[0] = "Favorites";
+        tab_labels[0] = UI("Favorites", "Favoritos");
         if (lib_n == 0) {
-            tab_labels[1] = "+ Library";
+            tab_labels[1] = UI("+ Library", "+ Biblioteca");
         } else {
             for (int i = 0; i < lib_n; i++) {
                 library_t *lib = library_get(i);
-                tab_labels[1 + i] = (lib && lib->name[0]) ? lib->name : "Library";
+                tab_labels[1 + i] = (lib && lib->name[0]) ? lib->name : UI("Library", "Biblioteca");
             }
         }
         float tab_w = (float)VISIBLE_AREA_WIDTH / (float)grid_tab_n;
@@ -4166,8 +4229,7 @@ static void draw(menu_t *menu, surface_t *d) {
     }
 
     if (lib_scan_working) {
-        ui_components_messagebox_draw("Loading library...");
-        rdpq_detach_show();
+        ui_components_messagebox_draw(UI("Loading library...", "Cargando biblioteca..."));
         return;
     }
 
@@ -4177,90 +4239,61 @@ static void draw(menu_t *menu, surface_t *d) {
             /* An empty library tab (nothing under the pinned folder, or not yet rescanned
                after its contents changed) -- no Favorites-specific greeting here. */
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                                     "\"%s\" has no ROMs.\n"
+                                     UI(
+                                        "\"%s\" has no ROMs.\n"
                                      "\n"
                                      "Z: File Browser",
+                                        "No hay ROM en \"%s\".\n"
+                                     "\n"
+                                     "Z: Explorador"),
                                      lib->name);
         } else {
             /* The placeholder tab (no libraries pinned yet). */
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                                     "Pinned folders appear here as tabs.\n"
+                                     UI(
+                                        "Pinned folders appear here as tabs.\n"
                                      "\n"
-                                     "To pin one: press Z, choose \"File Browser\",\n"
+                                     "Press Z to open the file browser,\n"
                                      "browse to a folder, press Z for its menu,\n"
                                      "and choose \"Pin as Library\".\n"
                                      "\n"
-                                     "Z: File Browser");
+                                     "Z: File Browser",
+                                        "Aquí verás las carpetas que hayas fijado.\n"
+                                     "\n"
+                                     "Pulsa Z para abrir el explorador.\n"
+                                     "Busca una carpeta, pulsa Z y elige\n"
+                                     "\"Fijar como biblioteca\".\n"
+                                     "\n"
+                                     "Z: Explorador"));
         }
     } else if (fav_count == 0 && bookkeeping_favorites_unavailable()) {
         ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                                     "Could not load favorites.\n"
+                                     UI(
+                                        "Could not load favorites.\n"
                                      "The original file is protected.\n\n"
-                                     "Z: File Browser");
+                                     "Z: File Browser",
+                                        "No se pudieron cargar los favoritos.\n"
+                                     "El archivo original está protegido.\n\n"
+                                     "Z: Explorador"));
     } else if (fav_count == 0) {
-        /* The greeting signoff flows through the rainbow like the inspect-border glow:
-           recolour the spare style slots (STL_RAINBOW_BASE..+6 = ^07..^0D) every
-           frame, spread across the hue wheel and rotated by an animated offset. */
-        /* A soft, slowly-shifting sheen rather than a marching rainbow. The 7 style
-           slots sit CLOSE together on the hue wheel (small spread) so the per-column
-           colouring reads as a faint shimmer, not bands; the whole set drifts slowly
-           (~14 s per cycle) and a little dimmer, so the colour gently shifts in place
-           instead of parading across the text. */
-        static float greet_phase = 0.0f;
-        greet_phase += 0.15f;   /* halved for the 60fps render (same shimmer speed as 30fps) */
-        uint8_t greet_hue = (uint8_t)greet_phase;
-        for (int i = 0; i < STL_RAINBOW_COUNT; i++) {
-            fonts_set_style_color(STL_RAINBOW_BASE + i,
-                                  rainbow_color((uint8_t)(greet_hue + i * 5), 205));
-        }
-        static const char signoff[] =
-            "I really hope you enjoy N64ever, I put\n"
-            "my heart and soul into making it the best I could.\n"
-            "\n"
-            "Thanks for using it,\n"
-            "Bjerreman ★";
-        char rainbow[1280];
-        size_t o = 0;
-        int col = 0;
-        for (const char *p = signoff; *p && o + 5 < sizeof(rainbow); p++) {
-            if (*p == '\n') { rainbow[o++] = '\n'; col = 0; continue; }
-            if (*p != ' ') {   /* colour each visible glyph by its column */
-                int nib = (STL_RAINBOW_BASE + (col % STL_RAINBOW_COUNT)) & 0xF; /* 0x7..0xD */
-                rainbow[o++] = '^';
-                rainbow[o++] = '0';
-                rainbow[o++] = (nib < 10) ? ('0' + nib) : ('A' + nib - 10);
+        if (library_count() == 0) {
+            /* Animate a single text style, never splice UTF-8 bytes. */
+            fonts_set_style_color(STL_RAINBOW_BASE, rainbow_color((uint8_t)(get_ticks_ms()/55), 230));
+            if (gs_can_scan) {
+                ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
+                                             WELCOME_FOLDER, gs_folder, gs_folder);
+            } else {
+                ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, WELCOME_NEW);
             }
-            rainbow[o++] = *p;
-            col++;
-        }
-        rainbow[o] = '\0';
-        if (gs_can_scan) {
-            ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                                     "Welcome to N64ever!\n"
-                                     "\n"
-                                     "Your grid is empty, but I found a\n"
-                                     "Favorites folder on your SD card.\n"
-                                     "\n"
-                                     "Press S to import it and launch.\n"
-                                     "(You can rearrange or remove any later.)\n"
-                                     "\n"
-                                     "\n"
-                                     "\n"
-                                     "%s^00", rainbow);
         } else {
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                                     "Welcome to N64ever!\n"
-                                     "\n"
-                                     "Your favorites grid is empty.\n"
-                                     "\n"
-                                     "Press Z for the File Browser, then\n"
-                                     "hold B on a game to add it here.\n"
-                                     "\n"
-                                     "Or highlight a folder and press Z to\n"
-                                     "favorite every game inside it at once.\n"
-                                     "\n"
-                                     "\n"
-                                     "%s^00", rainbow);
+                UI("No favorites yet.\n\nPress R for your pinned libraries.\n"
+                   "Or press Z and hold B on a game to add it.",
+                   "Aún no tienes favoritos.\n\nPulsa R para ver tus bibliotecas.\n"
+                   "O pulsa Z y mantén B sobre un juego para añadirlo."));
+            if (gs_can_scan)
+                ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM,
+                    UI("START: Import games from SD:/%s/", "START: Importar juegos de SD:/%s/"), gs_folder);
         }
     } else {
         int lastr   = visible_last_row();
@@ -4282,7 +4315,7 @@ static void draw(menu_t *menu, surface_t *d) {
             for (int gi = row_first[r]; gi < fav_count && row_of[gi] == r; gi++) {
                 if (gi == sel_fav) continue;
                 draw_tile(gi, xof[gi], yy + (row_h[r] - hof[gi]) / 2,
-                          wof[gi], hof[gi], 0.0f, false);
+                          wof[gi], hof[gi], GRID_ZOOM_NORMAL, 0.0f, false);
             }
             yy += row_h[r] + G_GAP;
         }
@@ -4294,9 +4327,34 @@ static void draw(menu_t *menu, surface_t *d) {
             int ry = yy_start;
             for (int rr = scroll_row; rr < r; rr++) ry += row_h[rr] + G_GAP;
             draw_tile(sel_fav, xof[sel_fav], ry + (row_h[r] - hof[sel_fav]) / 2,
-                      wof[sel_fav], hof[sel_fav], sel_enter_t, move_mode);
+                      wof[sel_fav], hof[sel_fav], menu->settings.grid_selection_zoom, sel_enter_t, move_mode);
         }
         rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    }
+}
+
+static void draw(menu_t *menu, surface_t *d) {
+    rdpq_attach(d, NULL);
+    ui_components_background_draw();
+
+    compute_flow();
+    ensure_visible();
+
+    if (ss_active) {
+        draw_screensaver(menu);
+        rdpq_detach_show();
+        return;
+    }
+
+    /* Skip the tab bar, grid passes and filename while Inspect owns the
+       screen. Keep the model current so B returns at the same position.
+       The Z context menu and confirmation dialogs still draw above it. */
+    bool card_visible = show_inspect && !show_history && !show_metadata &&
+                        (!grid_more_active || grid_more_from_inspect);
+    if (!card_visible || lib_scan_working) draw_shelves(menu);
+    if (lib_scan_working) {
+        rdpq_detach_show();
+        return;
     }
 
     /* Suppressed under the overlays -- they own the screen and draw their own action bars.
@@ -4320,20 +4378,30 @@ static void draw(menu_t *menu, surface_t *d) {
         /* Favorites submenu confirmations / progress on top of the menu */
         if (show_confirm_sort) {
             ui_components_messagebox_draw(
-                "Sort favorites A-Z?\n"
+                UI(
+                   "Sort favorites A-Z?\n"
                 "This reorders all favorites\n"
                 "and cannot be undone.\n\n"
-                "A: Yes, B: Back"
+                "A: Yes, B: Back",
+                   "¿Ordenar los favoritos de la A a la Z?\n"
+                "Se cambiará el orden de todos los favoritos.\n"
+                "Esta acción es irreversible.\n\n"
+                "A: Sí, B: Volver")
             );
         } else if (show_confirm_clear) {
             ui_components_messagebox_draw(
-                "Clear ALL favorites?\n"
+                UI(
+                   "Clear ALL favorites?\n"
                 "This cannot be undone.\n\n"
-                "A: Yes, B: Back"
+                "A: Yes, B: Back",
+                   "¿Borrar TODOS los favoritos?\n"
+                "Esta acción es irreversible.\n\n"
+                "A: Sí, B: Volver")
             );
         } else if (show_confirm_autosort) {
             ui_components_messagebox_draw(
-                "Always sort A-Z?\n"
+                UI(
+                   "Always sort A-Z?\n"
                 "\n"
                 "On a large library the first launch after\n"
                 "this -- and any launch after adding games --\n"
@@ -4344,10 +4412,22 @@ static void draw(menu_t *menu, surface_t *d) {
                 "Tip: turn OFF 'Use Custom Files' first\n"
                 "(custom files make sorting slower).\n"
                 "\n"
-                "A: Yes, B: Back"
+                "A: Yes, B: Back",
+                   "¿Ordenar siempre de la A a la Z?\n"
+                "\n"
+                "Al activar esta opción y después de añadir\n"
+                "juegos, el primer arranque puede tardar un\n"
+                "poco más. Los nombres se guardan en memoria\n"
+                "para acelerar los siguientes arranques.\n"
+                "Añadir una carpeta también llevará más tiempo.\n"
+                "\n"
+                "Para acelerar la ordenación, desactiva\n"
+                "la opción de archivos propios.\n"
+                "\n"
+                "A: Sí, B: Volver")
             );
         } else if (fav_working) {
-            ui_components_messagebox_draw("Sorting favorites...\n\nB: Cancel");
+            ui_components_messagebox_draw(UI("Sorting favorites...\n\nB: Cancel", "Ordenando favoritos...\n\nB: Cancelar"));
         }
     } else if (show_inspect) {
         draw_inspect(menu);
@@ -4355,25 +4435,23 @@ static void draw(menu_t *menu, surface_t *d) {
             draw_confirm_remove(menu);
         }
     } else if (move_mode) {
-        ui_components_actions_bar_buttons_draw("A: Done", "B: Done", "S: Done", NULL, "R: Unfav (hold)");
+        ui_components_actions_bar_buttons_draw(UI("A: Done", "A: Listo"), UI("B: Done", "B: Listo"), UI("S: Done", "S: Listo"), NULL, UI("R: Unfav (hold)", "R: Quitar (mant.)"));
     } else if (fav_count == 0) {
-        /* Empty grid: Z either imports the /Favorites folder (if one was found) or opens
-           the file browser (see process()). */
-        if (gs_can_scan) {
-            ui_components_actions_bar_buttons_draw(NULL, NULL, "S: Launch", NULL, NULL);
-        } else {
-            ui_components_actions_bar_buttons_draw(NULL, NULL, NULL, NULL, "Z: File Browser");
-        }
+        bool editable = grid_tab == 0 && !bookkeeping_favorites_unavailable();
+        ui_components_actions_bar_buttons_draw(
+            editable ? WELCOME_LANGUAGE : NULL, NULL,
+            editable && gs_can_scan ? UI("S: Import", "S: Importar") : NULL,
+            NULL, UI("Z: Browse", "Z: Explorar"));
     } else {
-        /* Standardized fixed slots: A inspect, B move, S launch, C page, Z menu. In A-Z
+        /* Only the currently available actions share the footer: A inspect, B move, S launch, C page, Z menu. In A-Z
            mode C does letter jumps ("C: A-Z") and manual Move is disabled (B hidden). */
         bool az = menu->settings.always_sort_az;
         ui_components_actions_bar_buttons_draw(
-            "A: Inspect",
-            az ? NULL : "B: Move (hold)",
-            "S: Launch",
-            az ? "C: A-Z" : "C: Page",
-            "Z: Menu");
+            UI("A: Inspect", "A: Ficha"),
+            az ? NULL : UI("B: Move (hold)", "B: Mover (mant.)"),
+            UI("S: Launch", "S: Jugar"),
+            az ? "C: A-Z" : UI("C: Page", "C: Pág."),
+            UI("Z: Menu", "Z: Menú"));
     }
 
     /* Splash overlay: shown until the first full page (all visible rows) of boxart
@@ -4453,7 +4531,7 @@ void view_games_grid_draw_background(menu_t *menu, surface_t *display) {
         for (int r = scroll_row; r <= lastr; r++) {
             for (int gi = row_first[r]; gi < fav_count && row_of[gi] == r; gi++) {
                 if (gi == sel_fav) continue;
-                draw_tile(gi, xof[gi], yy + (row_h[r] - hof[gi]) / 2, wof[gi], hof[gi], 0.0f, false);
+                draw_tile(gi, xof[gi], yy + (row_h[r] - hof[gi]) / 2, wof[gi], hof[gi], GRID_ZOOM_NORMAL, 0.0f, false);
             }
             yy += row_h[r] + G_GAP;
         }
@@ -4463,7 +4541,7 @@ void view_games_grid_draw_background(menu_t *menu, surface_t *display) {
             int ry = yy_start;
             for (int rr = scroll_row; rr < r; rr++) ry += row_h[rr] + G_GAP;
             draw_tile(sel_fav, xof[sel_fav], ry + (row_h[r] - hof[sel_fav]) / 2,
-                      wof[sel_fav], hof[sel_fav], sel_enter_t, false);
+                      wof[sel_fav], hof[sel_fav], menu->settings.grid_selection_zoom, sel_enter_t, false);
         }
         rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     }
@@ -4561,9 +4639,9 @@ static void gs_popup_draw(void) {
     const int box_top = DISPLAY_CENTER_Y - box_h / 2;
     char line[64];
     if (!gs_scanned || gs_total == 0)
-        snprintf(line, sizeof(line), "Scanning SD:/%s/ ...", gs_folder);
+        snprintf(line, sizeof(line), UI("Scanning SD:/%s/ ...", "Buscando en SD:/%s/ ..."), gs_folder);
     else
-        snprintf(line, sizeof(line), "Importing favorites   %d / %d", gs_done, gs_total);
+        snprintf(line, sizeof(line), UI("Importing favorites   %d / %d", "Importando favoritos   %d / %d"), gs_done, gs_total);
 
     ui_components_dialog_draw(box_w, box_h);
     rdpq_text_print(&(rdpq_textparms_t){ .width = box_w, .align = ALIGN_CENTER },
@@ -4627,7 +4705,7 @@ void view_games_grid_init(menu_t *menu) {
     splash_active        = !is_reopen && !splash_shown && ui_components_background_has_splash();
 
     /* Importing /Favorites used to run here on EVERY boot -- an O(files x list) scan that
-       was the ~33 s grid-side boot cost. It's now opt-in from the empty greeting (press S/Z
+       was the ~33 s grid-side boot cost. It's now opt-in from the empty greeting (press START
        to scan, with a progress bar). Detection of an importable folder happens below,
        after refresh_grid, only when the grid is empty. */
 
@@ -4653,7 +4731,7 @@ void view_games_grid_init(menu_t *menu) {
     /* Greeting opt-in import: when the grid is empty, offer "S: Scan SD:/Favorites/"
        instead of "Z: File Browser" if an importable folder exists. This is a single dir
        probe (dir_findfirst == 0 means the folder exists and has at least one entry) --
-       the actual enumeration only runs when the user presses S/Z, so boot stays instant. */
+       the actual enumeration only runs when the user presses START, so boot stays instant. */
     gs_pending = gs_working = gs_scanned = false;
     gs_can_scan = false;
     if (grid_tab == 0 && fav_count == 0 && !is_reopen && !bookkeeping_favorites_unavailable()) {
@@ -4702,7 +4780,7 @@ void view_games_grid_init(menu_t *menu) {
                 if (fav_indices[gi] == gti) { sel_fav = gi; break; }
             }
             ensure_visible();
-            strncpy(gm_fav_lbl, grid_more_is_fav ? "Unfavorite" : "Favorite", sizeof(gm_fav_lbl) - 1);
+            strncpy(gm_fav_lbl, grid_more_is_fav ? UI("Unfavorite", "Quitar de favoritos") : UI("Favorite", "Añadir a favoritos"), sizeof(gm_fav_lbl) - 1);
             gm_fav_lbl[sizeof(gm_fav_lbl) - 1] = '\0';
             grid_more_from_inspect = false;
             grid_more_active = true;
@@ -4770,7 +4848,13 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
     }
     draw(menu, display);
     if (!splash_active) ui_components_background_release_splash();
-    if (menu->mode != menu->next_mode && !ss_active) gm_trim_prefetch();
+    if (menu->mode != menu->next_mode && !ss_active) {
+        /* Direct launch leaves this view without another process() pass.
+           Release the panel cover before the cart image needs the heap. */
+        if (!show_inspect || menu->next_mode == MENU_MODE_LOAD_ROM ||
+            menu->next_mode == MENU_MODE_LOAD_DISK) gm_free_inspect_boxart();
+        gm_trim_prefetch();
+    }
     if (grid_decoder() && !ss_active && !lib_scan_working && show_inspect &&
         !grid_more_active && sel_fav >= 0 && sel_fav < fav_count &&
         insp_boxart_fav != fav_indices[sel_fav]) {

@@ -256,17 +256,18 @@
  * @def LIST_ENTRIES
  * @brief Maximum number of file list entries.
  */
-#define LIST_ENTRIES                    (19)
+#define LIST_CAPACITY                   19
+#define LIST_ENTRIES                    (fonts_is_pixel() ? 18 : LIST_CAPACITY)
 /**
  * @def FILE_LIST_PATH_H
  * @brief Height (pixels) reserved for the path breadcrumb header above the file list.
  */
-#define FILE_LIST_PATH_H                (14)
+#define FILE_LIST_PATH_H                (fonts_is_pixel() ? 18 : 14)
 /**
  * @def FILE_LIST_ENTRIES
  * @brief Rows shown in the frameless, tab-less Files browser.
  */
-#define FILE_LIST_ENTRIES               (19)
+#define FILE_LIST_ENTRIES               LIST_ENTRIES
 /**
  * @def FILE_LIST_TOP_Y
  * @brief Y origin of the frameless Files list — leaves room for the path header.
@@ -301,7 +302,7 @@
  * @def FILE_LIST_SIZE_COL_W
  * @brief Fixed width (pixels) reserved for the optional file-size column.
  */
-#define FILE_LIST_SIZE_COL_W            (72)
+#define FILE_LIST_SIZE_COL_W            (fonts_is_pixel() ? 90 : 72)
 
 /**
  * @def BACKGROUND_EMPTY_COLOR

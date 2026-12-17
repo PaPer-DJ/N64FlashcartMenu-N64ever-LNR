@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file rom_info.c
  * @brief ROM Information component implementation
@@ -12,6 +13,7 @@
 #include <miniz.h>
 
 #include "ini_parser.h"
+#include "settings.h"
 
 #include "boot/cic.h"
 #include "rom_info.h"
@@ -763,10 +765,10 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     }
 
     rom_info->meta.name = strdup("");
-    rom_info->meta.author = strdup("Not specified");
-    rom_info->meta.release_date = strdup("Not specified");
-    rom_info->meta.osi_license = strdup("Not specified");
-    rom_info->meta.website = strdup("Not specified");
+    rom_info->meta.author = strdup(UI("Not specified", "Sin especificar"));
+    rom_info->meta.release_date = strdup(UI("Not specified", "Sin especificar"));
+    rom_info->meta.osi_license = strdup(UI("Not specified", "Sin especificar"));
+    rom_info->meta.website = strdup(UI("Not specified", "Sin especificar"));
     rom_info->meta.age_rating = 0;
     rom_info->meta.short_description = strdup("");
 
@@ -861,10 +863,10 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
     if (meta_ini) {
         bool ok = true;
         ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "Not specified"));
+        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      UI("Not specified", "Sin especificar")));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
         ini_free(meta_ini);
@@ -981,10 +983,10 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     if (meta_ini) {
         bool ok = true;
         ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "Not specified"));
+        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      UI("Not specified", "Sin especificar")));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
         ini_free(meta_ini);
@@ -1049,10 +1051,10 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
         debugf("[META] load_rom_meta_from_file: loaded as INI file\n");
         bool ok = true;
         ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(rom_meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(rom_meta_ini, "meta", "author",       "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(rom_meta_ini, "meta", "release-date", "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(rom_meta_ini, "meta", "osi-license",  "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(rom_meta_ini, "meta", "website",      "Not specified"));
+        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(rom_meta_ini, "meta", "author",       UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(rom_meta_ini, "meta", "release-date", UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(rom_meta_ini, "meta", "osi-license",  UI("Not specified", "Sin especificar")));
+        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(rom_meta_ini, "meta", "website",      UI("Not specified", "Sin especificar")));
         rom_info->meta.age_rating = ini_get_int(rom_meta_ini, "meta", "age-rating", 0);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(rom_meta_ini, "meta", "short-desc",   ""));
         ini_free(rom_meta_ini);
@@ -1318,11 +1320,12 @@ int rom_config_get_image_view (path_t *path, int context) {
     if (!ini) return -1;
     int v = ini_get_int(ini, "presentation", image_view_key(context), -1);
     ini_free(ini);
-    return v;
+    /* Retired Back and unknown overrides inherit this context's global choice. */
+    return grid_image_valid(v) ? v : -1;
 }
 
 rom_err_t rom_config_override_image_view (path_t *path, int context, int value) {
-    return save_rom_config_setting_to_file(path, "presentation", image_view_key(context), value, -1);
+    return save_rom_config_setting_to_file(path, "presentation", image_view_key(context), grid_image_valid(value) ? value : -1, -1);
 }
 
 rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, bool enabled) {

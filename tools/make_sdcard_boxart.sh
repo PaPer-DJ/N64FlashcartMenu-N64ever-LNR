@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the SD-card cover-art payload for N64ever, with pre-generated .cache files.
 #
-# Produces  sdcard-boxart-full/menu/metadata/<C>/<O>/<D>/{boxart_front,boxart_back,gamepak_front}.png
+# Produces  sdcard-boxart-full/menu/metadata/<C>/<O>/<D>/{boxart_front,gamepak_front}.png
 # plus a matching .cache beside each PNG, so covers appear instantly from the very first boot
 # instead of being PNG-decoded on the console.
 #
@@ -9,7 +9,7 @@
 # region. boxart.c's try_metadata_png() does a path_pop (strips one segment), so covers placed at
 # the 3-char level match ANY region dump of the same game. One cover serves E/P/J/U/...
 #
-# Only front/back/cart load from SD metadata. box3d / cart3d / logo are DFS-or-custom only and are
+# Only front/cart load from SD metadata. box3d / cart3d / logo are DFS-or-custom only and are
 # deliberately not copied.
 #
 # Usage:
@@ -60,7 +60,6 @@ for p in $prefixes; do
   dest="$OUT/menu/metadata/${p:0:1}/${p:1:1}/${p:2:1}"
   mkdir -p "$dest"
   if [ -f "$srcdir/front.png" ]; then cp "$srcdir/front.png" "$dest/boxart_front.png"; with_front=$((with_front+1)); files=$((files+1)); fi
-  if [ -f "$srcdir/back.png"  ]; then cp "$srcdir/back.png"  "$dest/boxart_back.png";  files=$((files+1)); fi
   if [ -f "$srcdir/cart.png"  ]; then cp "$srcdir/cart.png"  "$dest/gamepak_front.png"; files=$((files+1)); fi
 done
 

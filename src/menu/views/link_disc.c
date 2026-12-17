@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file link_disc.c
  * @brief Link picker -- two modes that share one cover-art grid.
@@ -312,31 +313,41 @@ static void draw (menu_t *menu, surface_t *d) {
     if (item_count == 0) {
         if (cart_mode) {
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-                "%s\nis an expansion disc -- it needs its base cartridge.\n\n\n"
+                UI(
+                   "%s\nis an expansion disc -- it needs its base cartridge.\n\n\n"
                 "No cartridges in your favourites yet.\n"
                 "Favourite the base ROM (for this disc, the US\n"
                 "version of F-Zero X), then launch this disc again.",
+                   "%s\nes un disco de expansión y necesita su cartucho.\n\n\n"
+                "Aún no tienes cartuchos en favoritos.\n"
+                "Añade la ROM base a favoritos (en este caso,\n"
+                "F-Zero X de EE. UU.) y vuelve a abrir el disco."),
                 src_name);
         } else {
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-                "Link: %s\n\n\n\n"
+                UI(
+                   "Link: %s\n\n\n\n"
                 "No %s found in this folder.\n\n"
                 "Keep the disc and its cartridge in the\n"
                 "same folder, then open Link disc again.",
-                src_disp, src_is_disc ? "cartridge" : "disc");
+                   "Vincular: %s\n\n\n\n"
+                "No se encontró %s en esta carpeta.\n\n"
+                "Pon el disco y el cartucho en la misma\n"
+                "carpeta y vuelve a vincular el disco."),
+                src_disp, src_is_disc ? UI("cartridge", "cartucho") : UI("disc", "disco"));
         }
-        ui_components_actions_bar_buttons_draw(NULL, "B: Back", NULL, NULL, NULL);
+        ui_components_actions_bar_buttons_draw(NULL, UI("B: Back", "B: Volver"), NULL, NULL, NULL);
         rdpq_detach_show();
         return;
     }
 
     if (cart_mode)
         ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-            "Pick the cartridge for: %s\nSelected: %s", src_name, items[sel].name);
+            UI("Pick the cartridge for: %s\nSelected: %s", "Elige el cartucho para %s\nSelección: %s"), src_name, items[sel].name);
     else
         ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-            "Link %s\nto a %s -- selected: %s",
-            src_disp, src_is_disc ? "cartridge" : "disc", items[sel].name);
+            UI("Link %s\nto a %s -- selected: %s", "Vincula %s\ncon un %s. Selección: %s"),
+            src_disp, src_is_disc ? UI("cartridge", "cartucho") : UI("disc", "disco"), items[sel].name);
 
     for (int i = scroll_row * LD_COLS;
          i < item_count && i < (scroll_row + LD_VIS_ROWS) * LD_COLS; i++) {
@@ -351,13 +362,16 @@ static void draw (menu_t *menu, surface_t *d) {
         if (i == sel)     ui_components_border_draw(ax - 2, ay - 2, ax + cw + 2, ay + ch + 2);
     }
 
-    ui_components_actions_bar_buttons_draw(cart_mode ? "A: Link & play" : "A: Link",
-                                           "B: Cancel", NULL, NULL, NULL);
+    ui_components_actions_bar_buttons_draw(cart_mode ? UI("A: Link & play", "A: Vincular y jugar") : UI("A: Link", "A: Vincular"),
+                                           UI("B: Cancel", "B: Cancelar"), NULL, NULL, NULL);
 
     if (linked) {
         ui_components_messagebox_draw(
-            "Linked!\n\n%s\n+ %s\n\n"
+            UI(
+               "Linked!\n\n%s\n+ %s\n\n"
             "Added to your Games Grid favourites.\nPress A or B.",
+               "¡Vinculados!\n\n%s\n+ %s\n\n"
+            "Añadido a favoritos.\nPulsa A o B."),
             src_is_disc ? src_disp : items[sel].name,
             src_is_disc ? items[sel].name : src_disp);
     }

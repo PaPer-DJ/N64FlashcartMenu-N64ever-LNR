@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include "../mp3_player.h"
 #include "../sound.h"
 #include "views.h"
@@ -9,11 +10,11 @@
 
 static char *convert_error_message (mp3player_err_t err) {
     switch (err) {
-        case MP3PLAYER_ERR_OUT_OF_MEM: return "MP3 player failed due to insufficient memory";
-        case MP3PLAYER_ERR_IO: return "I/O error during MP3 playback";
-        case MP3PLAYER_ERR_NO_FILE: return "No MP3 file is loaded";
-        case MP3PLAYER_ERR_INVALID_FILE: return "Invalid MP3 file";
-        default: return "Unknown MP3 player error";
+        case MP3PLAYER_ERR_OUT_OF_MEM: return UI("MP3 player failed due to insufficient memory", "Memoria insuficiente para reproducir el MP3.");
+        case MP3PLAYER_ERR_IO: return UI("I/O error during MP3 playback", "Error de lectura al reproducir el MP3.");
+        case MP3PLAYER_ERR_NO_FILE: return UI("No MP3 file is loaded", "No hay ningún MP3 cargado.");
+        case MP3PLAYER_ERR_INVALID_FILE: return UI("Invalid MP3 file", "Archivo MP3 no válido.");
+        default: return UI("Unknown MP3 player error", "Error del reproductor MP3.");
     }
 }
 
@@ -70,9 +71,13 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "MUSIC PLAYER\n"
+        UI(
+           "MUSIC PLAYER\n"
         "\n"
         "%s",
+           "REPRODUCTOR DE MÚSICA\n"
+        "\n"
+        "%s"),
         menu->browser.entry->name
     );
 
@@ -87,7 +92,8 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "\n"
+        UI(
+           "\n"
         "\n"
         "\n"
         "\n"
@@ -99,6 +105,18 @@ static void draw (menu_t *menu, surface_t *d) {
         "\n"
         " Samplerate:\n"
         "  %d Hz",
+           "\n"
+        "\n"
+        "\n"
+        "\n"
+        " Tiempo transcurrido / duración\n"
+        "  %s\n"
+        "\n"
+        " Tasa de bits media\n"
+        "  %.0f kbps\n"
+        "\n"
+        " Frecuencia de muestreo\n"
+        "  %d Hz"),
         formatted_track_elapsed_length,
         mp3player_get_bitrate() / 1000,
         mp3player_get_samplerate()
@@ -107,15 +125,18 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "A: %s\n"
+        UI(
+           "A: %s\n"
         "B: Exit\n",
-        mp3player_is_playing() ? "Pause" : mp3player_is_finished() ? "Play again" : "Play"
+           "A: %s\n"
+        "B: Salir\n"),
+        mp3player_is_playing() ? UI("Pause", "Pausa") : mp3player_is_finished() ? UI("Play again", "Volver a reproducir") : UI("Play", "Reproducir")
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "◀ Rewind | Fast forward ▶\n"
+        UI("◀ Rewind | Fast forward ▶\n", "◀ Retroceder   Avanzar ▶\n")
     );
 
     rdpq_detach_show();

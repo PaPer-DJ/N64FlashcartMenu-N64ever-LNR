@@ -1,6 +1,8 @@
 /* Exercise the N64 logo compositor and boot flow with the pinned asset
    decoder and the actual production sprite. No N64 GPU emulation. */
 #define _GNU_SOURCE
+#include "ui_language.h"
+bool ui_spanish;
 #include <assert.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -96,8 +98,8 @@ static rdpq_paragraph_t *rdpq_paragraph_build(rdpq_textparms_t *p,int font, cons
     assert(font==FNT_DEFAULT && p->width==304 && *n==(int)strlen(s) && *n<1400);
     const char *credits[]={"PaPer-DJ / LaNaveRETRO","https://github.com/PaPer-DJ/\nN64FlashcartMenu-N64ever-LNR",
         "Kunstbanause", "Bjerreman","Robin Jones","NetworkFusion","Mateusz","Faderewski",
-        "Polprzewodnikowy","contributors","https://github.com/bjerreman",
-        "GNU AGPL-3.0","libdragon, libspng, minimp3, miniz","PixelMplus & Firple","libdragon SDK"};
+        "Polprzewodnikowy",UI("contributors","colaboradores"),"https://github.com/bjerreman",
+        "GNU AGPL-3.0","libdragon, libspng, minimp3, miniz",UI("PixelMplus & Firple","PixelMplus y Firple"),UI("libdragon SDK","SDK de libdragon")};
     for (size_t i=0;i<sizeof(credits)/sizeof(credits[0]);i++)assert(strstr(s,credits[i]));
     rdpq_paragraph_t *par=calloc(1,sizeof(*par));
     assert(par);
@@ -112,6 +114,7 @@ static void rdpq_paragraph_free(rdpq_paragraph_t *p) {assert(p); free(p); ++rele
 #include "credits.inc"
 static void exercise_credits(void) {
     for(int i=0;i<100;i++) {
+        ui_spanish=(i&1)!=0;
         menu_t m={.mode=MENU_MODE_CREDITS,.next_mode=MENU_MODE_CREDITS};
         if(i&1)m.load.load_return_mode=42;
         surface_t display={0};
@@ -139,7 +142,7 @@ static void exercise_credits(void) {
         assert(!cr_logo && !cr_text && !alive && reads==1);
     }
     assert(layouts==100 && layouts==released && begins==100 && ends==begins);
-    puts("Credits: 100 visits, original attribution and LNR URL, clamped scroll, one layout and logo per visit, all released on exit.");
+    puts("Credits: 100 EN/ES visits, original attribution and LNR URL, clamped scroll, one layout and logo per visit, all released on exit.");
 }
 
 int main(int argc, char **argv) {

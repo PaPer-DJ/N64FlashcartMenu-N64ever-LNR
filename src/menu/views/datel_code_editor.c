@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 /**
  * @file datel_code_editor.c
  * @brief Datel code editor implementation
@@ -7,6 +8,7 @@
 
 #include "../ui_components/constants.h"
 #include "../datel_codes.h"
+#include "../fonts.h"
 #include "../sound.h"
 #include "views.h"
 #include "utils/fs.h"
@@ -80,15 +82,15 @@ static void reset_selected_cheat (menu_t *menu, void *arg) {
 }
 
 static component_context_menu_t cm_edit_selected_cheat = { .list = {
-    { .text = "Toggle Enabled", .action = toggle_enable_selected_cheat },
-    { .text = "Edit Address", .action = edit_selected_cheat_address },
-    { .text = "Edit Value", .action = edit_selected_cheat_value },
+    { .text = "Toggle Enabled", .text_es = "Activar o desactivar", .action = toggle_enable_selected_cheat },
+    { .text = "Edit Address", .text_es = "Editar dirección", .action = edit_selected_cheat_address },
+    { .text = "Edit Value", .text_es = "Editar valor", .action = edit_selected_cheat_value },
     COMPONENT_CONTEXT_MENU_LIST_END
 }};
 
 static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Edit Selected Item", .submenu = &cm_edit_selected_cheat },
-    { .text = "Reset Selected Item", .action = reset_selected_cheat },
+    { .text = "Edit Selected Item", .text_es = "Editar selección", .submenu = &cm_edit_selected_cheat },
+    { .text = "Reset Selected Item", .text_es = "Restablecer selección", .action = reset_selected_cheat },
     COMPONENT_CONTEXT_MENU_LIST_END
 }};
 
@@ -251,14 +253,17 @@ void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
         ui_components_main_text_draw(
             STL_RED,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "^%02X** no cheats found **"
+            UI(
+               "\n"
+            "^%02X** no cheats found **",
+               "\n"
+            "^%02X** no se han encontrado trucos **")
         );
     } else {
         rdpq_paragraph_t *cheat_list_layout;
         rdpq_paragraph_t *layout;
 
-        size_t cheat_string_lengths[LIST_ENTRIES];
+        size_t cheat_string_lengths[LIST_CAPACITY];
         size_t total_length = 1;
 
         for (int i = 0; i < LIST_ENTRIES; i++) {
@@ -362,7 +367,7 @@ void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
 
             char str_enabled_buffer[4];
             snprintf(str_enabled_buffer, sizeof(str_enabled_buffer), "%s",
-                entry->enabled ? "ON" : "OFF"
+                entry->enabled ? UI("ON", "SÍ") : UI("OFF", "NO")
             );
 
             rdpq_paragraph_builder_span(str_enabled_buffer, strlen(str_enabled_buffer));
@@ -396,7 +401,7 @@ static void draw (menu_t *menu, surface_t *display) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "DATEL CODE EDITOR\n"
+        UI("DATEL CODE EDITOR\n", "EDITOR DE CÓDIGOS DATEL\n")
     );
 
     // ui_components_main_text_draw(
@@ -411,15 +416,21 @@ static void draw (menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "A: Apply to ROM\n"
-        "B: Back"
+        UI(
+           "A: Apply to ROM\n"
+        "B: Back",
+           "A: Aplicar a la ROM\n"
+        "B: Volver")
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "L: Save changes\n"
-        "  Z: Item options\n"
+        UI(
+           "L: Save changes\n"
+        "  Z: Item options\n",
+           "L: Guardar cambios\n"
+        "  Z: Opciones\n")
     );
 
     ui_components_context_menu_draw(&options_context_menu);
@@ -440,8 +451,11 @@ static void draw (menu_t *menu, surface_t *display) {
 
     if (show_message_save_confirm) {
         ui_components_messagebox_draw(
-            "Overwrite file?\n\n"
-            "A: Yes, B: No"
+            UI(
+               "Overwrite file?\n\n"
+            "A: Yes, B: No",
+               "¿Sobrescribir el archivo?\n\n"
+            "A: Sí, B: No")
         );
     }
 

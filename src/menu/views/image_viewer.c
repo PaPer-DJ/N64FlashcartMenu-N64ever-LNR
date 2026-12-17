@@ -1,3 +1,4 @@
+#include "menu/ui_language.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include "../sound.h"
@@ -33,12 +34,12 @@ static surface_t *image;
 
 static char *convert_error_message (png_err_t err) {
     switch (err) {
-        case PNG_ERR_INT: return "Internal PNG decoder error";
-        case PNG_ERR_BUSY: return "PNG decode already in process";
-        case PNG_ERR_OUT_OF_MEM: return "PNG decode failed due to insufficient memory";
-        case PNG_ERR_NO_FILE: return "PNG decoder couldn't open file";
-        case PNG_ERR_BAD_FILE: return "Invalid PNG file";
-        default: return "Unknown PNG decoder error";
+        case PNG_ERR_INT: return UI("Internal PNG decoder error", "Error interno al descodificar el PNG.");
+        case PNG_ERR_BUSY: return UI("PNG decode already in process", "Ya se está leyendo un PNG.");
+        case PNG_ERR_OUT_OF_MEM: return UI("PNG decode failed due to insufficient memory", "Memoria insuficiente para abrir el PNG.");
+        case PNG_ERR_NO_FILE: return UI("PNG decoder couldn't open file", "No se pudo abrir el PNG.");
+        case PNG_ERR_BAD_FILE: return UI("Invalid PNG file", "Archivo PNG no válido.");
+        default: return UI("Unknown PNG decoder error", "Error desconocido al abrir el PNG.");
     }
 }
 
@@ -80,7 +81,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(png_decoder_get_progress(), "Loading image...");
+        ui_components_loader_draw(png_decoder_get_progress(), UI("Loading image...", "Cargando imagen..."));
     } else {
         rdpq_attach_clear(d, NULL);
 
@@ -94,12 +95,15 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_message) {
             ui_components_messagebox_draw(
-                "Set \"%s\" as custom splash?\n\n"
+                UI(
+                   "Set \"%s\" as custom splash?\n\n"
                 "A: Yes, B: Back",
+                   "¿Usar \"%s\" como imagen de inicio?\n\n"
+                "A: Sí, B: Volver"),
                 menu->browser.entry->name
             );
         } else if (image_set_as_background) {
-            ui_components_messagebox_draw("Saving splash…");
+            ui_components_messagebox_draw(UI("Saving splash…", "Guardando imagen de inicio…"));
         }
     }
 

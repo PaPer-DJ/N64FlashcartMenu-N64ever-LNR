@@ -1,10 +1,11 @@
+#include "menu/ui_language.h"
 #include "views.h"
 #include "../sound.h"
 #include <libcart/cart.h>
 
 
 static inline const char *format_boolean_type (bool bool_value) {
-    return bool_value ? "Supported" : "Unsupported";
+    return bool_value ? UI("Supported", "Compatible") : UI("Unsupported", "No compatible");
 }
 
 static const char *format_cart_type () {
@@ -13,16 +14,16 @@ static const char *format_cart_type () {
             return "64drive";
 
         case CART_EDX:
-            return "Series X EverDrive-64";
+            return UI("Series X EverDrive-64", "EverDrive-64 serie X");
 
         case CART_ED:
-            return "Series V EverDrive-64";
+            return UI("Series V EverDrive-64", "EverDrive-64 serie V");
 
         case CART_SC:
             return "SummerCart64";
 
         default:        // Probably emulator
-            return "Emulator?";
+            return UI("Emulator?", "¿Emulador?");
     }
 }
 
@@ -50,7 +51,8 @@ static void draw (menu_t *menu, surface_t *d) {
 
     /* Compact popup instead of a full-screen panel. */
     ui_components_messagebox_draw(
-        "Flashcart Information\n"
+        UI(
+           "Flashcart Information\n"
         "\n"
         "Type: %s\n"
         "Firmware: %s\n"
@@ -63,6 +65,19 @@ static void draw (menu_t *menu, surface_t *d) {
         "Save Writeback:   %s\n"
         "Auto F/W Updates: %s\n"
         "Fast ROM Reboots: %s",
+           "Información del cartucho\n"
+        "\n"
+        "Tipo: %s\n"
+        "Firmware: %s\n"
+        "\n"
+        "64DD virtual:   %s\n"
+        "Reloj (RTC):    %s\n"
+        "Depuración USB: %s\n"
+        "CIC automático: %s\n"
+        "Detectar región: %s\n"
+        "Guardar partida: %s\n"
+        "Actualización automática: %s\n"
+        "Reinicio rápido: %s"),
         format_cart_type(),
         format_cart_version(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),
