@@ -17,7 +17,8 @@ typedef struct {
 
 static int reads, waits, hits, originals, evictions, info_reads, spec_reads;
 static int used, capacity, allocs, peak, failures, reused, first_optional;
-static bool read_error, compact, refuse_reserve, defer_test;
+static bool read_error, compact, refuse_reserve, defer_test, deny_extra;
+static int probes;
 static cover_work_t work;
 static sprite_t spr;
 static surface_t sprite_get_pixels(sprite_t *s) { return *s; }
@@ -115,7 +116,7 @@ static menu_t m;
 
 static void bookkeeping_save_favorites(int *f) { (void)f; }
 static cover_work_t *grid_decoder(void) { return compact ? &work : NULL; }
-static bool art_can_fit(void) { return used < capacity; }
+static bool art_can_fit(void) { ++probes; return !deny_extra && used < capacity; }
 static void load_rom_info_into(entry_t *e, int fi, menu_t *menu) {
     assert(menu == &m && e == &fav_entry_cache[fi]);
     e->game_code[0] = 'A';
@@ -134,8 +135,10 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
     if (optional) {
         ++spec_reads;
         if (first_optional == -1) first_optional = r;
-        assert(r == (scroll_row+total_rows-1)%total_rows ||
-               r == (visible_last_row()+1)%total_rows);
+        int up = (scroll_row+total_rows-r)%total_rows;
+        int down = (r+total_rows-visible_last_row())%total_rows;
+        int depth = compact ? 2 : 3;
+        assert(up<=depth || down<=depth);
     }
     ++reads;
     boxart_cache_attempted[i] = true;
@@ -207,7 +210,10 @@ static bool ready(int gi) {
     return true;
 }
 static void assert_row(int row) {
-    for (int gi=0;gi<fav_count;++gi) if (row_of[gi]==row) assert(ready(gi));
+    for (int gi=0;gi<fav_count;++gi) if (row_of[gi]==row && !ready(gi)) {
+        fprintf(stderr,"Missing tile %d at row %d (viewport %d-%d, selected %d, %d/%d slots, compact %d, %d games, direction %d, blocked %d)\n",gi,row,scroll_row,visible_last_row(),sel_fav,used,capacity,compact,fav_count,art_window.direction,art_window.blocked);
+        abort();
+    }
 }
 static void assert_window(void) {
     for (int r=scroll_row; r<=visible_last_row(); ++r) assert_row(r);
@@ -219,12 +225,12 @@ static void run(int frames) {
         int work_before = reads + info_reads;
         maybe_background_load(&m);
         assert(reads+info_reads-work_before <= 1);
-        assert(used <= capacity && used <= (compact ? COVER_GRID_LIMIT : 48));
+        assert(used <= capacity && used <= (compact ? COVER_GRID_LIMIT : COVER_NATIVE_LIMIT));
     }
 }
 static int settled_frames;
 static void assert_idle(void) {
-    int old_reads = reads+info_reads, old_waits = waits, old_evictions = evictions;
+    int old_reads = reads+info_reads, old_waits = waits, old_evictions = evictions, old_probes=probes;
     for (int k=0; k<120; ++k) {
         grid_more_active = k >= 60;
         for (int gi=scroll_row*cols; gi<fav_count && row_of[gi]<=visible_last_row(); ++gi) {
@@ -237,7 +243,7 @@ static void assert_idle(void) {
         ++settled_frames;
     }
     grid_more_active = false;
-    assert(old_reads == reads+info_reads && old_waits == waits && old_evictions == evictions);
+    assert(old_reads == reads+info_reads && old_waits == waits && old_evictions == evictions && old_probes==probes);
 }
 
 static void test_page(int c, int r, int slots) {
@@ -255,15 +261,31 @@ static void test_page(int c, int r, int slots) {
     }
 }
 
-static void test_scrolling(bool small) {
-    reset(small,5,3,small ? 25 : 64,600);
-    int baseline = allocs, rotations = reused;
-    run(60);
+static void assert_deep(int depth) {
     assert_window();
-    assert(first_optional==3);
-    assert(used==25);
+    for (int d=2;d<=depth;++d) {
+        assert_row((scroll_row+total_rows-d)%total_rows);
+        assert_row((visible_last_row()+d)%total_rows);
+    }
+}
+static void test_scrolling(bool small) {
+    const int depth=small?2:3;
+    reset(small,5,3,64,600);
+    int baseline = allocs, rotations = reused;
+    run(50);
+    assert_window();
+    assert(first_optional==3 && used==25);
+    for (int d=2; d<=depth; ++d) {
+        first_optional=-1;
+        run(10);
+        assert(first_optional==2+d);
+        assert_row(2+d);
+        run(10);
+        assert_deep(d);
+    }
+    assert(used==15+10*depth);
     for (int j=0; j<140; ++j) {
-        /* Only the newly adjacent row needs loading. At the instant of
+        /* Only the outermost row needs loading. At the instant of
            scroll all 15 visible tiles have already been drawn into RAM. */
         int dir = j<70 ? 1 : -1;
         scroll_row += dir;
@@ -278,15 +300,15 @@ static void test_scrolling(bool small) {
         assert(start_reads==spec_reads);
         sel_enter_t = 1.0f;
         run(12);
-        assert_window();
+        assert_deep(depth);
         assert(spec_reads - start_reads <= 5);
-        if (first_optional>=0) assert(first_optional==(dir>0 ? scroll_row+3 : (scroll_row+total_rows-1)%total_rows));
+        if (first_optional>=0) assert(first_optional==(dir>0 ? scroll_row+2+depth : (scroll_row+total_rows-depth)%total_rows));
         if (j%10==0) assert_idle();
     }
-    assert(peak==(small ? 25 : 48));
-    if (small) assert(allocs-baseline==25 && reused-rotations==700);
-    printf("%s: 140 one-row moves, all 15 covers ready before each redraw. Peak %d. Reuses %d.\n",
-           small ? "4 MiB" : "8 MiB",peak,reused-rotations);
+    assert(peak==(small ? 35 : 56));
+    if (small) assert(allocs-baseline==35 && reused-rotations==700);
+    printf("%s: 140 one-row moves, all 15 visible before each redraw, %d rows warm either way. Peak %d. Reuses %d.\n",
+           small ? "4 MiB" : "8 MiB",depth,peak,reused-rotations);
     /* Jump around quickly and interrupt with a popup before settling. */
     int prev = spec_reads;
     for (int i=0; i<72; ++i) {
@@ -351,6 +373,35 @@ static void test_edges(bool small) {
 }
 
 static void test_pressure(void) {
+    /* Refuse the new outer ring without destabilizing the original window. */
+    reset(true,5,3,64,600);
+    deny_extra=true;
+    run(110);
+    assert_window();
+    assert(used==25 && !ready(20) && !ready(590));
+    assert_idle();
+    deny_extra=false;
+    scroll_row=1; sel_fav=15;
+    run(90);
+    assert_deep(2);
+    /* With 20 visible tiles 40 slots are enough for two complete rings. */
+    reset(true,5,4,64,600);
+    run(100);
+    assert_deep(2);
+    assert(used==40);
+    assert_idle();
+    /* A 2 or 3 row jump during a burst hits the prefetched window. */
+    for (int d=2;d<=3;d++) {
+        reset(d==2,5,3,64,COUNT);
+        run(110);
+        assert_deep(d);
+        int start=reads;
+        scroll_row=d;
+        sel_fav=(d+2)*5;
+        for (int i=scroll_row;i<=visible_last_row();i++) assert_row(i);
+        assert(start==reads);
+    }
+
     reset(true,5,3,25,100);
     refuse_reserve = true;
     run(100);
@@ -427,7 +478,7 @@ int main(void) {
     test_edges(true);
     test_edges(false);
     test_pressure();
-    for (int limit=0; limit<=32; ++limit) {
+    for (int limit=0; limit<=40; ++limit) {
         test_page(5,4,limit);
         test_page(6,2,limit);
         test_page(5,3,limit);
@@ -435,5 +486,5 @@ int main(void) {
     }
     clear();
     assert(hits > 0 && failures > 0);
-    printf("Cover regression OK: 132 memory/layout configurations x 18 stops, %d settled/popup frames. Zero recurring reads, waits or evictions.\n",settled_frames);
+    printf("Cover regression OK: 164 memory/layout configurations x 18 stops, %d settled/popup frames. Zero recurring reads, heap probes, waits or evictions.\n",settled_frames);
 }

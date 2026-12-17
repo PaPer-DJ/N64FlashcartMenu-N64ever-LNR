@@ -666,9 +666,8 @@ void ui_components_actions_bar_text_draw (menu_font_type_t style, rdpq_align_t a
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-            /* The 20 pt font needs 45 px for two complete help lines. */
             .height = VISIBLE_AREA_Y1 - LAYOUT_ACTIONS_SEPARATOR_Y - BORDER_THICKNESS
-                    - (fonts_is_pixel() ? TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL : TEXT_MARGIN_VERTICAL * 2),
+                    - TEXT_MARGIN_VERTICAL * 2,
             .align = align,
             .valign = valign,
             .wrap = WRAP_ELLIPSES,
@@ -838,7 +837,7 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
             &tab_textparms,
             FNT_DEFAULT,
             x,
-            y - (fonts_is_pixel() ? 2 : 0),
+            y,
             text[i]
         );
         x += width;

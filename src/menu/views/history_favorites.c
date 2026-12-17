@@ -10,9 +10,9 @@
 #include "views.h"
 
 
-#define HISTORY_VISIBLE   (fonts_is_pixel() ? 8 : 9)
-#define HISTORY_ROW_H     (fonts_is_pixel() ? 40 : 38)
-#define HISTORY_ROW_PAD   (fonts_is_pixel() ? 18 : 5)
+#define HISTORY_VISIBLE   9
+#define HISTORY_ROW_H     38
+#define HISTORY_ROW_PAD   5
 
 /* Thumbnail dimensions for the art strip on the left of each row */
 #define HIST_ART_W        48
@@ -251,7 +251,7 @@ static void draw_list(menu_t *menu) {
                     .wrap   = WRAP_ELLIPSES,
                 },
                 FNT_DEFAULT,
-                name_x, row_y + HISTORY_ROW_PAD + (fonts_is_pixel() ? 18 : 14),
+                name_x, row_y + HISTORY_ROW_PAD + 14,
                 sec, strlen(sec)
             );
         }

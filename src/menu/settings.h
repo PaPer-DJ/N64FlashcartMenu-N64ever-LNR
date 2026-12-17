@@ -155,8 +155,7 @@ typedef struct {
      *  instant). */
     bool always_sort_az;
 
-    /** @brief Use the classic Firple-Bold font instead of the modern PixelMplus12
-     *  pixel font. Off (default) = modern font; on = classic, for compatibility. */
+    /** @brief Existing INI key. True (default) selects Classic, false selects Atkinson. */
     bool use_legacy_font;
 
     /** @brief Show file size in the Files browser */

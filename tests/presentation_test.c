@@ -99,7 +99,7 @@ static rdpq_paragraph_t *rdpq_paragraph_build(rdpq_textparms_t *p,int font, cons
     const char *credits[]={"PaPer-DJ / LaNaveRETRO","https://github.com/PaPer-DJ/\nN64FlashcartMenu-N64ever-LNR",
         "Kunstbanause", "Bjerreman","Robin Jones","NetworkFusion","Mateusz","Faderewski",
         "Polprzewodnikowy",UI("contributors","colaboradores"),"https://github.com/bjerreman",
-        "GNU AGPL-3.0","libdragon, libspng, minimp3, miniz",UI("PixelMplus & Firple","PixelMplus y Firple"),UI("libdragon SDK","SDK de libdragon")};
+        "GNU AGPL-3.0","libdragon, libspng, minimp3, miniz","Firple","Atkinson Hyperlegible","Braille Institute",UI("libdragon SDK","SDK de libdragon")};
     for (size_t i=0;i<sizeof(credits)/sizeof(credits[0]);i++)assert(strstr(s,credits[i]));
     rdpq_paragraph_t *par=calloc(1,sizeof(*par));
     assert(par);
@@ -147,6 +147,7 @@ static void exercise_credits(void) {
 
 int main(int argc, char **argv) {
     asset_init_compression(3);
+    algos_stream[0].state_size=sizeof(lz4dec_state_t); /* host pointer width */
     /* The PC streaming decoder has wider pointers than the N64 ABI.
        Its buffer begins at sizeof(lz4dec_state_t), not at the target constant. */
     algos_stream[0].state_size=sizeof(lz4dec_state_t);

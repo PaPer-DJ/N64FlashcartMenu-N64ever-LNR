@@ -1,28 +1,48 @@
-#include <string.h>
 #include <libdragon.h>
+#include <malloc.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
 
 #include "fonts.h"
 #include "utils/fs.h"
 
-
-#define FONT_MODERN  "rom:/PixelMplus12-Bold.font64"   /* optional medium Pixel font */
-#define FONT_CLASSIC "rom:/Firple-Bold.font64"         /* default since beta 4       */
-
-static rdpq_font_t *current_font = NULL;
-static rdpq_font_t *pixel_ui;
-bool fonts_is_pixel(void) { return pixel_ui != NULL; }
+static rdpq_font_t *classic, *atkinson, *current_font;
 static unsigned revision;
 unsigned fonts_revision(void) { return revision; }
-static char         custom_path[256] = "";   /* SD override (menu/custom.font64), if any */
+bool fonts_is_custom(void) { return current_font && !classic; }
+bool fonts_is_classic(void) { return current_font == classic; }
 
-static rdpq_font_t *build_font (bool use_legacy) {
-    const char *font_path = use_legacy ? FONT_CLASSIC : FONT_MODERN;
-    if (custom_path[0] && file_exists(custom_path)) {
-        font_path = custom_path;   /* a user SD font always wins */
-    }
+/* Called only during startup. The SDK's normal loader asserts on OOM.
+   Probe optional assets first and keep the loaded buffer for this boot.
+   Both font data and RSP upload blocks live for the lifetime of the menu. */
+static rdpq_font_t *try_font(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    setbuf(f, NULL);
+    struct stat st;
+    int need = 0, size;
+    void *buf = NULL;
+    if (fstat(fileno(f), &st) || st.st_size < 32 || st.st_size > get_memory_size())
+        goto fail;
+    size = st.st_size;
+    (void)asset_loadf_into(f, &size, NULL, &need);
+    if (need <= 0 || need > get_memory_size() || fseek(f, 0, SEEK_SET)) goto fail;
+    buf = memalign(32, need);
+    size = st.st_size;
+    if (!buf || !asset_loadf_into(f, &size, buf, &need) ||
+        size < 100 || size > need || memcmp(buf, "FNT\x0b", 4)) goto fail;
+    fclose(f);
+    return rdpq_font_load_buf(buf, size);
+fail:
+    free(buf);
+    fclose(f);
+    return NULL;
+}
 
-    rdpq_font_t *font = rdpq_font_load(font_path);
-
+/* Prepare every style once, including styles used only by the footer or
+   the welcome animation. No style tables grow during a live switch. */
+static void prepare_styles(rdpq_font_t *font) {
     rdpq_font_style(font, STL_DEFAULT, &((rdpq_fontstyle_t) { .color = RGBA32(0xFF, 0xFF, 0xFF, 0xFF) }));
     rdpq_font_style(font, STL_GREEN,   &((rdpq_fontstyle_t) { .color = RGBA32(0x70, 0xFF, 0x70, 0xFF) }));
     rdpq_font_style(font, STL_BLUE,    &((rdpq_fontstyle_t) { .color = RGBA32(0x70, 0xBC, 0xFF, 0xFF) }));
@@ -31,60 +51,46 @@ static rdpq_font_t *build_font (bool use_legacy) {
     rdpq_font_style(font, STL_RED,     &((rdpq_fontstyle_t) { .color = RGBA32(0xFF, 0x40, 0x40, 0xFF) }));
     rdpq_font_style(font, STL_GRAY,    &((rdpq_fontstyle_t) { .color = RGBA32(0xA0, 0xA0, 0xA0, 0xFF) }));
 
-    /* Styles STL_RAINBOW_BASE..+6: animated rainbow slots for the empty-grid greeting
-       signoff, recoloured every frame via fonts_set_style_color(). Registered here so
-       the slots exist (rdpq_font auto-grows its style table to 16). */
+    /* Pre-register the welcome animation slots as well. */
     for (int i = 0; i < STL_RAINBOW_COUNT; i++) {
         rdpq_font_style(font, STL_RAINBOW_BASE + i, &((rdpq_fontstyle_t) { .color = RGBA32(0xFF, 0xFF, 0xFF, 0xFF) }));
     }
 
     rdpq_font_style(font, STL_KEY_INK, &((rdpq_fontstyle_t) { .color = RGBA32(15, 25, 45, 255) }));
-    if (!strcmp(font_path, FONT_MODERN)) {
-        pixel_ui = rdpq_font_load("rom:/PixelUI.font64");
-        rdpq_font_style(pixel_ui, STL_DEFAULT, &((rdpq_fontstyle_t){ .color = RGBA32(255,255,255,255) }));
-        rdpq_font_style(pixel_ui, STL_KEY_INK, &((rdpq_fontstyle_t){ .color = RGBA32(15,25,45,255) }));
-        rdpq_text_register_font(FNT_PIXEL_UI, pixel_ui);
-    }
-    ++revision;  /* A reload may reuse the old font address. */
-    return font;
 }
 
-
-void fonts_set_style_color (uint8_t style_id, color_t color) {
-    if (current_font) {
-        rdpq_font_style(current_font, style_id, &((rdpq_fontstyle_t) { .color = color }));
-    }
+void fonts_set_style_color(uint8_t style_id, color_t color) {
+    if (current_font)
+        rdpq_font_style(current_font, style_id, &((rdpq_fontstyle_t){ .color = color }));
 }
 
-
-void fonts_init (char *custom_font_path, bool use_legacy_font) {
-    if (custom_font_path) {
-        strncpy(custom_path, custom_font_path, sizeof(custom_path) - 1);
-        custom_path[sizeof(custom_path) - 1] = '\0';
-    }
-    current_font = build_font(use_legacy_font);
-    rdpq_text_register_font(FNT_DEFAULT, current_font);
+static void bind_font(rdpq_font_t *font) {
+    if (current_font == font) return;
+    if (current_font) rdpq_text_unregister_font(FNT_DEFAULT);
+    rdpq_text_register_font(FNT_DEFAULT, font);
+    current_font = font;
+    ++revision;
 }
 
+void fonts_init(char *custom_path, bool use_legacy_font) {
+    if (custom_path && *custom_path && file_exists(custom_path)) {
+        rdpq_font_t *custom = try_font(custom_path);
+        if (custom) {
+            prepare_styles(custom);
+            bind_font(custom);
+            return;
+        }
+    }
+    classic = rdpq_font_load("rom:/Firple-Bold.font64");
+    prepare_styles(classic);
+    atkinson = try_font("rom:/LNRAccess-Bold.font64");
+    if (atkinson) prepare_styles(atkinson);
+    bind_font(use_legacy_font || !atkinson ? classic : atkinson);
+}
 
-void fonts_reload (bool use_legacy_font) {
-    /* rdpq_text_register_font asserts if the id is still registered, so unregister
-       the current font first, then register the replacement and free the old one. */
-    rdpq_font_t *old = current_font;
-    rdpq_text_unregister_font(FNT_DEFAULT);
-    if (pixel_ui) {
-        rdpq_text_unregister_font(FNT_PIXEL_UI);
-        rdpq_font_free(pixel_ui);
-        pixel_ui = NULL;
-    }
-    /* Free the outgoing font BEFORE loading the replacement. Loading first holds
-       both fonts in RAM at once (more than 1 MB), which OOMs the asset loader under
-       heavy-favorites memory pressure (the crash seen toggling at 946 favorites).
-       No text is drawn between here and the re-register below, so FNT_DEFAULT may
-       be briefly empty. */
-    if (old) {
-        rdpq_font_free(old);
-    }
-    current_font = build_font(use_legacy_font);
-    rdpq_text_register_font(FNT_DEFAULT, current_font);
+bool fonts_select(bool use_classic) {
+    rdpq_font_t *target = use_classic ? classic : atkinson;
+    if (!target) return false;
+    bind_font(target);
+    return true;
 }

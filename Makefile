@@ -100,7 +100,7 @@ SRCS = \
 
 FONTS = \
 	Firple-Bold.ttf \
-	PixelMplus12-Bold.ttf
+	LNRAccess-Bold.ttf
 
 IMAGES = \
 	splash.png \
@@ -189,22 +189,15 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(BOXART_SPRITES) \
-	$(FILESYSTEM_DIR)/PixelUI.font64 \
 	$(FILESYSTEM_DIR)/screensaver.idx
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
-$(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
-$(FILESYSTEM_DIR)/PixelMplus12-Bold.font64: MKFONT_FLAGS+=--compress 1 --monochrome --outline 1 --size 16 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
-$(FILESYSTEM_DIR)/PixelMplus12-Bold.font64: Makefile $(ASSETS_DIR)/fonts/charset.txt
-
-# The 18 pt controls include Latin-1 for Spanish. Keep filenames, body
-# text and non-ASCII labels on the full character set without a second copy.
-$(FILESYSTEM_DIR)/PixelUI.font64: $(ASSETS_DIR)/fonts/PixelMplus12-Bold.ttf Makefile
-	@echo "    [FONT] $@"
-	@mkdir -p $(BUILD_DIR)/pixel-ui $(FILESYSTEM_DIR)
-	@$(N64_MKFONT) --compress 1 --monochrome --outline 1 --size 18 --range 20-7E --range A0-FF --range 2026-2026 --ellipsis 2026,1 -o $(BUILD_DIR)/pixel-ui "$<"
-	@mv $(BUILD_DIR)/pixel-ui/PixelMplus12-Bold.font64 "$@"
+# Both faces stay resident. The charset keeps the same UI symbols in both.
+MENU_CHARSET = $(ASSETS_DIR)/fonts/menu-latin.txt
+$(FILESYSTEM_DIR)/Firple-Bold.font64 $(FILESYSTEM_DIR)/LNRAccess-Bold.font64: Makefile $(MENU_CHARSET)
+$(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(MENU_CHARSET) --ellipsis 2026,1
+$(FILESYSTEM_DIR)/LNRAccess-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 14 --no-kerning --charset $(MENU_CHARSET) --ellipsis 2026,1
 
 $(FILESYSTEM_DIR)/placeholder-cart.sprite: MKSPRITE_FLAGS+=--format RGBA32
 $(FILESYSTEM_DIR)/placeholder-disc.sprite: MKSPRITE_FLAGS+=--format RGBA32
@@ -246,6 +239,7 @@ $(FILESYSTEM_DIR)/boxart/%.sprite: $(ASSETS_DIR)/images/boxart/%.png
 $(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
 	@mkdir -p $(FILESYSTEM_DIR)
 	@if [ -z "$(ROM_DESCRIPTIONS)" ]; then rm -f $(FILESYSTEM_DIR)/descriptions.bin; fi
+	@rm -f "$(FILESYSTEM_DIR)/PixelMplus12-Bold.font64" "$(FILESYSTEM_DIR)/PixelUI.font64"
 	@# mkdfs scans the entire build tree, including stale outputs of prior builds.
 	@if [ -d "$(FILESYSTEM_DIR)/boxart" ]; then find "$(FILESYSTEM_DIR)/boxart" -type f -name back.sprite -delete; fi
 	@printf 'SS01' > "$@.tmp"

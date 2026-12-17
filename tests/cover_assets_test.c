@@ -13,11 +13,19 @@
 #include "../libdragon/src/compress/lz4_dec.c"
 #include "../libdragon/src/compress/ringbuf.c"
 
+/* libdragon's 176-byte LZ4 streaming state is sized for a 32-bit pointer.
+   On 64-bit hosts the ring starts after sizeof(lz4dec_state_t). Only the
+   host stream decoder uses this allocation. N64 uses in-place decoding. */
+static void init_host_assets(void) {
+    asset_init_compression(3);
+    algos_stream[0].state_size=sizeof(lz4dec_state_t);
+}
+
 static cover_scratch_t scratch;
 static cover_scratch_t focus;
 
 int main(int argc, char **argv) {
-    asset_init_compression(3);
+    init_host_assets();
     /* The A-Z workspace is available before the display is attached. */
     static uint8_t cart[104*1024] __attribute__((aligned(64)));
     const char *cart_file = "filesystem/placeholder-cart.sprite";

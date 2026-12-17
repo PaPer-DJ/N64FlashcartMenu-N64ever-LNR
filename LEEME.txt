@@ -1,4 +1,4 @@
-N64ever-LNR v1.1.0 · SummerCart64 FULL · 17/12/2026
+N64ever-LNR v1.1.1 · SummerCart64 FULL · 17/12/2026
 PaPer-DJ / LaNaveRETRO
 
 INSTALACIÓN
@@ -16,8 +16,17 @@ Si ya tenéis juegos en pantalla, cambiad el idioma en
 Z → Extra → Menu Settings → Language / Idioma.
 Probad Z → Ajustes de galería → Zoom de selección → Extragrande en un CRT.
 
-Información del menú muestra v1.1.0-beta.4-FULL porque es el mismo archivo
+Información del menú muestra v1.1.1-beta.1-FULL porque es el mismo archivo
 que he probado en la consola con el Jumper Pak y el Expansion Pak.
+
+Si ya tenéis esa compilación, estáis al día. Elegid Classic o Atkinson
+en Z → Extra → Ajustes del menú → Fuente. Si teníais Pixel, aparecerá
+Atkinson. Los ajustes, favoritos y carátulas se mantienen.
+
+Solo para nombres japoneses, se recomienda Expansion Pak. Con la consola
+apagada, guardad una copia de menu/custom.font64 si existe. Copiad
+Opcional/Classic-JP.font64 a la microSD con el nombre menu/custom.font64.
+Este archivo tiene prioridad. Retiradlo para recuperar las fuentes ligeras.
 
 INSTALLATION
 
@@ -29,8 +38,16 @@ Z to browse, A to open a folder, hold B on a game to add it to Favorites
 and press START to return. From the gallery press A for details or START
 to launch. Try Z → Grid settings → Selection Zoom → Extra Large on a CRT.
 
-Menu Information shows v1.1.0-beta.4-FULL. This is the exact menu tested
+Menu Information shows v1.1.1-beta.1-FULL. This is the exact menu tested
 on original Nintendo 64 hardware with both memory configurations.
 
-GUIA-1.1.0.md · README.md · RELEASE-NOTES.md · CHANGELOG.md
-https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0
+If you have this build, you're up to date. In Z → Extra → Menu Settings
+choose Classic or Atkinson. A saved Pixel choice now selects Atkinson.
+
+For Japanese filenames, use the previous full Classic with an Expansion Pak.
+Power off and back up any menu/custom.font64. Copy Opcional/Classic-JP.font64
+to the card as menu/custom.font64. This overrides both built-in fonts.
+Remove that file while powered off to switch back.
+
+GUIA-1.1.1.md · README.md · RELEASE-NOTES.md · CHANGELOG.md
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.1

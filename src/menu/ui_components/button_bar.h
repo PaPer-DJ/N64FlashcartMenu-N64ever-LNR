@@ -17,8 +17,8 @@ typedef struct {
 } key_bar_t;
 
 static void key_bar_layout(key_bar_t *bar, const char *const *labels, unsigned revision) {
-    bar->font = fonts_ui();
-    int margin = bar->font == FNT_PIXEL_UI ? 4 : TEXT_MARGIN_HORIZONTAL;
+    bar->font = FNT_DEFAULT;
+    int margin = TEXT_MARGIN_HORIZONTAL;
     int first = VISIBLE_AREA_X0 + margin;
     int span = VISIBLE_AREA_WIDTH - 2 * margin;
     int total = 0;

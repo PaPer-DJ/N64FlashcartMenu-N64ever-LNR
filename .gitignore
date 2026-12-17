@@ -17,6 +17,7 @@
 /tools/*
 !/tools/gen_sfx.py
 !/tools/gen_boxart_cache.c
+!/tools/build_menu_font.py
 !/tools/make_sdcard_boxart.sh
 
 # Ignore n64 tools

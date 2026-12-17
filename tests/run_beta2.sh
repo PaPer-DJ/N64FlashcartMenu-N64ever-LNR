@@ -18,6 +18,7 @@ bash tests/run_gallery.sh
 bash tests/run_presentation.sh
 bash tests/run_startup.sh
 python3 tests/check_language.py
+bash tests/run_fonts.sh
 bash tests/run_zoom_inspect.sh
 sed -n '/^void sound_play_effect(/,/^}/p' src/menu/sound.c > "$tmp/mixer.inc"
 cc "${flags[@]}" -I tests/host -I "$tmp" tests/rumble_test.c -o "$tmp/rumble"

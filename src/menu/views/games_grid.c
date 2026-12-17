@@ -1096,9 +1096,12 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
     boxart_cache_attempted[fav_i] = !retry;
 }
 
-/* The three window boundaries are recomputed after every scroll. Never
-   queue work for an old viewport. The full window wins over either neighbour. */
-enum { ART_FOCUS, ART_VISIBLE, ART_AHEAD, ART_BEHIND, ART_FAR };
+/* New selection and visible gaps always win. Finish both immediate
+   neighbours before the next pair, starting in the current direction.
+   Only rank the live viewport, so a change of direction cancels old work. */
+enum { ART_FOCUS, ART_VISIBLE, ART_AHEAD, ART_BEHIND,
+       ART_FAR = ART_AHEAD + 2 * COVER_NATIVE_DEPTH };
+_Static_assert(COVER_NATIVE_DEPTH >= COVER_COMPACT_DEPTH, "art priority range");
 static struct {
     bool valid, blocked, reclaim, recheck;
     int first, last, row, rows, direction;
@@ -1127,15 +1130,18 @@ static void gm_track_window(int first, int last) {
     art_window.valid = true;
 }
 
-static int gm_grid_art_priority(int gi, int first, int last) {
+static int gm_grid_art_priority(int gi, int first, int last, int depth) {
     if (gi == sel_fav) return ART_FOCUS;
     int row = row_of[gi];
     if (row >= first && row <= last) return ART_VISIBLE;
-    int above = first == 0 ? total_rows - 1 : first - 1;
-    int below = last + 1 == total_rows ? 0 : last + 1;
-    if (row == (art_window.direction > 0 ? below : above)) return ART_AHEAD;
-    if (row == above || row == below) return ART_BEHIND;
-    return ART_FAR;
+    int down = row - last, up = first - row;
+    if (down < 0) down += total_rows;
+    if (up < 0) up += total_rows;
+    int nearest = down < up ? down : up;
+    if (nearest > depth) return ART_FAR;
+    /* Short libraries can reach the same row from either end. */
+    int ahead = art_window.direction > 0 ? down : up;
+    return (ahead == nearest ? ART_AHEAD : ART_BEHIND) + 2 * (nearest - 1);
 }
 
 static int gm_grid_art_distance(int gi, int first, int last) {
@@ -1186,7 +1192,8 @@ static void maybe_background_load(menu_t *menu) {
     const int first = scroll_row;
     const int last = visible_last_row();
     const bool compact = grid_decoder() != NULL;
-    const int art_cap = compact ? COVER_GRID_LIMIT : 48;
+    const int art_cap = compact ? COVER_GRID_LIMIT : COVER_NATIVE_LIMIT;
+    const int depth = compact ? COVER_COMPACT_DEPTH : COVER_NATIVE_DEPTH;
     gm_track_window(first, last);
     if (compact) {
         if (sel_enter_t < 0.3f && !show_inspect) return;
@@ -1208,7 +1215,7 @@ static void maybe_background_load(menu_t *menu) {
 
     for (int gi = 0; gi < fav_count; ++gi) {
         int fi = fav_indices[gi];
-        int p = gm_grid_art_priority(gi, first, last);
+        int p = gm_grid_art_priority(gi, first, last, depth);
         if (!fav_entry_cache[fi].info_loaded && p < info_p) {
             info = fi;
             info_p = p;
@@ -1237,10 +1244,10 @@ static void maybe_background_load(menu_t *menu) {
         }
         if (b->loading) { ++loaded; png_busy = true; continue; }
         if (compact && b->source_path && b->image && !b->image->buffer) {
-            /* No replay buffer. Retain the native focus path on screen.
-               This tile has no RDP-owned pixels and is never a donor. */
+            /* Keep the selected original in its focus lane. If an offscreen
+               donor exists, restore its display copy before other gaps. */
             if (p > ART_VISIBLE) gm_release_tile(fi, NULL);
-            else if (p == ART_VISIBLE && missing < 0) missing = gi;
+            else if (p == ART_FOCUS || missing < 0) missing = gi;
             continue;
         }
         ++loaded;
@@ -1273,12 +1280,20 @@ static void maybe_background_load(menu_t *menu) {
     bool recover = missing >= 0 && victim >= 0 && priority != ART_FOCUS;
     if (recover) {
         need = missing;
-        priority = ART_VISIBLE;
+        priority = missing == sel_fav ? ART_FOCUS : ART_VISIBLE;
     } else if (missing >= 0 && priority > ART_VISIBLE) {
         need = -1;
     }
     if (need >= 0) {
         int fi = fav_indices[need];
+        /* The extra rows are expendable. Never touch a ROM header or evict
+           a picture for them when even the contiguous 128 KiB probe fails.
+           Wait for movement instead of repeating a failed probe every frame. */
+        const bool extra = priority > ART_BEHIND;
+        if (extra && (!art_can_fit() || (loaded >= art_cap && victim_p <= priority))) {
+            art_window.blocked = true;
+            return;
+        }
         if (!fav_entry_cache[fi].info_loaded) {
             load_rom_info_into(&fav_entry_cache[fi], fi, menu);
             fav_entry_cache[fi].info_loaded = true;
@@ -1290,9 +1305,9 @@ static void maybe_background_load(menu_t *menu) {
             return;
         }
         bool optional = priority > ART_VISIBLE;
-        bool full = loaded >= art_cap || (!compact && !art_can_fit());
-        /* On 4 MiB the five rows rotate immediately. On 8 MiB keep older
-           rows until all 48 positions are used or the heap guard trips. */
+        bool full = loaded >= art_cap || (!compact && !extra && !art_can_fit());
+        /* Recycle distant display buffers on 4 MiB. Keep recent native
+           images on 8 MiB until the slot or contiguous-memory limit. */
         bool recycle = full || recover || (compact && victim_p == ART_FAR)
                        || (optional && art_window.reclaim);
         bool can_replace = victim >= 0 && victim_p > priority;
@@ -3194,7 +3209,7 @@ static void draw_metadata_panel(menu_t *menu) {
 
 /* History modal: a left-weighted list popup (like Files) with launch + fav star. */
 #define HISTP_W   (DISPLAY_WIDTH * 2 / 3)
-#define HISTP_LH  (fonts_is_pixel() ? 24 : 22)
+#define HISTP_LH  22
 #define HISTP_PAD 14
 static void draw_history_panel(menu_t *menu) {
     if (hist_sel < 0) hist_sel = 0;
@@ -3438,7 +3453,7 @@ static void ss_free_resources(void) {
     ss_manual_port = -1;
 }
 
-/* The gallery and saver share one cover-count ceiling. Preserve the current
+/* Enforce the separate marquee budget when entering it. Preserve the current
    page where possible; parked Favorites must be considered even when the
    + Library view has fav_count == 0. Cancel pending gallery PNG reads. */
 static int ss_reclaim_gallery(int shared_cap, int tile_slots) {
@@ -4181,10 +4196,8 @@ static void draw_screensaver(menu_t *menu) {
    RAM -- covers reload lazily on return), frame steps + draws to the ATTACHED surface, end
    restores. The caller MUST call end on exit, or the grid would return showing the screensaver
    (it keys off ss_active). ---- */
-/* Release ALL grid cover art so a large contiguous block is available -- e.g. before loading
-   the 791224-byte Firple font, which a full+fragmented cover cache (cap 80) can't make room for, so
-   asset_load asserts "Out of memory" (the font-toggle crash). Covers reload lazily when the grid
-   is next shown. Skips any mid-decode cover (freeing it would use-after-free the PNG decode cb). */
+/* Release completed textures for the marquee or credits. A mid-decode
+   PNG is still owned by the active callback. Font changes never enter here. */
 void view_grid_release_boxart (void) {
     art_window.valid = false;
     rspq_wait();

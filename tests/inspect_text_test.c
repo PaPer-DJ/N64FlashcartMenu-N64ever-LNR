@@ -23,10 +23,6 @@ typedef uint32_t color_t;
 #define fm_truncf truncf
 #define fm_ceilf ceilf
 #define FNT_DEFAULT 1
-#define FNT_PIXEL_UI 2
-static bool pixel;
-static bool fonts_is_pixel(void) { return pixel; }
-static int fonts_ui(void) { return pixel ? FNT_PIXEL_UI : FNT_DEFAULT; }
 #include "paragraph.inc"
 #include "ui_components/button_bar.h"
 
@@ -34,9 +30,7 @@ static uint32_t u32(const uint8_t *b) {
     return (uint32_t)b[0]<<24 | (uint32_t)b[1]<<16 | (uint32_t)b[2]<<8 | b[3];
 }
 static uint16_t u16(const uint8_t *b) { return b[0]<<8 | b[1]; }
-static rdpq_font_t font, large;
-static glyph_t large_glyphs[192];
-static range_t large_ranges[3];
+static rdpq_font_t font;
 static sparse_range_t sparse;
 static range_t ranges[20];
 static glyph_t glyphs[4096];
@@ -77,7 +71,6 @@ static void read_font(const char *file) {
     }
 }
 const rdpq_font_t *rdpq_text_get_font(uint8_t id) {
-    if (pixel && id==FNT_PIXEL_UI) return &large;
     assert(id==FNT_DEFAULT); return &font;
 }
 void rdpq_paragraph_free(rdpq_paragraph_t *p) { free(p); }
@@ -149,8 +142,8 @@ static void test_footer(const char *name) {
         {WELCOME_LANGUAGE,NULL,"S: Import",NULL,"Z: Browse"}
     };
     const int y=VISIBLE_AREA_Y1-KEY_D-4;
-    const int left=pixel?36:42, edge=DISPLAY_WIDTH-left;
-    const rdpq_font_t *face=rdpq_text_get_font(fonts_ui());
+    const int left=42, edge=DISPLAY_WIDTH-left;
+    const rdpq_font_t *face=rdpq_text_get_font(FNT_DEFAULT);
     assert(y>=GRID_Y1+2+caption_box_h(1)+1);
     key_bar_t row;
     int first_gap=0,min_gap=1024;
@@ -190,7 +183,7 @@ static void test_footer(const char *name) {
         }
         if(row.count>1) assert(right==edge);
     }
-    assert(first_gap>=KEY_MIN_SPACE && (pixel || first_gap==29));
+    assert(first_gap>=KEY_MIN_SPACE && first_gap==(font.point_size==15 ? 29 : 39));
     const char *huge[]={"A: Select item in this folder","B: Long label for an action",
         "S: Launch your selected item","C: Go to the previous page","Z: Go to the settings menu"};
     key_bar_layout(&row,huge,42);
@@ -198,7 +191,7 @@ static void test_footer(const char *name) {
     printf("%s footer: A/B gap %dpx, minimum gap %dpx over 21 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
             name,first_gap,min_gap);
 }
-/* Run the actual popup renderer with the two registered faces. Check
+/* Run the actual popup renderer with each resident face. Check
    the current selection even with an empty separator before the last rows. */
 typedef struct {
     int row_count, row_selected;
@@ -256,7 +249,7 @@ static void test_menu(void) {
         for(int i=0;i<count;i++) if(i!=split)
             m.list[i].text_es=i==count-1 ? "Restablecer ajustes" :
                  (i%2 ? "Idioma: Español" : "Zoom de selección: Extragrande");
-        expected_face=count<=15 ? fonts_ui() : FNT_DEFAULT;
+        expected_face=FNT_DEFAULT;
         for(int i=0;i<count;i++)if(i!=split){
             m.row_selected=i;
             expected_row=i-(i>split);
@@ -271,9 +264,9 @@ static void test_menu(void) {
 }
 
 static void test_welcome(void) {
-    for (int i=1;i<=(pixel?2:1);++i) {
-        const rdpq_font_t *f=rdpq_text_get_font(i);
-        for (const char *q="áéíóúñüÁÉÍÓÚÑÜ¡¿";*q;) {
+    {
+        const rdpq_font_t *f=rdpq_text_get_font(FNT_DEFAULT);
+        for (const char *q="áéíóúñüÁÉÍÓÚÑÜ¡¿★…ⒶⒷⓈⓏⓁⓇ◀▶▼▲";*q;) {
             int g=__rdpq_font_glyph(f,__utf8_decode(&q));
             assert(g>=0 && g<(int)f->num_glyphs && f->glyphs[g].xoff2!=0);
         }
@@ -308,19 +301,26 @@ static void test_welcome(void) {
 }
 
 int main(int argc,char **argv) {
-    assert(argc==3 || argc==4);
-    pixel=argc==4;
-    if(pixel) {
-        read_font(argv[3]);
-        assert(font.num_ranges==3 && !font.sparse_range && font.num_glyphs==192 && font.point_size==18);
-        large=font;
-        memcpy(large_glyphs,glyphs,sizeof large_glyphs);
-        memcpy(large_ranges,ranges,sizeof large_ranges);
-        large.glyphs=large_glyphs;
-        large.ranges=large_ranges;
-    }
+    assert(argc==3);
     read_font(argv[1]);
-    assert(font.point_size==(pixel?16:15));
+    assert(font.point_size==(!strcmp(argv[2],"Atkinson") ? 14 : 15));
+    FILE *chars=fopen("assets/fonts/menu-latin.txt","rb");
+    assert(chars);
+    char glyphs_in_menu[2048]={0};
+    size_t count=fread(glyphs_in_menu,1,sizeof(glyphs_in_menu)-1,chars);
+    assert(count>339 && feof(chars));
+    fclose(chars);
+    int covered=0;
+    for(const char *q=glyphs_in_menu;*q;) {
+        uint32_t cp=__utf8_decode(&q);
+        if(cp<32)continue;
+        int idx=__rdpq_font_glyph(&font,cp);
+        assert(idx>=0 && idx<(int)font.num_glyphs);
+        assert(cp==' ' || font.glyphs[idx].xoff2!=0);
+        ++covered;
+    }
+    assert(covered==339);
+    printf("%s: %d menu characters present.\n",argv[2],covered);
     test_footer(argv[2]);
     test_welcome();
     test_menu();

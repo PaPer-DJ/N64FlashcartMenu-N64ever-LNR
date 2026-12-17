@@ -8,7 +8,7 @@ dist="$RUNNER_TEMP/dist"
 name="N64ever-LNR-$LNR_VERSION"
 mkdir "$dist" "$release"
 echo "$ROM_SHA  $rom" | sha256sum -c -
-test "$(stat -c %s "$rom")" = 43974656
+test "$(stat -c %s "$rom")" = 43384832
 grep -Fx "Release commit: $GITHUB_SHA" BUILD-SOURCE.txt
 grep -Fx "Menu SHA256: $ROM_SHA" BUILD-SOURCE.txt
 
@@ -19,9 +19,12 @@ tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./buil
 tar -tzf "$release/$name-source.tar.gz" > "$RUNNER_TEMP/files.txt"
 for path in src/menu/views/games_grid.c src/menu/rumble.c src/menu/welcome.h \
     libdragon/Makefile src/libs/miniz/miniz.c src/libs/minimp3/minimp3.h src/libs/libspng/spng/spng.c \
-    assets/fonts/PixelMplus12-Bold.ttf tools/pack_descriptions.c tests/reproduce_110b4.sh \
-    tests/restore_full_110b4.py tests/run_beta2.sh BUILD-SOURCE.txt LICENSE.md NOTICE \
-    ART_SOURCE_NOTICE.txt RELEASE-NOTES.md GUIA-1.1.0.md README.md; do
+    assets/fonts/Firple-Bold.ttf assets/fonts/Firple-LICENSE.txt assets/fonts/Atkinson-LICENSE.txt \
+    assets/fonts/AtkinsonHyperlegible-Bold.ttf assets/fonts/LNRAccess-Bold.ttf assets/fonts/menu-latin.txt \
+    tests/verify_111b1.py tests/font_switch_test.c tests/run_fonts.sh tools/build_menu_font.py \
+    tools/pack_descriptions.c tests/reproduce_111b1.sh \
+    tests/restore_full_111b1.py tests/run_beta2.sh BUILD-SOURCE.txt LICENSE.md NOTICE \
+    ART_SOURCE_NOTICE.txt RELEASE-NOTES.md GUIA-1.1.1.md README.md; do
     grep -Fx "./$path" "$RUNNER_TEMP/files.txt"
 done
 test "$(grep -Ec '^\./assets/images/boxart/.*\.png$' "$RUNNER_TEMP/files.txt")" -eq 2759
@@ -32,17 +35,21 @@ fi
 
 cp "$rom" "$dist/sc64menu.n64"
 cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md BUILD-VERSIONS.md \
-   LEEME.txt GUIA-1.1.0.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
-   assets/fonts/PixelMplus-README.md assets/fonts/Firple-LICENSE.txt "$dist/"
+   LEEME.txt GUIA-1.1.1.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
+   assets/fonts/Atkinson-LICENSE.txt assets/fonts/Firple-LICENSE.txt "$dist/"
+mkdir "$dist/Opcional"
+cp "$RUNNER_TEMP/Classic-JP.font64" "$dist/Opcional/"
+echo "73b5cae7c34ff7cabbccb330327a0980a70a117d0089841f36b1f70d0a24118b  $dist/Opcional/Classic-JP.font64" | sha256sum -c -
+cp -R screenshots "$dist/"
 cp BUILD-SOURCE.txt "$dist/SOURCE_COMMIT.txt"
 cp "$RUNNER_TEMP/host-tests.txt" "$dist/HOST-TESTS.txt"
-printf 'N64ever-LNR %s stable FULL SC64\nInternal version: v1.1.0-beta.4-FULL\nSource: %s\n' \
+printf 'N64ever-LNR %s stable FULL SC64\nInternal version: v1.1.1-beta.1-FULL\nSource: %s\n' \
     "$LNR_VERSION" "$GITHUB_SHA" > "$dist/VERSION.txt"
 (
     cd "$dist"
-    echo "$ROM_SHA  sc64menu.n64" > SHA256SUMS.txt
+    find . -type f ! -name SHA256SUMS.txt -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS.txt
     sha256sum -c SHA256SUMS.txt
-    zip -q "$release/$name-FULL-SC64.zip" ./*
+    zip -qr "$release/$name-FULL-SC64.zip" ./*
 )
 cp RELEASE-NOTES.md "$release/"
 (

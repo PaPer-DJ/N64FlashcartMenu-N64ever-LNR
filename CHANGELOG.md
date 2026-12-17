@@ -1,8 +1,19 @@
 # Changelog — N64ever-LNR
 
+## v1.1.1 — Classic, Atkinson and a faster gallery on 4 MB (2026-12-17)
+
+**Stable · SummerCart64 FULL.** [Español / English](RELEASE-NOTES.md) · [Guía](GUIA-1.1.1.md) · [Measurements](BUILD-VERSIONS.md#stable-111)
+
+- Keep both bundled fonts and their styles resident. Switching updates the active font and invalidates text measurements without allocating a replacement font or dropping covers. Save a changed choice only after a successful switch. Fall back to Classic if the optional second face cannot be loaded at startup.
+- Preserve the exact pixels and metrics of all 339 retained Classic characters. Replace both Pixel sizes with a 14 pt Atkinson Hyperlegible Bold adaptation with 59 supplemental Firple glyphs. Map existing Pixel selections to Atkinson. Preserve the default Classic setting and SD override priority. Provide the previous full Classic for Japanese filenames as a separate optional file.
+- Reduce combined built-in font buffer requirements to 117,664 bytes, down 675,504 bytes from Classic alone in 1.1.0. Keep native selection and zoom images on both memory configurations.
+- Raise gallery cache limits from 32 to 40 display copies on 4 MiB, and from 48 to 56 originals on 8 MiB. Fill the nearest pair of rows before the next, preferring the current direction. Check memory headroom, prioritize visible gaps and avoid recycling the selected tile during recovery. Maximum look-ahead is two rows in each direction on 4 MiB and three on 8 MiB.
+- Retain all 2,759 artwork sprites byte for byte. The SC64 menu shrinks by 589,824 bytes. The two memory configurations keep their existing Inspect order. A brief 3D box can precede the front on 4 MiB.
+- PaPer-DJ confirmed repeated font switching on hardware without the earlier blue screen and faster navigation on 4 MiB. The distributed binary is identical to `v1.1.1-beta.1-FULL`. Automated tests include 40,000 font switches, memory pressure, configuration compatibility and a pixel comparison against the previous Classic.
+
 ## v1.1.0 — SummerCart64 FULL, Spanish menus and a CRT-friendly gallery (2026-12-17)
 
-**Stable.** PaPer-DJ tested the final menu on a Nintendo 64 with a SummerCart64, Jumper Pak and Expansion Pak. The distributed `sc64menu.n64` matches `v1.1.0-beta.4-FULL` byte for byte. [Release notes in Spanish and English](RELEASE-NOTES.md) · [Guía de uso](GUIA-1.1.0.md) · [Memory and verification](BUILD-VERSIONS.md#stable-110)
+**Stable.** PaPer-DJ tested the final menu on a Nintendo 64 with a SummerCart64, Jumper Pak and Expansion Pak. The distributed `sc64menu.n64` matches `v1.1.0-beta.4-FULL` byte for byte. [Release notes in Spanish and English](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0) · [Guía de uso](GUIA-1.1.0.md) · [Memory and verification](BUILD-VERSIONS.md#stable-110)
 
 ### Changes from v1.0.0
 

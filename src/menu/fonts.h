@@ -19,7 +19,6 @@
  */
 typedef enum {
     FNT_DEFAULT = 1, /**< Default font type */
-    FNT_PIXEL_UI = 2, /**< Medium Latin-1 labels for the built-in Pixel face */
 } menu_font_type_t;
 
 /**
@@ -44,29 +43,14 @@ typedef enum {
 #define STL_RAINBOW_BASE   7
 #define STL_RAINBOW_COUNT  7
 
-/**
- * @brief Initialize fonts.
- *
- * Loads the default UI font: the modern PixelMplus12 pixel font, or the classic
- * Firple-Bold when @p use_legacy_font is true. An SD override (menu/custom.font64)
- * at @p custom_font_path takes precedence over both.
- *
- * @param custom_font_path Path to the optional SD custom font file.
- * @param use_legacy_font  Use the classic Firple-Bold font instead of PixelMplus12.
- */
-void fonts_init(char *custom_font_path, bool use_legacy_font);
-
-/**
- * @brief Swap the UI font live (after the font setting is toggled).
- *
- * @param use_legacy_font Use the classic Firple-Bold font instead of PixelMplus12.
- */
-void fonts_reload(bool use_legacy_font);
+/* SD custom.font64 takes precedence. The legacy option still selects
+   Classic, and the previous Pixel option now selects Atkinson. */
+void fonts_init(char *custom_path, bool use_legacy_font);
+bool fonts_is_custom(void);
+bool fonts_is_classic(void);
+/* Only switch an already resident face. False leaves the current one live. */
+bool fonts_select(bool use_classic);
 unsigned fonts_revision(void);
-bool fonts_is_pixel(void);
-static inline menu_font_type_t fonts_ui(void) {
-    return fonts_is_pixel() ? FNT_PIXEL_UI : FNT_DEFAULT;
-}
 
 /**
  * @brief Recolour a font style slot at runtime (used to animate the rainbow

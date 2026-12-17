@@ -402,7 +402,7 @@ void view_grid_screensaver_begin(menu_t *menu);
 void view_grid_screensaver_frame(menu_t *menu);
 void view_grid_screensaver_end(menu_t *menu);
 
-/** @brief Free all grid cover art (reclaim a large contiguous block, e.g. before a font reload). */
+/** @brief Yield completed grid art before the screensaver or credits. */
 void view_grid_release_boxart(void);
 
 /**

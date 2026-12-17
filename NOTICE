@@ -54,3 +54,16 @@ LaNaveRETRO fork modifications
   third-party notices preserved. No ownership of third-party game artwork is claimed.
   Complete corresponding source is available in the release source archive.
   https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR
+
+N64ever-LNR v1.1.1 fonts
+-------------------------------
+Classic uses Firple Bold by negset. The optional Classic-JP.font64 is the
+original Classic asset from N64ever-LNR v1.1.0.
+The Atkinson menu choice uses the LNR Access Bold adaptation of Atkinson
+Hyperlegible Bold (Copyright 2020 Braille Institute of America, Inc.) with
+59 additional glyphs from Firple. Original Atkinson Hyperlegible Bold TTF
+from https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible
+Git blob ca3f613847de62b8da83d2dab500ec391c8fe477.
+See assets/fonts/Atkinson-LICENSE.txt and assets/fonts/Firple-LICENSE.txt
+for copyright notices and SIL Open Font License 1.1 terms. Both files are
+also at the root of the SC64 release ZIP.

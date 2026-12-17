@@ -89,7 +89,7 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected, bool
         rdpq_paragraph_t *layout;
 
         /* Leave space for region, star and optional byte count before
-           ellipsising a filename, including wider Pixel digits. */
+           ellipsising a filename in either face. */
         int star_reserve = FILE_LIST_SCROLL_ARROW_GAP + (show_file_size ? FILE_LIST_SIZE_COL_W : 0);
         int name_width = FILE_LIST_MAX_WIDTH - 2*TEXT_MARGIN_HORIZONTAL;
         int available = VISIBLE_AREA_WIDTH - 2*TEXT_MARGIN_HORIZONTAL - star_reserve - 42;

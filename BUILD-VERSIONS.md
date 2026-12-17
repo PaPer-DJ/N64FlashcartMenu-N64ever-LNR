@@ -2,6 +2,49 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## Stable 1.1.1
+
+**[v1.1.1 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.1) · 2026-12-17** · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.1/N64ever-LNR-v1.1.1-source.tar.gz) · [Reproduction](ARTWORK.md#reproduce-v111) · [Workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.1/.github/workflows/release-n64ever-stable.yml)
+
+Probada en Nintendo 64 con SummerCart64, Jumper Pak y Expansion Pak. Con 4 MB, PaPer-DJ pudo cambiar de fuente repetidamente sin volver a ver el pantallazo y notó una mejora en todo el menú. Con 8 MB, las animaciones de zoom y los desplazamientos largos siguen resultando más fluidos. La comparación con 30 y 60 FPS es una impresión de uso. Ambas configuraciones comparten el límite de 60 FPS. Las pruebas de ordenador que figuran aquí miden tamaños y comportamiento de la caché.
+
+The stable ROM is byte-identical to `v1.1.1-beta.1-FULL`. SHA-256 of `sc64menu.n64` is `1de6863efbf5df54c17a107f2880b37cb1ac430447835b9dbb6755314158b73e`. The startup timestamp and internal version stay fixed to match the hardware-tested build.
+
+### Datos de las fuentes / Font buffers
+
+| Font assets | Buffer bytes including load margin and alignment | KiB |
+|---|---:|---:|
+| v1.1.0 full Classic | 793,168 | 774.6 |
+| v1.1.0 Pixel, both sizes | 235,184 | 229.7 |
+| v1.1.1 Classic 15 pt | 66,224 | 64.7 |
+| v1.1.1 Atkinson 14 pt | 51,440 | 50.2 |
+| **v1.1.1 pair** | **117,664** | **114.9** |
+
+Las dos fuentes juntas requieren **675.504 bytes menos (659,7 KiB)** que la antigua Classic. El tamaño de la reserva de Classic por separado baja un 91,7 %. Las cifras incluyen el margen que pide el cargador para la descompresión. Las tablas de estilos, los bloques de dibujo, otras reservas del menú y las carátulas tienen un coste adicional. El uso total de RAM varía con la navegación. La fuente opcional de la tarjeta sustituye a las dos integradas.
+
+These figures compare the loader's required buffers. The earlier 791,224-byte figure below is the decoded Classic payload alone. Heap use also depends on rendering structures and gallery contents. The saving gives the cache room to grow. It is not a measurement of free RAM at the end of startup.
+
+### Compilación y galería / Build and gallery
+
+| Measurement | 1.1.0 | 1.1.1 |
+|---|---:|---:|
+| SC64 menu file, bytes | 43,974,656 | 43,384,832 |
+| ELF text + data + BSS, bytes | 1,183,084 | 1,181,540 |
+| Encoded game images | 2,759 | 2,759 |
+| DragonFS entries | 2,778 | 2,777 |
+| Gallery image limit, 4 / 8 MiB | 32 / 48 | 40 / 56 |
+| Max rows prepared per side, 4 / 8 MiB | 1 / 1 | 2 / 3 |
+
+The file shrank by 576 KiB. ELF text, data and BSS are 715,480, 193,412 and 272,648 bytes respectively. Their sum fell by 1,544 bytes. Keep storage size, fixed sections and runtime font buffers separate.
+
+En una cuadrícula de 5 × 3, 15 imágenes visibles más 2 filas por lado suman 35 imágenes. Con 3 filas por lado suman 45. La caché puede retener imágenes adicionales. Antes de seguir con la precarga se comprueba que haya un bloque de 128 KiB contiguos. El tamaño y la distribución de las carátulas influyen en cuántas caben. Al abrir la ficha, el modo de 4 MiB dibuja primero con la imagen disponible y después prepara la portada. El modo de 8 MiB solicita la portada antes del primer dibujo.
+
+### Verificación de la 1.1.1 / Checks
+
+- The release build compares the complete binary to the tested digest and checks each of the 2,759 sprites against v1.1.0. Only the font assets differ inside DragonFS.
+- Host tests simulate 40,000 switches across both starting choices and memory profiles, allocation failures and the SD override. The retained Classic glyphs have identical metrics and IA8 pixels. Layout tests cover both languages, the controller guide and all 445 built-in descriptions.
+- Gallery tests include 140 single-row moves per memory profile in a 5 × 3 grid, 164 memory and layout combinations, 18 stops per combination and 366,480 idle or popup frames. Tests also cover startup, rumble, screensaver and Inspect. See `HOST-TESTS.txt` in the SC64 ZIP. These PC tests do not measure console frame rates.
+
 ## Stable 1.1.0
 
 **[v1.1.0 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.0) · 2026-12-17** · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.1.0) · [Verification workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.0/.github/workflows/release-n64ever-stable.yml)

@@ -69,7 +69,9 @@ static void update_settings_labels(menu_t *menu) {
     snprintf(lbl_save_files,  sizeof(lbl_save_files),  UI("Show Save Files: %s", "Ver partidas: %s"),  on_off(menu->settings.show_save_files));
     snprintf(lbl_cheat_files, sizeof(lbl_cheat_files), UI("Show Cheat Files: %s", "Ver trucos: %s"), on_off(menu->settings.show_cheat_files));
     snprintf(lbl_pal60,       sizeof(lbl_pal60),       UI("PAL60 Mode: %s", "Modo PAL60: %s"),       on_off(menu->settings.pal60_enabled));
-    snprintf(lbl_font,        sizeof(lbl_font),        UI("Font: %s", "Fuente: %s"),            menu->settings.use_legacy_font ? "Classic" : "Pixel");
+    const char *face = fonts_is_custom() ? UI("Custom (SD)", "Personalizada (SD)")
+                     : fonts_is_classic() ? "Classic" : "Atkinson";
+    snprintf(lbl_font, sizeof(lbl_font), UI("Font: %s", "Fuente: %s"), face);
     snprintf(lbl_screensaver, sizeof(lbl_screensaver), UI("Screensaver: %s", "Salvapantallas: %s"),     screensaver_name(menu->settings.screensaver_mode));
     snprintf(lbl_ss_fav,      sizeof(lbl_ss_fav),      UI("Favorite Screensaver: %s", "Solo favoritos: %s"), on_off(menu->settings.screensaver_favorites_only));
     snprintf(lbl_ss_timer,    sizeof(lbl_ss_timer),    UI("Screensaver Timer: %s", "Tiempo de espera: %s"), fmt_ss_timer(menu->settings.screensaver_timeout_sec));
@@ -138,13 +140,10 @@ static void toggle_custom_files(menu_t *menu, void *arg) {
 }
 static void toggle_font(menu_t *menu, void *arg) {
     settings_action_fired = true;
-    menu->settings.use_legacy_font = !menu->settings.use_legacy_font;
+    bool use_classic = !fonts_is_classic();
+    if (!fonts_select(use_classic)) return;
+    menu->settings.use_legacy_font = use_classic;
     settings_save(&menu->settings);
-    /* Free the grid cover cache first: the Firple font is a 791224-byte contiguous alloc that a
-       full+fragmented cache (cap 80) can't make room for -> asset_load asserts ("Out of memory"
-       toggling the font). The grid isn't visible from Settings and reloads covers on return. */
-    view_grid_release_boxart();
-    fonts_reload(menu->settings.use_legacy_font);   /* apply live */
     update_settings_labels(menu);
 }
 static void cycle_screensaver(menu_t *menu, void *arg) {

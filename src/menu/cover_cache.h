@@ -11,9 +11,13 @@
    original in this build needs 50,080 bytes, including in-place margin.
    CI checks that both lanes can hold every original at its native size. */
 #define COVER_SLOT_COUNT 24 /* original marquee budget */
-/* 4 rows x 5 landscape covers plus both neighbours, with room for
-   irregular rows. This is a ceiling, not a reservation at boot. */
-#define COVER_GRID_LIMIT 32
+/* Upper bounds, never a reservation at boot. Compact tiles can cover
+   four landscape rows plus two each way. Native sprites can look three
+   rows each way, with extra slots for mixed Japanese/landscape layouts. */
+#define COVER_GRID_LIMIT 40
+#define COVER_NATIVE_LIMIT 56
+#define COVER_COMPACT_DEPTH 2
+#define COVER_NATIVE_DEPTH 3
 typedef struct { void *pixels; unsigned size; } cover_reuse_t;
 #define COVER_WORK_BYTES (50 * 1024)
 typedef struct {

@@ -43,7 +43,7 @@ cat > "$tmp/unpack.c" <<'EOF'
 #include "cover_assets_test.c"
 #undef main
 int main(int argc, char **argv){
-    asset_init_compression(3);
+    init_host_assets();
     int n = 0;
     assert(argc==2);
     void *p=asset_load(argv[1], &n);
@@ -54,12 +54,20 @@ int main(int argc, char **argv){
 EOF
 cc -std=gnu11 -O2 -I src/menu -I tests -idirafter libdragon/include "$tmp/unpack.c" -o "$tmp/unpack"
 cc "${flags[@]}" -idirafter libdragon/include tests/inspect_text_test.c -o "$tmp/text" -lm
-"$tmp/unpack" filesystem/PixelUI.font64 > "$tmp/large"
-for font in PixelMplus12-Bold Firple-Bold; do
-    "$tmp/unpack" "filesystem/$font.font64" > "$tmp/font"
-    if [ "$font" = PixelMplus12-Bold ]; then
-        "$tmp/text" "$tmp/font" "$font" "$tmp/large"
-    else
-        "$tmp/text" "$tmp/font" "$font"
-    fi
-done
+"$tmp/unpack" filesystem/Firple-Bold.font64 > "$tmp/classic"
+"$tmp/unpack" filesystem/LNRAccess-Bold.font64 > "$tmp/atkinson"
+"$tmp/text" "$tmp/classic" Classic
+"$tmp/text" "$tmp/atkinson" Atkinson
+
+cc "${flags[@]}" -idirafter libdragon/include tests/compare_classic.c -o "$tmp/glyphs" -lm
+"$tmp/glyphs" "$tmp/classic" > "$tmp/menu.pixels"
+if [ -n "${REFERENCE_CLASSIC:-}" ]; then
+    "$tmp/unpack" "$REFERENCE_CLASSIC" > "$tmp/original"
+    "$tmp/glyphs" "$tmp/original" > "$tmp/old.pixels"
+    cmp "$tmp/old.pixels" "$tmp/menu.pixels"
+    echo "All 339 Classic glyphs have the original metrics and IA8 pixels."
+fi
+# Golden digest of the 339 shared glyphs decoded from the v1.1.0 SC64 package.
+expected=2a3b556ec471f4cc4f068fab03c0328991ed6c287469931b048a9dde2331e4cb
+test "$(sha256sum "$tmp/menu.pixels" | cut -d' ' -f1)" = "$expected"
+echo "Classic reference checksum OK."
