@@ -2,6 +2,29 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## Stable 1.2.0
+
+[SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.2.0) · 2026-12-18 · [Reproduction](ARTWORK.md#reproduce-v120) · [Workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.2.0/.github/workflows/release-n64ever-stable.yml)
+
+PaPer-DJ confirma que la última compilación funciona en Nintendo 64 con Jumper Pak y Expansion Pak y que ha probado el conversor de Windows. La beta.3 ya resolvía los cortes observados durante la carga de carátulas y los cambios de sección. La beta.4 integra Andén de neón y corrige la geometría japonesa.
+
+| Build | ROM bytes | End of BSS | DragonFS | Changes |
+| --- | ---: | --- | ---: | --- |
+| 1.1.2 | 43,483,136 | 0x8011DA48 | 2,777 | Previous stable |
+| 1.2.0 beta 1 | 43,630,592 | 0x8011F388 | 2,777 | Órbita 64 and MP3 |
+| 1.2.0 beta 2 | 43,630,592 | 0x801201A8 | 2,777 | Z panel and audio scheduling |
+| 1.2.0 beta 3 | 43,630,592 | 0x80120FA8 | 2,777 | WAV64, converter and incremental scans |
+| 1.2.0 beta 4 → 1.2.0 | 45,809,664 | 0x801211A8 | 2,778 | Andén de neón and small Japanese tiles |
+
+The ROM grows by 2,326,528 bytes over 1.1.2. The end of BSS advances by 14,176 bytes over the same base. Peak heap usage and on-console frame rate were not instrumented. The two built-in songs share a single streaming decoder. The external WAV64 reader budgets 8 or 16 KiB for input and 6 KiB for mixing before overhead.
+
+Host checks include 221,400 scroll positions across nine tabs, 164 cover memory/layout cases, 100 alternations between the two built-in tracks, simulated audio timing, SD error recovery, converter tests, 5,340 detail layouts, 40,000 font switches and two matching clean menu builds. The PC previews use the menu's layout and strings with approximate rendering. See HOST-TESTS.txt in the FULL package for the automated run.
+
+| Archivo / File | Identificador visible / Displayed build | SHA-256 |
+| --- | --- | --- |
+| `sc64menu.n64` | `v1.2.0-beta.4-FULL` | `193bffc66eaf8fec26cb64d7a9e3a256f7cbbe088fb07304e7feddbfd4e421ce` |
+| `LNR-Music.exe` | `1.2.0 beta 3` | `b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f` |
+
 ## Stable 1.1.2
 
 **[v1.1.2 · SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.2) · 2026-12-17** · [Source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-source.tar.gz) · [Reproduction](ARTWORK.md#reproduce-v112) · [Workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.2/.github/workflows/release-n64ever-stable.yml)

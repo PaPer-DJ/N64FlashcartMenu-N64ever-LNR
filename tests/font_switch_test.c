@@ -92,7 +92,7 @@ static void check_case(int ram, bool legacy, bool custom, bool oom) {
         for(int i=1;i<=10000;i++){
             settings_action_fired=false;
             toggle_font(&m,NULL);
-            assert(settings_action_fired && saves==i && labels==i);
+            assert(saves==i && m.settings.use_legacy_font==fonts_is_classic());
             assert(m.settings.use_legacy_font==(legacy ^ (i&1)));
             assert(bound==&faces[m.settings.use_legacy_font ? 0 : 1]);
             assert(bound->pt==(m.settings.use_legacy_font ? 15 : 14));

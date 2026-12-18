@@ -23,6 +23,7 @@ static wav64_t sfx_grid_move, sfx_grid_enter, sfx_grid_back, sfx_launch;
 
 static bool sound_initialized = false;
 static bool sfx_enabled       = false;
+static bool sfx_open          = false;
 static bool sfx_grid_loaded   = false;
 static bool grid_sfx_active   = false;
 
@@ -60,13 +61,6 @@ void sound_init_default (void) {
 }
 
 /**
- * @brief Initialize the sound system for MP3 playback.
- */
-void sound_init_mp3_playback (void) {
-    sound_reconfigure(mp3player_get_samplerate());
-}
-
-/**
  * @brief Initialize the sound effects.
  */
 void sound_init_sfx (void) {
@@ -79,11 +73,12 @@ void sound_init_sfx (void) {
     wav64_open(&sfx_setting, "rom:/settings.wav64");
     wav64_open(&sfx_enter,   "rom:/enter.wav64");
     wav64_open(&sfx_error,   "rom:/error.wav64");
+    sfx_open = true;
     sfx_enabled = true;
 }
 
 /**
- * @brief Load grid SFX from ROM; if the user placed files at sd:/menu/sounds/ those override.
+ * @brief Load grid SFX from ROM; if the user placed files at sd:/menu/n64ever/audio/ those override.
  */
 void sound_init_grid_sfx(const char *storage_prefix) {
     wav64_open(&sfx_grid_move,  "rom:/grid_move.wav64");
@@ -126,6 +121,7 @@ static void sound_deinit_grid_sfx(void) {
  */
 void sound_use_sfx(bool state) {
     sfx_enabled = state;
+    sound_set_grid_sfx_enabled(state);
 }
 
 /**
@@ -176,7 +172,8 @@ void sound_play_effect(sound_effect_t sfx) {
 void sound_deinit (void) {
     if (sound_initialized) {
         sound_deinit_grid_sfx();
-        if (sfx_enabled) {
+        if (sfx_open) {
+            sfx_open = false;
             wav64_close(&sfx_cursor);
             wav64_close(&sfx_exit);
             wav64_close(&sfx_setting);
@@ -189,14 +186,63 @@ void sound_deinit (void) {
     }
 }
 
-/**
- * @brief Poll the sound system to process audio playback.
- */
-void sound_poll (void) {
-    if (sound_initialized) {
-        
-        // Check whether one audio buffer is ready, otherwise wait for next
-        // frame to perform mixing.
+/* Cooperative audio scheduling. Only on the main thread and never inside
+ * a mixer callback. The AI fetches a block every ~40 ms. A late frame must
+ * be able to catch up faster than one block per display. Do not mix in a
+ * tight loop if SD throughput or CPU cannot keep up. */
+static bool servicing;
+static unsigned worst_ms, waits, last_service, last_pressure;
+static bool recovering;
+/* If two output periods went by, leave the bus to the current view and
+ * the mixer for about three periods. Visible tiles are still eligible. */
+bool sound_allow_prefetch(void) {
+    if(!recovering) return true;
+    if((unsigned)get_ticks_ms()-last_pressure>=120u) recovering=false;
+    return !recovering;
+}
+void sound_reset_stats(void) { last_service = worst_ms = waits = 0; recovering=false; }
+unsigned sound_max_gap(void) { return worst_ms; }
+unsigned sound_art_waits(void) { return waits; }
+
+static bool pump(unsigned limit) {
+    if (!sound_initialized || servicing || !mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL))
+        return true;
+    servicing = true;
+    unsigned now = (unsigned)get_ticks_ms();
+    if (last_service && now-last_service > worst_ms) worst_ms = now-last_service;
+    if(last_service && now-last_service>=80u) {
+        last_pressure=now;
+        recovering=true;
+    }
+    last_service = now;
+    while (limit-- && audio_can_write()) {
+        short *out = audio_write_begin();
+        mixer_poll(out, audio_get_buffer_length());
+        audio_write_end();
+    }
+    /* Never decode speculative MP3 frames between servicing AI and
+       checking the visible artwork budget. Idle time belongs to bgm_tick. */
+    bool ready = !audio_can_write();
+    servicing = false;
+    return ready;
+}
+
+void sound_checkpoint(void) { pump(1); }
+
+bool sound_before_art(void) {
+    if (pump(2)) return true;
+    ++waits;
+    last_pressure=(unsigned)get_ticks_ms();
+    recovering=true;
+    return false;
+}
+
+void sound_poll(void) {
+    if (!sound_initialized) return;
+    if (mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) pump(2);
+    else {
+        last_service = 0;
+        recovering=false;
         mixer_try_play();
     }
 }

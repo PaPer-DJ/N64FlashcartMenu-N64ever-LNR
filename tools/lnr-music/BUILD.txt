@@ -1,0 +1,13 @@
+LNR Music · v1.2.0 · Windows x64
+Extract Fuentes-LNR-Music.zip. Run from the extracted root under Linux
+with Bash and MinGW-w64 POSIX. The tested build used GCC 14.
+OUT=build/win64 CC=x86_64-w64-mingw32-gcc-posix CXX=x86_64-w64-mingw32-g++-posix bash tools/lnr-music/build.sh win64
+
+Native CLI with C++17
+OUT=build/native bash tools/lnr-music/build.sh
+build/native/lnr-music /path/to/output /path/to/music
+
+Full source and tests
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.2.0/N64ever-LNR-v1.2.0-source.tar.gz
+Tested executable SHA-256
+b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f

@@ -19,7 +19,7 @@
 #include "library.h"
 #include "menu_state.h"
 #include "menu.h"
-#include "mp3_player.h"
+#include "bgm.h"
 #include "png_decoder.h"
 #include "settings.h"
 #include "sound.h"
@@ -149,6 +149,9 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_push(path, MENU_N64EVER_DIRECTORY);            /* <prefix>/menu/n64ever */
     directory_create(path_get(path));
+    path_push(path, "music");
+    directory_create(path_get(path));
+    path_pop(path);
     path_push(path, MENU_FAVORITES_FILE);
     char *favorites_bk_path = strdup(path_get(path));
     path_pop(path);
@@ -269,7 +272,6 @@ static void menu_init (boot_params_t *boot_params) {
 
     sound_use_sfx(menu->settings.soundfx_enabled);
     sound_init_grid_sfx(menu->storage_prefix);
-    sound_set_grid_sfx_enabled(menu->settings.bgm_enabled);
 
     /* path_init's path_push prepends its own '/', so strip any leading slash from
        default_directory — "sd:///" has root "///" != "/" making path_is_root fail. */
@@ -290,6 +292,7 @@ static void menu_init (boot_params_t *boot_params) {
  * @param menu Pointer to the menu structure.
  */
 static void menu_deinit (menu_t *menu) {
+    bgm_suspend();
     rumble_shutdown();
     view_grid_screensaver_end(menu);
     library_deinit();
@@ -388,6 +391,7 @@ void menu_run (boot_params_t *boot_params) {
         surface_t *display = display_try_get();
 
         if (display != NULL) {
+            sound_checkpoint();
             actions_update(menu);
 
             view_t *view = menu_get_view(menu->mode);
@@ -413,6 +417,18 @@ void menu_run (boot_params_t *boot_params) {
                 if ((menu->mode == MENU_MODE_STARTUP && ui_components_background_boot_logo()) ||
                     (menu->next_mode != MENU_MODE_STARTUP && menu->next_mode != MENU_MODE_GAMES_GRID))
                     ui_components_background_release_splash();
+                /* Release music before the manual player, storage operations
+                   and game loaders take the channel or replace the cart image. */
+                switch (menu->next_mode) {
+                    case MENU_MODE_STARTUP: case MENU_MODE_GAMES_GRID: case MENU_MODE_BROWSER:
+                    case MENU_MODE_SETTINGS_EDITOR: case MENU_MODE_CREDITS:
+                    case MENU_MODE_HISTORY: case MENU_MODE_RTC:
+                    case MENU_MODE_FILE_INFO: case MENU_MODE_SYSTEM_INFO:
+                    case MENU_MODE_FLASHCART:
+                        bgm_resume(menu->storage_prefix, &menu->settings);
+                        break;
+                    default: bgm_suspend(); break;
+                }
                 menu->mode = menu->next_mode;
 
                 view_t *next_view = menu_get_view(menu->next_mode);
@@ -425,6 +441,7 @@ void menu_run (boot_params_t *boot_params) {
         }
 
         sound_poll();
+        bgm_tick(menu->storage_prefix, &menu->settings, display == NULL);
 
         png_decoder_poll();
 

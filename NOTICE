@@ -67,3 +67,12 @@ Git blob ca3f613847de62b8da83d2dab500ec391c8fe477.
 See assets/fonts/Atkinson-LICENSE.txt and assets/fonts/Firple-LICENSE.txt
 for copyright notices and SIL Open Font License 1.1 terms. Both files are
 also at the root of the SC64 release ZIP.
+
+N64ever-LNR v1.2.0 stable (2026-12-18)
+This version changes background playback, music settings, navigation,
+library scanning and the gallery. The original synthesized tracks Órbita 64
+and Andén de neón replace the previous background theme. PCM masters are
+under assets/sounds and tools/lnr-music/demo. Previous credits are preserved.
+The Windows LNR Music converter uses libdragon host tools, dr_mp3, dr_wav,
+libsamplerate and VADPCM. See tools/lnr-music/Licencias and the accompanying
+source and license files. See GUIA-1.2.0.md, BUILD-VERSIONS.md and ARTWORK.md.

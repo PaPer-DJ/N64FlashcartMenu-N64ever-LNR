@@ -1312,6 +1312,20 @@ static const char *image_view_key (int context) {
     }
 }
 
+/* Read the whole presentation page with just one directory lookup. */
+void rom_config_get_art(path_t *path, int8_t views[3], int8_t *region) {
+    path_t *p = custom_ini_path(path);
+    ini_t *ini = p ? ini_load(path_get(p)) : NULL;
+    if (p) path_free(p);
+    for (int i=0; i<3; ++i) {
+        int v = ini ? ini_get_int(ini, "presentation", image_view_key(i), -1) : -1;
+        views[i] = grid_image_valid(v) ? v : -1;
+    }
+    int r = ini ? ini_get_int(ini,"","presents_as",0) : 0;
+    *region = (r >= 0 && r <= ROM_PRESENTS_AS_NTSC_J) ? r : 0;
+    if (ini) ini_free(ini);
+}
+
 int rom_config_get_image_view (path_t *path, int context) {
     path_t *p = custom_ini_path(path);
     ini_t *ini = ini_load(path_get(p));

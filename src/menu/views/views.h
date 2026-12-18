@@ -404,6 +404,7 @@ void view_grid_screensaver_end(menu_t *menu);
 
 /** @brief Yield completed grid art before the screensaver or credits. */
 void view_grid_release_boxart(void);
+void view_grid_make_music_room(void);
 
 /**
  * @brief Initialize the link-disc picker (pick a 64DD disc to pair with a ROM).

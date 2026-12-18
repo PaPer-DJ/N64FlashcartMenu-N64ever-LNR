@@ -1,5 +1,17 @@
 # Changelog — N64ever-LNR
 
+## v1.2.0 · Música y nueva navegación / Music and navigation · 2026-12-18
+
+**Estable · SummerCart64 FULL** · [Guía / Guide](GUIA-1.2.0.md) · [Novedades / Release notes](RELEASE-NOTES.md) · [Pruebas / Checks](BUILD-VERSIONS.md#stable-120)
+
+- Dos temas originales en bucle, Andén de neón y Órbita 64. Reproducción externa MP3 y WAV64, listas mixtas, volumen y selección persistentes. LNR Music para Windows x64 incluido y por separado.
+- Panel Z contextual, tres vistas de arte configurables, seis grupos de ajustes y confirmaciones con Cancelar preseleccionado.
+- Lectura incremental de bibliotecas y reutilización del catálogo en la sesión. La carga de carátulas da prioridad al audio. Se mantienen los favoritos y el historial.
+- Pequeño + Cuadrado conserva 5 × 3. Corregida la pérdida de la tercera fila con cajas japonesas verticales en Pequeño. Grande conserva sus dimensiones.
+- PaPer-DJ confirma el menú en Nintendo 64 con ambos Paks y el conversor en Windows. Los identificadores internos de las pruebas se conservan.
+
+**English.** Added two built-in loops, SD music, a standalone and bundled Windows converter, a contextual Z menu, incremental scans and audio-aware cover loading. Fixed small Japanese boxes losing the third row. Both RAM configurations and the Windows converter were tested by PaPer-DJ.
+
 ## v1.1.2 · La ficha de juego / Inspect (2026-12-17)
 
 **Stable · SummerCart64 FULL.** [Español / English](RELEASE-NOTES.md) · [Guía](GUIA-1.1.2.md) · [Checks](BUILD-VERSIONS.md#stable-112)

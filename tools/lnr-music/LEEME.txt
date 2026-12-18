@@ -1,0 +1,59 @@
+LNR Music    ·    Conversor WAV64 para N64ever-LNR    ·    Windows x64
+
+La ventana muestra «1.2.0 beta 3». Es el ejecutable probado e incluido
+en la versión estable 1.2.0. La descarga independiente contiene el mismo archivo.
+
+1. Extrae la carpeta a un sitio donde puedas escribir, por ejemplo el
+   Escritorio. Abre LNR-Music.exe. Es portátil y funciona sin conexión.
+2. Arrastra MP3, WAV o carpetas a la ventana. También puedes soltarlos
+   sobre el propio .exe o usar Elegir canciones y Elegir carpeta.
+3. Pulsa Abrir destino. Por defecto crea una carpeta music junto al
+   programa. Para guardarlo en otro sitio, usa Cambiar destino antes
+   de elegir los temas.
+4. Copia los archivos .wav64 a /menu/n64ever/music/ en la microSD de tu
+   SummerCart64. Colócalos sueltos. Evita crear una carpeta music/music.
+5. En N64ever-LNR 1.2.0 abre Z → L → Sonido y vibración y pon
+   Música de la SD. Para una canción concreta selecciona Repetir una
+   y escógela en Pista. También puedes oírlas en orden o en aleatorio.
+
+Se incluyen las subcarpetas de entrada. Todos los resultados se guardan
+juntos en el destino. Si hay nombres repetidos se añade (2), (3), etc.
+Los originales se conservan. Se sustituyen ciertos símbolos del nombre
+y se acortan los nombres muy largos. Comprueba el resultado de cada archivo
+en la ventana, especialmente si estás convirtiendo varias carpetas.
+
+Usa el original de mayor calidad que tengas. El programa admite MP3 y WAV
+mono o estéreo de 8 a 192 kHz, entre 4.096 muestras de salida y una hora.
+La salida es WAV64 de libdragon, versión 6, VADPCM estéreo a 22.050 Hz,
+sin Huffman. Un tema de tres minutos ocupa unos 4,47 MB en la tarjeta.
+No basta con cambiar la extensión de un WAV. Para MP3 directo en el menú
+el perfil de prueba es 96 kbps CBR, 22.050 Hz y estéreo.
+
+CONVERSIÓN POR LOTES EN WINDOWS
+
+Ejemplo para PowerShell desde la carpeta que contiene el ejecutable
+
+  Start-Process .\LNR-Music.exe -ArgumentList '--out "D:\Salida" "D:\Mi música"' -Wait -PassThru
+
+El modo --out funciona sin ventana. Devuelve 0 si se convierte todo el lote
+y 1 si hay errores. La carpeta de destino va antes que los archivos o carpetas.
+
+ENGLISH
+
+Extract the folder, open LNR-Music.exe and drop MP3 or WAV files or folders
+onto the window. Choose Cambiar destino to set the output location first.
+Abrir destino opens the resulting folder. Default output is music beside the
+app. Copy the WAV64 files directly to /menu/n64ever/music/. Use SD music
+under Z → L → Sound and rumble. Choose Repeat one to select a track.
+The converter leaves your input intact and numbers duplicate names.
+PaPer-DJ tested the Windows x64 converter. The stable package preserves
+the original window title and executable. See Fuentes-LNR-Music.zip.
+
+Código y créditos
+
+Código de LNR Music en tools/lnr-music del paquete de fuentes de la v1.2.0.
+Motor de audio basado en las herramientas de libdragon. Usa dr_wav, dr_mp3,
+libsamplerate y el códec VADPCM. Consulta Licencias y el código adjunto.
+
+SHA-256 · LNR-Music.exe
+b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f

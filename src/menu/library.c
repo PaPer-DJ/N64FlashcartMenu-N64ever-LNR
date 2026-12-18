@@ -5,6 +5,8 @@
  */
 
 #include <libdragon.h>
+#include <fatfs/ff.h>
+#include "sound.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,8 +26,11 @@ void library_init (const char *ini_path) {
     libraries_ini_path = ini_path ? strdup(ini_path) : NULL;
 }
 
+static void cancel_scan(library_t *lib);
+
 void library_free_items (library_t *lib) {
     if (!lib) return;
+    cancel_scan(lib);
     if (lib->items) {
         for (int i = 0; i < lib->count; i++) {
             path_free(lib->items[i].primary_path);
@@ -159,49 +164,100 @@ void library_remove (int i) {
     library_save();
 }
 
-/* Recursive walk callback (see libdragon dir_walk): `fn` is the entry's full path,
-   `dir->d_name` its basename -- the same fields folder_fav_scan() filters on. */
-static int library_scan_cb (const char *fn, dir_t *dir, void *data) {
-    library_t *lib = (library_t *)data;
-    if (lib->count >= LIBRARY_ITEMS_MAX) return DIR_WALK_ABORT;
+/* A single depth-first iterator is shared across tabs. FatFs lets us
+   explicitly close directories on cancel, on error or at the ROM limit.
+   No menu, music or artwork pointers survive in the traversal. */
+typedef struct scan_dir {
+    struct scan_dir *parent;
+    path_t *folder;
+    DIR dir;
+} scan_dir_t;
 
-    path_t *p = path_try_compact(fn);
-    if (!p) return DIR_WALK_ABORT;
-    bool hidden = path_is_hidden(p);
+static struct {
+    library_t *owner;
+    scan_dir_t *top;
+    unsigned capacity;
+    void *reserve;
+} scan;
 
-    if (dir->d_type == DT_DIR) {
-        path_free(p);
-        return hidden ? DIR_WALK_SKIPDIR : DIR_WALK_CONTINUE;
-    }
-
-    bool is_disk = file_has_extensions(dir->d_name, disk_extensions);
-    if (!hidden && (is_disk || file_has_extensions(dir->d_name, n64_rom_extensions))) {
-        bookkeeping_item_t *it = &lib->items[lib->count++];
-        it->primary_path      = p;
-        it->secondary_path    = NULL;
-        it->bookkeeping_type  = is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM;
-        it->game_code[0]      = '\0';
-        it->presents_as       = 0;
-        it->sort_initial      = 0;
-        it->sort_name[0]      = '\0';
-    } else {
-        path_free(p);
-    }
-    return DIR_WALK_CONTINUE;
+static void pop_dir(void) {
+    scan_dir_t *node=scan.top;
+    scan.top=node->parent;
+    f_closedir(&node->dir);
+    path_free(node->folder);
+    free(node);
+}
+static void cancel_scan(library_t *lib) {
+    if (scan.owner!=lib) return;
+    while (scan.top) pop_dir();
+    free(scan.reserve);
+    memset(&scan,0,sizeof(scan));
 }
 
-void library_scan (library_t *lib) {
-    if (!lib || !lib->path) return;
-
-    library_free_items(lib);   /* safe no-op if this is the first scan */
-    lib->items = calloc(LIBRARY_ITEMS_MAX, sizeof(bookkeeping_item_t));
-    if (!lib->items) {
-        debugf("[LIBRARY] Failed to allocate item array for '%s'\n", lib->name);
-        lib->scanned = true;
-        return;
+static bool push_dir(path_t *folder) {
+    if (!folder) return false;
+    scan_dir_t *node=calloc(1,sizeof(*node));
+    if (!node || f_opendir(&node->dir,strip_fs_prefix(path_get(folder)))!=FR_OK) {
+        path_free(folder);
+        free(node);
+        return false;
     }
+    node->folder=folder;
+    node->parent=scan.top;
+    scan.top=node;
+    return true;
+}
 
-    dir_walk(path_get(lib->path), library_scan_cb, lib);
-    lib->scanned = true;
-    debugf("[LIBRARY] scan of '%s' found %d item(s)\n", path_get(lib->path), lib->count);
+static bool store_entry(library_t *lib,path_t *p,bool disk) {
+    if (lib->count==(int)scan.capacity) {
+        unsigned n=scan.capacity+64;
+        if (n>LIBRARY_ITEMS_MAX) n=LIBRARY_ITEMS_MAX;
+        bookkeeping_item_t *grown=realloc(lib->items,n*sizeof(*grown));
+        if (!grown) { path_free(p); return false; }
+        lib->items=grown;
+        scan.capacity=n;
+    }
+    lib->items[lib->count++]=(bookkeeping_item_t){
+        .primary_path=p, .bookkeeping_type=disk?BOOKKEEPING_TYPE_DISK:BOOKKEEPING_TYPE_ROM
+    };
+    return true;
+}
+bool library_scan_step(library_t *lib) {
+    if (!lib || !lib->path || lib->scanned) return true;
+    if (scan.owner!=lib) {
+        if (scan.owner) library_free_items(scan.owner);
+        scan.owner=lib;
+        /* Leave space for the UI, SD and the audio mixer even if
+           importing all 1024 paths on a 4 MiB machine is impossible. */
+        scan.reserve=malloc(64*1024);
+        if (!scan.reserve || !push_dir(path_try_compact(path_get(lib->path)))) goto done;
+    }
+    unsigned start=(unsigned)get_ticks_ms();
+    for (unsigned i=0;scan.top && i<64;++i) {
+        if ((i&7)==0) sound_checkpoint();
+        if (i && (unsigned)get_ticks_ms()-start>=4u) break;
+        FILINFO info;
+        if (f_readdir(&scan.top->dir,&info)!=FR_OK || !info.fname[0]) {
+            pop_dir();
+            continue;
+        }
+        bool folder=info.fattrib&AM_DIR;
+        if (folder && (!strcmp(info.fname,".") || !strcmp(info.fname,".."))) continue;
+        bool disk=!folder && file_has_extensions(info.fname,disk_extensions);
+        if (!folder && !disk && !file_has_extensions(info.fname,n64_rom_extensions)) continue;
+        path_t *p=path_try_child(scan.top->folder,info.fname);
+        if (!p) goto done;
+        if (path_is_hidden(p)) { path_free(p); continue; }
+        if (folder) { push_dir(p); continue; }
+        if (!store_entry(lib,p,disk) || lib->count==LIBRARY_ITEMS_MAX) goto done;
+    }
+    if (scan.top) return false;
+done:
+    cancel_scan(lib);
+    if (lib->items && lib->count>0) {
+        bookkeeping_item_t *smaller=realloc(lib->items,lib->count*sizeof(*smaller));
+        if (smaller) lib->items=smaller;
+    }
+    lib->scanned=true;
+    return true;
 }

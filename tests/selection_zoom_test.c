@@ -13,8 +13,7 @@
 
 typedef struct { settings_t settings; } menu_t;
 bool file_exists(char *path) { return !access(path, F_OK); }
-static int gm_gs_row, sel_fav, move_tick, grid_hue, cap;
-static bool gm_gs_fired;
+static int sel_fav, move_tick, grid_hue, cap;
 static int fav_indices[2] = {0, 1};
 static struct { bool is_disk; } fav_entry_cache[2];
 typedef int component_boxart_t;
@@ -121,7 +120,6 @@ int main(int argc,char **argv) {
     check_prefs(argv[1], &m.settings);
     settings_load(&m.settings);
     assert(m.settings.grid_selection_zoom==GRID_ZOOM_LARGE);
-    const char *names[]={"Normal","Medium","Large","Extra Large"};
     const char *bad[]={NULL,"-1","4","garbage","4294967296"};
     for (unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++) {
         FILE *f=fopen(argv[1],"w"); assert(f);
@@ -132,12 +130,9 @@ int main(int argc,char **argv) {
         assert(m.settings.grid_selection_zoom==GRID_ZOOM_LARGE);
     }
     for (int i=0;i<8;i++) {
-        gm_gs_fired=false;
-        gm_gs_cycle_zoom(&m,(void *)(intptr_t)8);
-        assert(gm_gs_row==8 && gm_gs_fired);
+        adjust_zoom(&m.settings,1);
         unsigned level=(3+i)%4;
-        char s[64]; snprintf(s,sizeof s,"Selection Zoom: %s",names[level]);
-        assert(!strcmp(s,gm_gs_zoom_lbl));
+        assert(m.settings.grid_selection_zoom==level);
         m.settings.grid_selection_zoom=GRID_ZOOM_NORMAL;
         settings_load(&m.settings);
         assert(m.settings.grid_selection_zoom==level && m.settings.grid_large_tiles);

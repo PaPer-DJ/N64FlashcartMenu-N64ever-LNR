@@ -26,6 +26,8 @@ static settings_t init = {
     .show_rom_configuration_files = false,
     .soundfx_enabled = true,
     .bgm_enabled = false,
+    .bgm_source = BGM_NEON,
+    .bgm_volume = 3,
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     .rom_autoload_enabled = false,
     .rom_autoload_path = "",
@@ -95,6 +97,12 @@ void settings_load (settings_t *settings) {
     settings->show_rom_configuration_files = ini_get_bool(ini, "menu", "show_rom_configuration_files", init.show_rom_configuration_files);
     settings->soundfx_enabled = ini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
     settings->bgm_enabled = ini_get_bool(ini, "menu", "bgm_enabled", init.bgm_enabled);
+    int volume = ini_get_int(ini, "menu", "bgm_volume", init.bgm_volume);
+    settings->bgm_volume = volume >= 1 && volume <= 10 ? volume : init.bgm_volume;
+    int source = ini_get_int(ini, "menu", "bgm_source", init.bgm_source);
+    settings->bgm_source = (unsigned)source <= BGM_NEON ? source : init.bgm_source;
+    const char *song = ini_get_string(ini, "menu", "bgm_selected_track", "");
+    snprintf(settings->bgm_track, sizeof(settings->bgm_track), "%s", song);
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     settings->rom_autoload_enabled = ini_get_bool(ini, "menu", "autoload_rom_enabled", init.rom_autoload_enabled);
@@ -167,6 +175,9 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "show_rom_configuration_files", settings->show_rom_configuration_files);
     ini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
+    ini_set_int(ini, "menu", "bgm_source", settings->bgm_source);
+    ini_set_int(ini, "menu", "bgm_volume", settings->bgm_volume);
+    ini_set_string(ini, "menu", "bgm_selected_track", settings->bgm_track);
     ini_set_int(ini, "menu", "rumble_feedback", rumble_checked(settings->rumble_mode));
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     ini_set_bool(ini, "menu", "autoload_rom_enabled", settings->rom_autoload_enabled);

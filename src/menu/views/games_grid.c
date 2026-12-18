@@ -23,6 +23,7 @@
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "hub.h"
 #include "../rumble.h"
 #include "../inspect_card.h"
 #include "../inspect_heading.h"
@@ -48,8 +49,8 @@ static int grid_y0(void) {
 }
 
 /* ---------- Flow (masonry) layout ----------
-   Landscape covers are wide; Japanese covers are vertical, so a row of JP games
-   packs more across.  Orientation comes from the ROM region byte (4th game-code
+   Small tiles always use five columns. Large box rows can pack more
+   Japanese vertical covers across.  Orientation comes from the ROM region byte (4th game-code
    character), so it is known synchronously — no need to wait for the PNG to
    decode, and the layout never reflows once a cover loads. */
 #define G_PADX              8
@@ -59,8 +60,8 @@ static int grid_y0(void) {
 #define LAND_H              74
 #define PORT_W              80      /* Japanese vertical cover cell (taller, narrower) */
 #define PORT_H              112
-/* Filename caption strip ADDED to the bottom of a tile when captions are on (library tabs
-   always; Favorites opt-in) -- disambiguates ROM hacks that share their base game's art.
+/* Filename caption strip ADDED to the bottom of a tile when captions are on (same
+   setting for every tab) -- disambiguates ROM hacks that share their base game's art.
    Its height is measured from the live font at runtime (see caption_box_h), never
    hardcoded: rdpq silently discards a text line that doesn't fit its box. */
 #define CAPTION_PAD         2       /* breathing room between the art edge and the glyphs */
@@ -187,9 +188,7 @@ static bool grid_sig_valid = false;
 static uint32_t last_grid_sig = 0;
 static uint32_t grid_art_clock = 0;
 
-/* "Working..." box shown for one frame before a first-visit library scan runs (the scan
-   itself is a fast in-memory directory walk -- no per-ROM header reads -- but staging it
-   behind a frame avoids an instant freeze on a folder with many entries). */
+/* Show progress while a first visit or explicit rescan yields between SD batches. */
 static bool lib_scan_working = false;
 static int  lib_scan_tab     = -1;
 
@@ -231,7 +230,7 @@ static uint8_t inspect_pulse = 0;    /* brightness breathing */
 
 static bool         grid_sq             = false;
 static bool         grid_large          = false;  /* Tile size: false=Small (default), true=Large */
-static bool         grid_caption_favs   = false;  /* Favorites-tab caption opt-in (library tabs always show it) */
+static bool         grid_caption_favs   = false;  /* common preference, same saved key */
 static int          inspect_fav_i_cached = -1;
 static bool         inspect_spanish;
 static unsigned     inspect_bytes;
@@ -324,58 +323,23 @@ static float   sel_enter_t   = 1.0f; /* 0→1: newly-selected cell growing */
 static bool    grid_more_active      = false;  /* More menu is open */
 static bool    grid_more_from_inspect= false;  /* opened via Z in inspect view */
 static path_t *grid_more_target      = NULL;   /* path of the ROM this menu targets */
-static bool    grid_more_is_fav      = false;  /* is grid_more_target currently a fav? */
+
 static bool    show_metadata         = false;  /* "Game Metadata" art-register panel open */
 
-/* Reopen-after-action flags (same pattern as browser.c grid_settings_action_fired) */
-static bool    gm_fav_fired          = false;
-static bool    gm_gs_fired           = false;
-static int     gm_gs_row             = 0;
-static bool    gm_pa_fired           = false;  /* Presents-As action → reopen submenu */
-static int     gm_pa_row             = 0;
+static hub_t grid_hub;
+static int requested_grid_action;
+
 /* Return-from-Game-settings: reopen the More menu instead of dumping to the grid. */
 static bool    gm_reopen_pending     = false;
 static path_t *gm_reopen_path        = NULL;
-static int     gm_reopen_row         = 0;     /* row to restore when the menu reopens */
-static component_context_menu_t *gm_reopen_submenu = NULL;  /* submenu to re-enter (e.g. Hardware) */
-static int     gm_reopen_subrow      = 0;
-
-/* Dynamic label strings */
-static char    gm_fav_lbl[40]       = "Unfavorite 0/128";
-static char    gm_gs_grid_lbl[28]   = "Grid: Front";
-static char    gm_gs_insp_lbl[28]   = "Inspect: Front";
-static char    gm_gs_load_lbl[28]   = "Load: Front";
-static char    gm_gs_sq_lbl[28]     = "Tile: Square";
-static char    gm_gs_tile_lbl[28]   = "Tile size: Small";
-static char    gm_gs_zoom_lbl[40]    = "Selection Zoom: Large";
-static char    gm_gs_caption_lbl[32] = "Favorites captions: Off";
-/* Per-game "Presents As" labels (override for THIS game) */
-static char    gm_pa_grid_lbl[28]   = "Grid: Default";
-static char    gm_pa_insp_lbl[28]   = "Inspect: Default";
-static char    gm_pa_load_lbl[28]   = "Load: Default";
-static char    gm_autosort_lbl[28]  = "Always sort A-Z: No";
-/* These three blank out (hidden -- see ui_components/context_menu.c's empty-text-is-a-
-   separator convention) on a library tab: sort/clear/always-sort only ever touch the
-   real favorites list, which a library tab isn't. */
-static char    gm_sort_lbl[24]      = "Run Once: Sort A-Z";
-static char    gm_clear_lbl[28]     = "Clear all favorites";
-static char    gm_rescan_lbl[24]    = "";   /* "Rescan library" -- shown only on a library tab */
 
 /* History popup — forward-declared; built by gm_rebuild_history() */
 #define GM_HIST_MAX 20
 static char                 gm_hist_lbuf[GM_HIST_MAX][64];
-static component_context_menu_t gm_hist_cm = {
-    .row_selected = -1,
-    .left_align   = true,
-    .list = {
-        {0},{0},{0},{0},{0},{0},{0},{0},{0},{0},
-        {0},{0},{0},{0},{0},{0},{0},{0},{0},{0},
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
 
 /* History modal (Files-style popup): names in gm_hist_lbuf, bookkeeping indices in
    hist_idx, count in hist_n. */
+static bool history_from_sd;
 static bool show_history  = false;
 static int  hist_sel      = 0;
 static int  hist_scroll   = 0;
@@ -386,123 +350,7 @@ static bool gm_fav_dirty  = false;  /* a History fav/unfav changed bookkeeping; 
                                        deferred until the overlays close (no live churn behind them) */
 #define GM_HIST_VIS 12
 
-/* Forward declarations for action functions referenced in context menus */
-static void gm_launch(menu_t *menu, void *arg);
-static void gm_fav_toggle(menu_t *menu, void *arg);
-static void gm_game_settings(menu_t *menu, void *arg);
-static void gm_file_browser(menu_t *menu, void *arg);
-static void gm_go_to_mode(menu_t *menu, void *arg);
-static void gm_gs_cycle_grid(menu_t *menu, void *arg);
-static void gm_gs_cycle_inspect(menu_t *menu, void *arg);
-static void gm_gs_cycle_load(menu_t *menu, void *arg);
-static void gm_gs_toggle_square(menu_t *menu, void *arg);
-static void gm_gs_toggle_tile(menu_t *menu, void *arg);
-static void gm_gs_cycle_zoom(menu_t *menu, void *arg);
-static void gm_gs_toggle_caption(menu_t *menu, void *arg);
-static void gm_gs_set_region(menu_t *menu, void *arg);
-static void gm_hist_launch(menu_t *menu, void *arg);
-static void gm_open_history(menu_t *menu, void *arg);
 static bool ss_activate(menu_t *menu, int manual_port);
-static void gm_show_metadata(menu_t *menu, void *arg);
-static void gm_set_region(menu_t *menu, void *arg);
-static void gm_pa_cycle_grid(menu_t *menu, void *arg);
-static void gm_pa_cycle_inspect(menu_t *menu, void *arg);
-static void gm_pa_cycle_load(menu_t *menu, void *arg);
-static void gm_pa_reset(menu_t *menu, void *arg);
-static void gm_fav_sort(menu_t *menu, void *arg);
-static void gm_fav_clear(menu_t *menu, void *arg);
-static void gm_fav_toggle_autosort(menu_t *menu, void *arg);
-static void gm_rescan_library(menu_t *menu, void *arg);
-
-/* Hardware submenu */
-static component_context_menu_t gm_hw_cm = { .list = {
-    { .text = "Controller Pak manager", .text_es = "Gestionar Controller Pak", .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_CONTROLLER_PAKFS) },
-    { .text = "Time (RTC) settings", .text_es = "Ajustar el reloj (RTC)",    .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_RTC) },
-    { .text = "Flashcart information", .text_es = "Información del cartucho",  .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_FLASHCART) },
-    { .text = "N64 information", .text_es = "Información de la N64",        .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_SYSTEM_INFO) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* "Extra" submenu — menu-wide settings/info, hardware, and per-game details. */
-static component_context_menu_t gm_extra_cm = { .list = {
-    { .text = "Menu Settings", .text_es = "Ajustes del menú",    .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_SETTINGS_EDITOR) },
-    { .text = "Menu Information", .text_es = "Información del menú", .action = gm_go_to_mode, .arg = (void*)(intptr_t)(MENU_MODE_CREDITS) },
-    { .text = "Hardware", .text_es = "Hardware",         .submenu = &gm_hw_cm },
-    { .text = "Game details", .text_es = "Detalles del juego",     .action = gm_game_settings },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* Global default region for box art — applies to every game without a per-game override
-   (mirrors the per-game "Region art" submenu, but stored in settings). */
-static component_context_menu_t gm_gs_region_cm = { .list = {
-    { .text = "Auto",            .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_AUTO },
-    { .text = "NTSC (American)", .text_es = "NTSC (América)", .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC },
-    { .text = "PAL (European)", .text_es = "PAL (Europa)",  .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_PAL },
-    { .text = "NTSC-J (Japan)", .text_es = "NTSC-J (Japón)",  .action = gm_gs_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC_J },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* Grid settings. Keep the cycling actions' row arguments in sync with this list. */
-static component_context_menu_t gm_gs_cm = { .list = {
-    { .text = gm_gs_grid_lbl, .action = gm_gs_cycle_grid,    .arg = (void*)(intptr_t)0 },  /* row 0 */
-    { .text = gm_gs_insp_lbl, .action = gm_gs_cycle_inspect, .arg = (void*)(intptr_t)1 },  /* row 1 */
-    { .text = gm_gs_load_lbl, .action = gm_gs_cycle_load,    .arg = (void*)(intptr_t)2 },  /* row 2 */
-    { .text = "" },                                              /* row 3 */
-    { .text = "Game art", .text_es = "Imágenes del juego",     .submenu = &gm_gs_region_cm },     /* row 4 (global region default) */
-    { .text = "" },                                              /* row 5 */
-    { .text = gm_gs_sq_lbl,   .action = gm_gs_toggle_square, .arg = (void*)(intptr_t)6 },  /* row 6 */
-    { .text = gm_gs_tile_lbl, .action = gm_gs_toggle_tile,   .arg = (void*)(intptr_t)7 },  /* row 7 (tile size) */
-    { .text = gm_gs_zoom_lbl, .action = gm_gs_cycle_zoom,    .arg = (void*)(intptr_t)8 },  /* row 8 */
-    { .text = "" },
-    { .text = gm_sort_lbl,           .action = gm_fav_sort },
-    { .text = gm_autosort_lbl,       .action = gm_fav_toggle_autosort },
-    { .text = "" },
-    { .text = gm_clear_lbl,          .action = gm_fav_clear },
-    { .text = "" },
-    { .text = gm_gs_caption_lbl, .action = gm_gs_toggle_caption, .arg = (void*)(intptr_t)15 },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* Region-art toggle (which region's box art this game uses) */
-static component_context_menu_t gm_pa_region_cm = { .list = {
-    { .text = "Auto",            .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_AUTO },
-    { .text = "NTSC (American)", .text_es = "NTSC (América)", .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC },
-    { .text = "PAL (European)", .text_es = "PAL (Europa)",  .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_PAL },
-    { .text = "NTSC-J (Japan)", .text_es = "NTSC-J (Japón)",  .action = gm_set_region, .arg = (void*)(uintptr_t)ROM_PRESENTS_AS_NTSC_J },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* Per-game "Presents As": per-game image-view overrides for THIS game, then Region art
-   below Load (with a blank-line separator), matching the global Grid settings layout. */
-static component_context_menu_t gm_pa_cm = { .list = {
-    { .text = gm_pa_grid_lbl, .action = gm_pa_cycle_grid,    .arg = (void*)(intptr_t)0 },  /* row 0 */
-    { .text = gm_pa_insp_lbl, .action = gm_pa_cycle_inspect, .arg = (void*)(intptr_t)1 },  /* row 1 */
-    { .text = gm_pa_load_lbl, .action = gm_pa_cycle_load,    .arg = (void*)(intptr_t)2 },  /* row 2 */
-    { .text = "" },                                                                        /* row 3 */
-    { .text = "Region art", .text_es = "Región de las imágenes",   .submenu = &gm_pa_region_cm },                               /* row 4 */
-    { .text = "" },                                                                        /* row 5 */
-    { .text = "Game Metadata", .text_es = "Datos del juego",     .action = gm_show_metadata },                           /* row 6 */
-    { .text = "" },                                                                        /* row 7 */
-    { .text = "Reset to defaults", .text_es = "Restaurar valores iniciales", .action = gm_pa_reset },                                /* row 8 */
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-
-/* ROM-specific universal More menu */
-static component_context_menu_t gm_more_cm = { .list = {
-    { .text = "Launch", .text_es = "Jugar",           .action = gm_launch },
-    { .text = gm_fav_lbl,         .action = gm_fav_toggle },
-    { .text = gm_rescan_lbl,      .action = gm_rescan_library },   /* blank/hidden off a library tab */
-    { .text = "" },
-    { .text = "Game Look", .text_es = "Imágenes del juego",        .submenu = &gm_pa_cm },
-    { .text = "Grid settings", .text_es = "Ajustes de galería",    .submenu = &gm_gs_cm },   /* + Sort / Clear / Always-sort */
-    { .text = "" },
-    { .text = "Extra",            .submenu = &gm_extra_cm },
-    { .text = "" },
-    { .text = "History", .text_es = "Historial",          .action = gm_open_history },
-    { .text = "File Browser", .text_es = "Explorador",     .action = gm_file_browser },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
 
 /* ------------------------------------------------------------------ */
 /* Release market label for the ROM's destination code. */
@@ -607,10 +455,10 @@ static bool fav_is_portrait(int gi) {
     return gv_is_box && fav_entry_cache[fav_indices[gi]].destination_code == MARKET_JAPANESE;
 }
 
-/* Library tabs always caption their tiles (a pinned folder is typically full of ROM hacks
-   that share one base game's art); the Favorites tab is opt-in via the setting. */
+/* Keep the same density in Favorites and pinned folders. The selected
+   filename is always available below the grid, even with labels off. */
 static bool grid_captions_on(void) {
-    return (grid_tab != 0) || grid_caption_favs;
+    return grid_caption_favs;
 }
 
 /* Measured box heights, indexed by line count. 0 = not measured yet.
@@ -677,15 +525,10 @@ static int grid_rows_that_fit(int tile_h) {
     return n > 0 ? n : 1;
 }
 
-/* Square tiles are 104x104 against Box's 104x74, so they have the headroom for a second
-   caption line; Box tiles don't and stay single-line.
-
-   But only take that second line if it's actually free. Strip height is measured from the
-   live font. On Large square tiles a two-line strip can leave too
-   little room for a second row, halving the grid.
-   Checking rather than assuming keeps this correct for an SD custom.font64 too. */
+/* Small squares use one line to keep all 15 slots. Large squares can use
+   a second line only if the active font still leaves the same number of rows. */
 static int caption_lines(void) {
-    if (!grid_sq) return 1;
+    if (!grid_sq || !grid_large) return 1;
     int base = grid_large ? (LAND_W * 13 / 10) : LAND_W;
     return (grid_rows_that_fit(base + caption_box_h(2))
             >= grid_rows_that_fit(base + caption_box_h(1))) ? 2 : 1;
@@ -694,25 +537,36 @@ static int caption_lines(void) {
 /* Strip height for the active tile shape. */
 static int caption_strip_h(void) { return caption_box_h(caption_lines()); }
 
-/* Flow the favorites (in order) into rows of variable width: landscape covers are
-   wide, Japanese covers are narrow, so JP-heavy rows pack more across and any row
-   that holds a vertical cover grows taller. */
+/* Fit three small rows (including Japanese boxes) between y=52 and y=392.
+   No scale change at all when labels are off. Keep the extra title line
+   inside the available space; use exactly the same geometry for stamps. */
+static int grid_cell_h(int art, int cap) {
+    int h=art+cap;
+    if (!grid_large) {
+        int limit=(GRID_Y1-G_PADY-TILE_AREA_Y0-2*G_GAP)/3;
+        if (h>limit) h=limit;
+    }
+    return h;
+}
+
+/* Only large boxes change column count by region. Small boxes share a
+   column width and bound the height including titles. The blitter preserves
+   the source aspect ratio, even for a regional fallback. */
 static void compute_flow(void) {
     int left  = GRID_X0 + G_PADX;
     int right = GRID_X1 - G_PADX;
     int avail = right - left;
     int x = left, row = 0, rh = 0;
-    /* The caption strip is ADDED to the cell rather than carved out of it, so cover art
-       keeps its designed size when captions are on (at the cost of ~one row per screen). */
+    /* Measure titles once before assigning cells. */
     int cap = grid_captions_on() ? caption_strip_h() : 0;
 
     /* Pass 1: assign tiles to rows, left-aligned */
     for (int gi = 0; gi < fav_count; gi++) {
         bool port = fav_is_portrait(gi);
-        int w = grid_sq ? LAND_W : (port ? PORT_W : LAND_W);
+        int w = grid_large && !grid_sq && port ? PORT_W : LAND_W;
         int h = grid_sq ? LAND_W : (port ? PORT_H : LAND_H);
         if (grid_large) { w = w * 13 / 10; h = h * 13 / 10; }   /* Large tiles: ~30% bigger -> ~one less row */
-        h += cap;   /* after the Large scaling: text doesn't grow with the tile */
+        h = grid_cell_h(h,cap);
         if (x + w > right && x > left) { row++; x = left; rh = 0; }
         if (x == left) row_first[row] = gi;
         row_of[gi] = row; xof[gi] = x; wof[gi] = w; hof[gi] = h;
@@ -957,7 +811,6 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     path_t *p = bk->primary_path;
     if (!p || !path_has_value(p)) return;
 
-
     /* Filename-keyed special-edition match (e.g. OoT Master Quest under the OoT code).
        Computed once here while the path is in hand; cached as a 1-byte index so the
        metadata sites don't need the (large) filename. */
@@ -971,7 +824,9 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
         for (int k = 0; k < 4; k++) {
             char c = bk->game_code[k];
             if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {
-                bk->game_code[0] = '\0'; fav_meta_dirty = true; break;
+                bk->game_code[0] = '\0';
+                if (grid_tab == 0) fav_meta_dirty = true;
+                break;
             }
         }
     }
@@ -984,7 +839,7 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
         memcpy(e->game_code, bk->game_code, 4); e->game_code[4] = '\0';
         if (remap_64dd_code(p, e->game_code)) {       /* fix a cached generic NDDJ */
             memcpy(bk->game_code, e->game_code, 5);   /* persist the real code */
-            fav_meta_dirty = true;
+            if (grid_tab == 0) fav_meta_dirty = true;
         }
         /* Disks are 64DD = Japan-only -> always JP orientation; ROMs use their region byte. */
         e->destination_code = (bk->bookkeeping_type == BOOKKEEPING_TYPE_DISK)
@@ -1025,7 +880,7 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
         apply_presents_as(e, effective_presents_as(menu, bk->presents_as, true));
         e->info_loaded = true;
         memcpy(bk->game_code, e->game_code, 5);   /* cache the resolved code for next boot */
-        fav_meta_dirty = true;
+        if (grid_tab == 0) fav_meta_dirty = true;
         return;
     }
 
@@ -1045,13 +900,13 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     e->info_loaded = true;
 
     memcpy(bk->game_code, e->game_code, 5);   /* cache for next boot */
-    fav_meta_dirty = true;
+    if (grid_tab == 0) fav_meta_dirty = true;
 }
 
 /* Keep the 8 MiB and PNG preflight. Built-in grid sprites on 4 MiB
    always have a native-size decode lane, including under fragmentation. */
 static bool art_can_fit(void) {
-    void *p = memalign(32, 128 * 1024);
+    void *volatile p = memalign(32, 128 * 1024);
     if (!p) return false;
     free(p);
     return true;
@@ -1064,6 +919,7 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
     grid_entry_t *entry = &fav_entry_cache[fav_i];
     if (!entry->grid_view_cached) {
         int override = rom_config_get_image_view(grid_items[fav_i].primary_path, 0);
+        sound_checkpoint();
         entry->grid_view_override =
             (grid_image_valid(override)) ? (int8_t)override : -1;
         entry->grid_view_cached = true;
@@ -1188,6 +1044,12 @@ static void gm_trim_prefetch(void) {
     }
 }
 
+/* Yield offscreen tiles only under memory pressure when opening audio. */
+void view_grid_make_music_room(void) {
+    if (!ss_active && !lib_scan_working && total_rows && sel_fav >= 0 && sel_fav < fav_count)
+        gm_trim_prefetch();
+}
+
 static void maybe_background_load(menu_t *menu) {
     if (ss_active || lib_scan_working || menu->mode != menu->next_mode ||
         grid_more_active || show_history || show_metadata || fav_working ||
@@ -1210,7 +1072,7 @@ static void maybe_background_load(menu_t *menu) {
     /* Let a held direction outrun speculation. Headers, art, and native
        focus preparation share a single unit of work per presented frame. */
     bool speculate = !art_window.blocked && !show_inspect && !move_mode &&
-                     !splash_active && sel_enter_t >= 0.95f;
+                     !splash_active && sel_enter_t >= 0.95f && sound_allow_prefetch();
     const uint32_t frame = ++grid_art_clock;
     int need = -1, priority = speculate ? ART_FAR : ART_AHEAD;
     int info = -1, info_p = ART_AHEAD;
@@ -1275,6 +1137,7 @@ static void maybe_background_load(menu_t *menu) {
     art_window.recheck = false;
     if (show_inspect && priority != ART_FOCUS) return;
     if (info >= 0) {
+        sound_checkpoint();
         load_rom_info_into(&fav_entry_cache[info], info, menu);
         fav_entry_cache[info].info_loaded = true;
         return;
@@ -1321,6 +1184,7 @@ static void maybe_background_load(menu_t *menu) {
             cover_reuse_t reuse = {0};
             if (recycle && can_replace) {
                 rspq_wait();
+                sound_checkpoint();
                 gm_release_tile(victim, compact ? &reuse : NULL);
                 if (recover) gm_release_tile(fi, NULL);
                 /* A single freed native sprite might not restore the 128 KiB
@@ -1342,12 +1206,13 @@ static void maybe_background_load(menu_t *menu) {
         if (optional) art_window.blocked = true;
     }
 
-    if (fav_meta_dirty) {
+    /* A library owns its cached IDs in RAM. Writing favorites here would
+       rewrite an unrelated file for every newly identified shelf. */
+    if (fav_meta_dirty && grid_tab == 0) {
         bookkeeping_save_favorites(&menu->bookkeeping);
         fav_meta_dirty = false;
     }
 }
-
 
 /* Swap two entries by their global index in fav_indices[].
    Updates bookkeeping + all caches so the order is always consistent. */
@@ -1524,8 +1389,10 @@ static void grid_flush_caches(void) {
         if (boxart_cache[i]) { rspq_wait(); break; }
     }
     for (int i = 0; i < FAVORITES_COUNT; i++) {
-        ui_components_boxart_free(boxart_cache[i]);
-        boxart_cache[i] = NULL;
+        if (boxart_cache[i]) {
+            ui_components_boxart_free(boxart_cache[i]);
+            boxart_cache[i] = NULL;
+        }
     }
     memset(fav_entry_cache, 0, sizeof(fav_entry_cache));
     memset(boxart_cache_attempted, 0, sizeof(boxart_cache_attempted));
@@ -1539,13 +1406,15 @@ static void grid_flush_caches(void) {
 static void grid_switch_tab(menu_t *menu, int dir) {
     int lib_n = library_count();
     int count = lib_n > 0 ? lib_n + 1 : 2;
+    sound_checkpoint();
     bool was_favorites = (grid_tab == 0);
     bool was_placeholder = grid_is_placeholder();
 
     if (was_favorites) {
         favorites_saved_sel = sel_fav;
         favorites_saved_scroll = scroll_row;
-        favorites_saved_sig = grid_favorites_signature(menu);
+        favorites_saved_sig = grid_sig_valid && grid_items==menu->bookkeeping.favorite_items
+            ? last_grid_sig : grid_favorites_signature(menu);
         favorites_position_valid = true;
     }
 
@@ -1572,6 +1441,7 @@ static void grid_switch_tab(menu_t *menu, int dir) {
         grid_flush_caches();
     }
 
+    sound_checkpoint();
     if (grid_tab > 0 && lib_n > 0) {
         library_t *lib = library_get(grid_tab - 1);
         if (lib && !lib->scanned) {
@@ -1585,7 +1455,10 @@ static void grid_switch_tab(menu_t *menu, int dir) {
     sel_fav = restore_position ? favorites_saved_sel : 0;
     scroll_row = restore_position ? favorites_saved_scroll : 0;
     refresh_grid(menu);
-    grid_note_signature(menu);
+    if (restore_position) {
+        last_grid_sig=favorites_saved_sig;
+        grid_sig_valid=true;
+    } else grid_note_signature(menu);
 }
 
 static void refresh_grid(menu_t *menu) {
@@ -1676,8 +1549,7 @@ static void draw_tile(int gi, int cx, int cy, int cw, int ch, grid_zoom_t zoom, 
 
     /* Duplicate-art disambiguation: ROM hacks correctly match their base game's art (same
        game code), so several hacks can render as identical tiles -- a filename caption tells
-       them apart. compute_flow() already grew the cell by cap_h, so the art band below is
-       the tile's designed size. Note the hover enlarge inflates inner_h but not cap_h, so
+       them apart. compute_flow() already budgeted for the caption. Note the hover enlarge inflates inner_h but not cap_h, so
        the selection's extra pixels go to the art and the strip stays a constant height. */
     int cap_lines = caption_lines();
     int art_h = inner_h - cap_h;
@@ -1790,6 +1662,7 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
     insp_boxart_fav = fav_i;
     /* A low-memory Inspect still draws the native focused original. */
     int iv_ovr = rom_config_get_image_view(grid_items[fav_i].primary_path, 1);
+    sound_checkpoint();
     int iv = (grid_image_valid(iv_ovr)) ? iv_ovr : (int)menu->settings.image_view_inspect;
     file_image_type_t img_type = ui_components_boxart_view_to_type(iv);
     /* presents_as region only matters for box front; other types aren't region-specific. */
@@ -2073,7 +1946,7 @@ static void draw_inspect(menu_t *menu) {
     int art_x = dlg_x0 + INSPECT_PAD;
     int art_y = dlg_y0 + INSPECT_HEAD_H;
 
-    if (!grid_decoder()) gm_load_inspect_boxart(menu, fav_i);
+    /* Both RAM sizes stage detail artwork after presenting the frame. */
     component_boxart_t *detail = insp_boxart_fav == fav_i ? insp_boxart : NULL;
     component_boxart_t *tile = boxart_cache[fav_i];
     /* Do not change the prefetch, load or free schedule. Only choose which
@@ -2355,27 +2228,6 @@ static void launch_favorite(menu_t *menu, int fav_i, bool direct) {
    Grid More menu helpers and action implementations
    ==================================================================== */
 
-static const char *gm_view_name(grid_image_view_t v) {
-    return grid_image_name(v);
-}
-
-static void gm_gs_update_labels(menu_t *menu) {
-    snprintf(gm_gs_grid_lbl, sizeof(gm_gs_grid_lbl), UI("Grid: %s", "Galería: %s"),    gm_view_name(menu->settings.image_view_grid));
-    snprintf(gm_gs_insp_lbl, sizeof(gm_gs_insp_lbl), UI("Inspect: %s", "Ficha: %s"), gm_view_name(menu->settings.image_view_inspect));
-    snprintf(gm_gs_load_lbl, sizeof(gm_gs_load_lbl), UI("Load: %s", "Carga: %s"),    gm_view_name(menu->settings.image_view_load));
-    snprintf(gm_gs_sq_lbl,   sizeof(gm_gs_sq_lbl),
-             UI("Tile: %s", "Formato: %s"), menu->settings.grid_square_tiles ? UI("Square", "Cuadrado") : UI("Box", "Caja"));
-    snprintf(gm_gs_tile_lbl, sizeof(gm_gs_tile_lbl), UI("Tile size: %s", "Tamaño: %s"),
-             menu->settings.grid_large_tiles ? UI("Large", "Grande") : UI("Small", "Pequeño"));
-    const char *const zoom_names[GRID_ZOOM_COUNT] = {
-        "Normal", UI("Medium", "Medio"), UI("Large", "Grande"), UI("Extra Large", "Extragrande")
-    };
-    snprintf(gm_gs_zoom_lbl, sizeof(gm_gs_zoom_lbl), UI("Selection Zoom: %s", "Zoom de selección: %s"),
-             zoom_names[grid_zoom_checked(menu->settings.grid_selection_zoom)]);
-    snprintf(gm_gs_caption_lbl, sizeof(gm_gs_caption_lbl), UI("Favorites captions: %s", "Títulos en favoritos: %s"),
-             menu->settings.grid_show_captions_favorites ? UI("On", "Sí") : UI("Off", "No"));
-}
-
 static void gm_rebuild_history(menu_t *menu) {
     int n = 0;
     for (int i = 0; i < HISTORY_COUNT && n < GM_HIST_MAX; i++) {
@@ -2390,23 +2242,12 @@ static void gm_rebuild_history(menu_t *menu) {
             strncpy(gm_hist_lbuf[n], name, sizeof(gm_hist_lbuf[n]) - 1);
             gm_hist_lbuf[n][sizeof(gm_hist_lbuf[n]) - 1] = '\0';
         }
-        gm_hist_cm.list[n].text   = gm_hist_lbuf[n];
-        gm_hist_cm.list[n].action = gm_hist_launch;
-        gm_hist_cm.list[n].arg    = (void *)(intptr_t)i;
-        gm_hist_cm.list[n].submenu= NULL;
+
         hist_idx[n] = i;   /* bookkeeping index for the modal popup */
         n++;
     }
     hist_n = n;   /* real history count for the modal (0 = empty) */
-    if (n == 0) {
-        strncpy(gm_hist_lbuf[0], UI("No history", "Sin historial"), sizeof(gm_hist_lbuf[0]) - 1);
-        gm_hist_cm.list[0].text   = gm_hist_lbuf[0];
-        gm_hist_cm.list[0].action = NULL;
-        gm_hist_cm.list[0].arg    = NULL;
-        n = 1;
-    }
-    gm_hist_cm.list[n].text = NULL;
-    ui_components_context_menu_init(&gm_hist_cm);
+
 }
 
 /* Find the favorites-array index of grid_more_target (or -1 if not a favorite). Always
@@ -2458,230 +2299,74 @@ static void gm_invalidate_one_art(int fav_i, bool keep_info) {
     if (!keep_info) fav_entry_cache[fav_i].info_loaded = false;
 }
 
-/* Per-game "Presents As" labels reflect this game's overrides (Default = none). */
-static void gm_pa_update_labels(void) {
-    int g = -1, i = -1, l = -1;
-    if (grid_more_target) {
-        g = rom_config_get_image_view(grid_more_target, 0);
-        i = rom_config_get_image_view(grid_more_target, 1);
-        l = rom_config_get_image_view(grid_more_target, 2);
-    }
-    snprintf(gm_pa_grid_lbl, sizeof(gm_pa_grid_lbl), UI("Grid: %s", "Galería: %s"),    (grid_image_valid(g)) ? gm_view_name(g) : UI("Default", "Por defecto"));
-    snprintf(gm_pa_insp_lbl, sizeof(gm_pa_insp_lbl), UI("Inspect: %s", "Ficha: %s"), (grid_image_valid(i)) ? gm_view_name(i) : UI("Default", "Por defecto"));
-    snprintf(gm_pa_load_lbl, sizeof(gm_pa_load_lbl), UI("Load: %s", "Carga: %s"),    (grid_image_valid(l)) ? gm_view_name(l) : UI("Default", "Por defecto"));
+static hub_context_t grid_actions(void) {
+    return (hub_context_t){
+        .title=UI("Game","Juego"), .count=5, .entries={
+            {UI("Play","Jugar"),UI("You can also press START in the gallery.","También puedes pulsar START en la galería."),HC_PLAY,false},
+            {UI("View details","Ver ficha"),UI("View artwork, release and synopsis.","Consulta la sinopsis y los datos del juego."),HC_INSPECT,false},
+            {grid_hub.fav ? UI("Remove from favorites","Quitar de favoritos"):UI("Add to favorites","Añadir a favoritos"),
+                UI("The game remains on your SD card.","Tu juego se conserva en la tarjeta."),HC_FAV,false},
+            {UI("Game artwork","Carátulas del juego"),UI("Only change artwork for this game.","Cambia las imágenes solo para este juego."),HC_LOOK,true},
+            {UI("Game options","Opciones del juego"),UI("Save type, cheats and game data.","Guardado, trucos y datos de la ROM."),HC_MORE,true}
+        }
+    };
 }
 
-static void gm_update_dynamic_labels(menu_t *menu) {
-    gm_gs_update_labels(menu);
-    gm_pa_update_labels();
-    gm_rebuild_history(menu);
-    if (grid_tab != 0) {
-        /* Library tab: a one-way "Add to Favorites" (see gm_fav_toggle), not the
-           Favorite/Unfavorite toggle -- this tab isn't the favorites list itself. */
-        bool already = (gm_target_fav_index(menu) >= 0);
-        snprintf(gm_fav_lbl, sizeof(gm_fav_lbl), "%s", already ? UI("Already a Favorite", "Ya está en favoritos") : UI("Add to Favorites", "Añadir a favoritos"));
-    } else {
-        /* The toggle is deferred (committed on menu dismiss), so show the count the list WILL
-           have once the pending change applies: +1 for a pending add, -1 for a pending remove,
-           else the current count. */
-        bool cur_fav = (gm_target_fav_index(menu) >= 0);
-        int shown = fav_count + ((grid_more_is_fav && !cur_fav) ? 1 : 0)
-                              - ((!grid_more_is_fav && cur_fav) ? 1 : 0);
-        snprintf(gm_fav_lbl, sizeof(gm_fav_lbl), "%s %d/%d",
-                 grid_more_is_fav ? UI("Unfavorite", "Quitar de favoritos") : UI("Favorite", "Añadir a favoritos"), shown, FAVORITES_COUNT);
-    }
-    if (grid_tab != 0) {
-        /* Favorites-only tools: blank text = the row is skipped/hidden (see
-           ui_components/context_menu.c's empty-text-is-a-separator convention). A
-           library tab is a read-only gallery, not the favorites list. */
-        gm_sort_lbl[0]     = '\0';
-        gm_clear_lbl[0]    = '\0';
-        gm_autosort_lbl[0] = '\0';
-        strncpy(gm_rescan_lbl, UI("Rescan library", "Revisar biblioteca"), sizeof(gm_rescan_lbl) - 1);
-        gm_rescan_lbl[sizeof(gm_rescan_lbl) - 1] = '\0';
-    } else {
-        strncpy(gm_sort_lbl, UI("Run Once: Sort A-Z", "Ordenar A-Z una vez"), sizeof(gm_sort_lbl) - 1);
-        gm_sort_lbl[sizeof(gm_sort_lbl) - 1] = '\0';
-        strncpy(gm_clear_lbl, UI("Clear all favorites", "Borrar favoritos"), sizeof(gm_clear_lbl) - 1);
-        gm_clear_lbl[sizeof(gm_clear_lbl) - 1] = '\0';
-        snprintf(gm_autosort_lbl, sizeof(gm_autosort_lbl), UI("Always sort A-Z: %s", "Ordenar siempre A-Z: %s"),
-                 menu->settings.always_sort_az ? UI("Yes", "Sí") : "No");
-        gm_rescan_lbl[0] = '\0';
-    }
-}
-
-/* Close the More menu and clean up the target path */
 static void gm_close(void) {
-    grid_more_active       = false;
-    grid_more_from_inspect = false;
-    if (grid_more_target) { path_free(grid_more_target); grid_more_target = NULL; }
+    grid_more_active=false;
+    grid_more_from_inspect=false;
+    if(grid_more_target) { path_free(grid_more_target); grid_more_target=NULL; }
 }
 
-/* Open the More menu for the currently selected favorite */
 static void gm_open(menu_t *menu, bool from_inspect) {
-    if (fav_count == 0 || sel_fav < 0 || sel_fav >= fav_count) return;
-    int fav_i = fav_indices[sel_fav];
-    bookkeeping_item_t *bi = &grid_items[fav_i];
-    if (!bi->primary_path) return;
-
-    if (grid_more_target) path_free(grid_more_target);
-    grid_more_target       = path_clone(bi->primary_path);
-    /* On Favorites this is always true (the tile IS a favorite); on a library tab the
-       tile may or may not also be a real favorite, so check rather than assume. */
-    grid_more_is_fav       = (gm_target_fav_index(menu) >= 0);
-    grid_more_from_inspect = from_inspect;
-    grid_more_active       = true;
-
-    gm_update_dynamic_labels(menu);   /* builds "Unfavorite N/128" */
-    ui_components_context_menu_init(&gm_more_cm);
-    ui_components_context_menu_show(&gm_more_cm);
-}
-
-/* ---- Action functions ---- */
-
-static void gm_launch(menu_t *menu, void *arg) {
-    if (!grid_more_target) return;
-    /* Find fav by path or re-add if unfavorited */
-    int fi = -1;
-    for (int k = 0; k < FAVORITES_COUNT; k++) {
-        bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-        if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && f->primary_path &&
-            path_are_match(grid_more_target, f->primary_path)) {
-            fi = k; break;
-        }
-    }
-    if (fi < 0) {
-        /* Was unfavorited — re-add temporarily, then launch */
-        bookkeeping_favorite_add(&menu->bookkeeping, grid_more_target, NULL, BOOKKEEPING_TYPE_ROM);
-        refresh_grid(menu);
-        /* Find the new fav_i */
-        for (int k = 0; k < FAVORITES_COUNT; k++) {
-            bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-            if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && f->primary_path &&
-                path_are_match(grid_more_target, f->primary_path)) {
-                fi = k; break;
-            }
-        }
-    }
-    if (fi < 0) { menu_show_error(menu, UI("ROM not found.", "No se encontró la ROM.")); return; }
+    if(sel_fav<0 || sel_fav>=fav_count) return;
+    int fi=fav_indices[sel_fav];
+    bookkeeping_item_t *it=&grid_items[fi];
+    if(!it->primary_path) return;
     gm_close();
-    show_inspect = false;
-    sound_play_effect(SFX_LAUNCH);
-    launch_favorite(menu, fi, true);
+    grid_more_target=path_clone(it->primary_path);
+    if(!grid_more_target) return;
+    grid_more_active=true;
+    grid_more_from_inspect=from_inspect;
+    grid_entry_t *e=&fav_entry_cache[fi];
+    if(!e->info_loaded) {
+        sound_checkpoint();
+        load_rom_info_into(e,fi,menu);
+        e->info_loaded=true;
+    }
+    game_meta_t meta={0};
+    char title[128], caption[64]="";
+    game_display_name(fi,title,sizeof(title));
+    if(e->game_code[0] && gm_meta_lookup(menu,e->game_code,e->special,&meta)) {
+        const char *date=e->destination_code=='J'?meta.release_jp:e->destination_code=='P'?meta.release_eu:meta.release_us;
+        if(!date || !*date) date=meta.release_us;
+        if(meta.developer) snprintf(caption,sizeof(caption),"%.28s%s%.4s",meta.developer,date&&*date?" / ":"",date?date:"");
+    }
+    hub_begin(&grid_hub,false,meta.title&&*meta.title?meta.title:title,caption,e->game_code);
+    grid_hub.disk=it->bookkeeping_type==BOOKKEEPING_TYPE_DISK;
+    grid_hub.fav=gm_target_fav_index(menu)>=0;
 }
 
-/* DEFERRED favorite toggle: flip the desired-state flag only; the real add/remove is
-   committed by gm_apply_pending_fav() when the menu is dismissed (B). The game must stay
-   put on the grid -- and remain THIS menu's target -- while the menu is open, so an
-   accidental Unfavorite can be undone by pressing Favorite again. (Committing here
-   reflowed the grid and slid the target onto the next game, so the re-press favorited the
-   WRONG game -> the duplicate-favorite bug.) The label shows the resulting count. */
-static void gm_fav_toggle(menu_t *menu, void *arg) {
-    (void)arg;
-    if (!grid_more_target) return;
-    /* Library tab: one-way "Add to Favorites" -- this row never removes an existing
-       favorite from a read-only library tab (see gm_update_dynamic_labels). */
-    if (grid_tab == 0 || !grid_more_is_fav) rumble_favorite();
-    grid_more_is_fav = (grid_tab != 0) ? true : !grid_more_is_fav;
-    gm_update_dynamic_labels(menu);   /* label + count reflect the pending state */
-    gm_fav_fired = true;              /* reopen the menu so the new label shows */
-    sound_play_effect(SFX_SETTING);
-}
-
-/* Commit the deferred favorite state to bookkeeping (called when the More menu is
-   dismissed). Adds or removes only if it actually differs from the current state. */
-static void gm_apply_pending_fav(menu_t *menu) {
-    if (!grid_more_target) return;
-    int fi = gm_target_fav_index(menu);
-    bool currently_fav = (fi >= 0);
-    if (grid_more_is_fav == currently_fav) return;   /* no net change */
-    if (grid_more_is_fav) {
-        bookkeeping_favorite_add(&menu->bookkeeping, grid_more_target, NULL, BOOKKEEPING_TYPE_ROM);
-    } else {
-        cache_compact_after_remove(fi);
-        bookkeeping_favorite_remove(&menu->bookkeeping, fi);
-    }
-    bookkeeping_save(&menu->bookkeeping);
-    refresh_grid(menu);
-    compute_flow();
-    if (sel_fav >= fav_count) sel_fav = (fav_count > 0) ? fav_count - 1 : 0;
-    ensure_visible();
-}
-
-static void gm_game_settings(menu_t *menu, void *arg) {
-    if (!grid_more_target) return;
-    int fi = -1;
-    for (int k = 0; k < FAVORITES_COUNT; k++) {
-        bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-        if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && f->primary_path &&
-            path_are_match(grid_more_target, f->primary_path)) {
-            fi = k; break;
-        }
-    }
-    if (fi < 0) {
-        /* Not currently a fav — add it so load_rom can access the ROM */
-        bookkeeping_favorite_add(&menu->bookkeeping, grid_more_target, NULL, BOOKKEEPING_TYPE_ROM);
-        refresh_grid(menu);
-        for (int k = 0; k < FAVORITES_COUNT; k++) {
-            bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-            if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && f->primary_path &&
-                path_are_match(grid_more_target, f->primary_path)) {
-                fi = k; break;
-            }
-        }
-    }
-    if (fi < 0) { menu_show_error(menu, UI("ROM not found.", "No se encontró la ROM.")); return; }
-    /* Remember to reopen this game's More menu (at the same row) when it closes. */
-    gm_reopen_pending = true;
-    gm_reopen_row     = gm_more_cm.row_selected;
-    gm_reopen_submenu = gm_more_cm.submenu;
-    gm_reopen_subrow  = gm_more_cm.submenu ? gm_more_cm.submenu->row_selected : 0;
-    if (gm_reopen_path) path_free(gm_reopen_path);
-    gm_reopen_path = path_clone(grid_more_target);
+static void gm_remember(void) {
+    if(gm_reopen_path) path_free(gm_reopen_path);
+    gm_reopen_path=grid_more_target;
+    grid_more_target=NULL;
+    gm_reopen_pending=gm_reopen_path!=NULL;
     gm_close();
-    show_inspect = false;
-    menu->load.load_favorite_id = fi;
-    menu->load.load_history_id  = -1;
-    menu->load.load_return_mode = MENU_MODE_GAMES_GRID;
-    menu->load.from_grid        = true;
-    sound_play_effect(SFX_SETTING);
-    menu->next_mode = MENU_MODE_LOAD_ROM;
+    show_inspect=false;
 }
-
-static void gm_file_browser(menu_t *menu, void *arg) {
-    /* Remember to reopen this game's More menu when the browser backs out at root. */
-    if (grid_more_target) {
-        gm_reopen_pending = true;
-        gm_reopen_row     = gm_more_cm.row_selected;
-        gm_reopen_submenu = gm_more_cm.submenu;
-        gm_reopen_subrow  = gm_more_cm.submenu ? gm_more_cm.submenu->row_selected : 0;
-        if (gm_reopen_path) path_free(gm_reopen_path);
-        gm_reopen_path = path_clone(grid_more_target);
-    }
-    gm_close();
-    show_inspect = false;
-    view_browser_open_popup(menu);
-    sound_play_effect(SFX_ENTER);
+void view_grid_invalidate_settings(void) {
+    grid_sig_valid=false;
+    inspect_fav_i_cached=-1;
+    insp_boxart_fav=-1;
 }
-
-static void gm_go_to_mode(menu_t *menu, void *arg) {
-    menu_mode_t m = (menu_mode_t)(intptr_t)arg;
-    /* These sub-views (settings, menu info, hardware) honour load_return_mode and
-       draw over the grid; on exit we return to the grid and reopen this game's More
-       menu so the user lands back in the universal menu, not the file browser. */
-    if (grid_more_target) {
-        gm_reopen_pending = true;
-        gm_reopen_row     = gm_more_cm.row_selected;
-        gm_reopen_submenu = gm_more_cm.submenu;
-        gm_reopen_subrow  = gm_more_cm.submenu ? gm_more_cm.submenu->row_selected : 0;
-        if (gm_reopen_path) path_free(gm_reopen_path);
-        gm_reopen_path = path_clone(grid_more_target);
-    }
-    menu->load.load_return_mode = MENU_MODE_GAMES_GRID;
-    gm_close();
-    show_inspect = false;
-    sound_play_effect(SFX_SETTING);
-    menu->next_mode = m;
+void view_grid_from_browser(int destination) {
+    requested_grid_action=destination;
+    gm_reopen_pending=false;
+    if(gm_reopen_path) { path_free(gm_reopen_path); gm_reopen_path=NULL; }
+}
+cover_work_t *view_grid_preview_work(void) {
+    return &grid_work.draw;
 }
 
 static void gm_hist_launch(menu_t *menu, void *arg) {
@@ -2891,209 +2576,20 @@ static void gm_run_sort_az(menu_t *menu) {
     bookkeeping_save_favorites(bk);
 }
 
-/* Return to the actual invoking row even after new settings are inserted. */
-static void gm_fav_sort(menu_t *menu, void *arg) {
-    (void)menu; (void)arg;
-    gm_gs_row = gm_gs_cm.row_selected;
-    show_confirm_sort = true;   /* the context menu closes; confirm takes over */
-}
-
-static void gm_fav_clear(menu_t *menu, void *arg) {
-    (void)arg;
-    /* Belt-and-braces: never arm the confirm on a library tab (unreachable via the menu
-       anyway -- see gm_clear_lbl -- but this is a destructive op, so check again here). */
-    if (grid_items != menu->bookkeeping.favorite_items) return;
-    gm_gs_row = gm_gs_cm.row_selected;
-    show_confirm_clear = true;
-}
-
-static void gm_fav_toggle_autosort(menu_t *menu, void *arg) {
-    (void)arg;
-    gm_gs_row = gm_gs_cm.row_selected;
-    if (menu->settings.always_sort_az) {
-        /* Turning OFF needs no confirmation. */
-        menu->settings.always_sort_az = false;
-        settings_save(&menu->settings);
-        gm_update_dynamic_labels(menu);
-        gm_gs_fired = true;       /* reopen Grid settings with the updated label */
-        sound_play_effect(SFX_SETTING);
-    } else {
-        /* Turning ON: confirm + recommend disabling custom files. */
-        show_confirm_autosort = true;  /* the context menu closes; confirm takes over */
-    }
-}
-
-/* Re-scan the active library's folder from scratch (the escape hatch for the
-   scan-once-per-boot cache -- e.g. after adding/removing ROMs on the SD card). No-op
-   (and hidden -- see gm_rescan_lbl) off a library tab. */
 static void gm_rescan_library(menu_t *menu, void *arg) {
     (void)arg;
     if (grid_tab == 0) return;
     library_t *lib = library_get(grid_tab - 1);
     if (!lib) return;
-    library_free_items(lib);
-    library_scan(lib);
-    grid_flush_caches();
-    sel_fav = 0;
-    scroll_row = 0;
-    refresh_grid(menu);
-    grid_note_signature(menu);
     gm_close();
+    grid_flush_caches();
+    lib_scan_tab = grid_tab;
+    lib_scan_working = true;
+    grid_items=NULL;
+    grid_items_cap=fav_count=total_rows=0;
+    library_free_items(lib);
     sound_play_effect(SFX_SETTING);
 }
-
-static void gm_gs_cycle_grid(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    menu->settings.image_view_grid =
-        (grid_image_view_t)grid_image_next(menu->settings.image_view_grid, 0);
-    settings_save(&menu->settings);
-    gm_gs_update_labels(menu);
-    gv_is_box = is_box_view(menu->settings.image_view_grid);  /* JP portrait only for box views */
-    gm_invalidate_all_art();   /* reload every visible cover with the new view, live */
-}
-static void gm_gs_cycle_inspect(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    menu->settings.image_view_inspect =
-        (grid_image_view_t)grid_image_next(menu->settings.image_view_inspect, 0);
-    settings_save(&menu->settings);
-    insp_boxart_fav = -1;   /* inspect cover must reload with the new view */
-    gm_gs_update_labels(menu);
-}
-static void gm_gs_cycle_load(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    menu->settings.image_view_load =
-        (grid_image_view_t)grid_image_next(menu->settings.image_view_load, 0);
-    settings_save(&menu->settings);
-    gm_gs_update_labels(menu);
-}
-static void gm_gs_toggle_square(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    menu->settings.grid_square_tiles = !menu->settings.grid_square_tiles;
-    settings_save(&menu->settings);
-    grid_sq = menu->settings.grid_square_tiles;
-    if (grid_decoder()) gm_invalidate_all_art();
-    gm_gs_update_labels(menu);
-}
-/* Tile size Small<->Large. compute_flow reads grid_large every frame, so the grid behind
-   the settings menu re-flows live. Rebuild exact display copies only on Jumper Pak. */
-static void gm_gs_toggle_tile(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    menu->settings.grid_large_tiles = !menu->settings.grid_large_tiles;
-    settings_save(&menu->settings);
-    grid_large = menu->settings.grid_large_tiles;
-    if (grid_decoder()) gm_invalidate_all_art();
-    gm_gs_update_labels(menu);
-}
-/* Only the selected rectangle changes. Keep the base tiles, cached pixels,
-   adjacent rows, scroll position and current focus texture intact. */
-static void gm_gs_cycle_zoom(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    grid_zoom_t level = grid_zoom_checked(menu->settings.grid_selection_zoom);
-    menu->settings.grid_selection_zoom = (grid_zoom_t)((level + 1) % GRID_ZOOM_COUNT);
-    settings_save(&menu->settings);
-    gm_gs_update_labels(menu);
-}
-
-/* Favorites-tab caption opt-in (library tabs always show captions regardless of this). */
-static void gm_gs_toggle_caption(menu_t *menu, void *arg) {
-    gm_gs_row = (int)(intptr_t)arg;
-    gm_gs_fired = true;
-    menu->settings.grid_show_captions_favorites = !menu->settings.grid_show_captions_favorites;
-    settings_save(&menu->settings);
-    grid_caption_favs = menu->settings.grid_show_captions_favorites;
-    gm_gs_update_labels(menu);
-}
-/* Global "Game art" region default. Reopens Grid settings at the Game art row, then
-   re-resolves every tile (box art + portrait/landscape orientation can change). */
-static void gm_gs_set_region(menu_t *menu, void *arg) {
-    gm_gs_row   = 4;            /* the "Game art" row of gm_gs_cm */
-    gm_gs_fired = true;
-    menu->settings.image_region_default = (int)(uintptr_t)arg;
-    settings_save(&menu->settings);
-    for (int i = 0; i < FAVORITES_COUNT; i++) fav_entry_cache[i].info_loaded = false;
-    insp_boxart_fav = -1;      /* inspect cover re-resolves with the new global region */
-    gm_invalidate_all_art();   /* drop covers so they reload with the new region */
-    compute_flow();            /* orientation may flip JP portrait <-> landscape */
-    sound_play_effect(SFX_SETTING);
-}
-
-/* ---- Per-game "Presents As" actions (operate on grid_more_target) ---- */
-
-/* After a per-game override changes, reload just this game's info+art so the grid
-   reflects it at once, and re-flow (region can change portrait/landscape). */
-/* affects_grid: only then do we reload the grid cover (and reflow). Inspect/Load
-   per-game changes don't touch the grid tile, so they must not flash it. */
-static void gm_pa_refresh_target(menu_t *menu, bool affects_grid) {
-    if (affects_grid) {
-        int fav_i = gm_target_grid_index(menu);
-        if (fav_i >= 0) gm_invalidate_one_art(fav_i, true);   /* view-type change: keep info, no disk re-read */
-        compute_flow();
-    }
-    gm_pa_update_labels();
-    gm_pa_fired = true;   /* reopen the Presents-As submenu after the action */
-}
-
-static void gm_set_region(menu_t *menu, void *arg) {
-    gm_pa_row = 4;   /* "Region art" is row 4 of gm_pa_cm (below Load) */
-    if (!grid_more_target) return;
-    rom_presents_as_t presents = (rom_presents_as_t)(uintptr_t)arg;
-    rom_info_t dummy; memset(&dummy, 0, sizeof(dummy));
-    rom_config_override_presents_as(grid_more_target, &dummy, presents);   /* gameconfigs (launch/inspect) */
-    /* Also cache it in favorites.ini so the grid reflects it without reading config,
-       and force the tile to re-apply the override. */
-    int fav_i = gm_target_fav_index(menu);
-    if (fav_i >= 0) {
-        menu->bookkeeping.favorite_items[fav_i].presents_as = (int)presents;
-        bookkeeping_save_favorites(&menu->bookkeeping);
-    }
-    int gi = gm_target_grid_index(menu);
-    if (gi >= 0) fav_entry_cache[gi].info_loaded = false;
-    insp_boxart_fav = -1;               /* region changes box front -> reload inspect cover */
-    gm_pa_refresh_target(menu, true);   /* region affects the grid (box art + orientation) */
-    sound_play_effect(SFX_SETTING);
-}
-
-static void gm_pa_cycle(menu_t *menu, int context, int row) {
-    gm_pa_row = row;
-    if (!grid_more_target) return;
-    int cur  = rom_config_get_image_view(grid_more_target, context);
-    int next = grid_image_next(cur, 1);
-    rom_config_override_image_view(grid_more_target, context, next);
-    if (context == 1) insp_boxart_fav = -1;     /* inspect cover must reload with the new view */
-    gm_pa_refresh_target(menu, context == 0);   /* only the Grid context touches the tile */
-    sound_play_effect(SFX_SETTING);
-}
-static void gm_pa_cycle_grid(menu_t *menu, void *arg)    { gm_pa_cycle(menu, 0, (int)(intptr_t)arg); }
-static void gm_pa_cycle_inspect(menu_t *menu, void *arg) { gm_pa_cycle(menu, 1, (int)(intptr_t)arg); }
-static void gm_pa_cycle_load(menu_t *menu, void *arg)    { gm_pa_cycle(menu, 2, (int)(intptr_t)arg); }
-
-/* Reset all per-game overrides for the selected game back to defaults. */
-static void gm_pa_reset(menu_t *menu, void *arg) {
-    gm_pa_row = 8;   /* the Reset row (Grid/Insp/Load, blank, Region, blank, Meta, blank, Reset) */
-    if (!grid_more_target) return;
-    rom_info_t dummy; memset(&dummy, 0, sizeof(dummy));
-    rom_config_override_presents_as(grid_more_target, &dummy, ROM_PRESENTS_AS_AUTO);
-    rom_config_override_image_view(grid_more_target, 0, -1);
-    rom_config_override_image_view(grid_more_target, 1, -1);
-    rom_config_override_image_view(grid_more_target, 2, -1);
-    int fav_i = gm_target_fav_index(menu);
-    if (fav_i >= 0) {
-        menu->bookkeeping.favorite_items[fav_i].presents_as = 0;   /* AUTO */
-        bookkeeping_save_favorites(&menu->bookkeeping);
-    }
-    int gi = gm_target_grid_index(menu);
-    if (gi >= 0) fav_entry_cache[gi].info_loaded = false;
-    insp_boxart_fav = -1;   /* reset to defaults -> reload inspect cover too */
-    gm_pa_refresh_target(menu, true);
-    sound_play_effect(SFX_SETTING);
-}
-
 
 /* ====================================================================
    "Game Metadata" register — interrogates, for the selected game, which art
@@ -3613,7 +3109,7 @@ static void ss_step(menu_t *menu) {
     for (int i = 0; i < ss_pool_count; i++) {
         if (!ss_pool[i].art) { replace = &ss_pool[i]; break; }
     }
-    if (!replace) return;
+    if (!replace || !sound_before_art()) return;
     const ss_art_entry_t *art = ss_pick(replace->kind);
     if (!art) return; /* All eligible originals are already on screen. */
     if (replace->art) rspq_wait();
@@ -3721,7 +3217,7 @@ static void process_empty_grid(menu_t *menu) {
         if (!bookkeeping_favorites_unavailable()) {
             if (menu->actions.enter) {
                 settings_toggle_language(&menu->settings);
-                gm_gs_update_labels(menu);
+
                 sound_play_effect(SFX_SETTING);
                 return;
             }
@@ -3735,6 +3231,116 @@ static void process_empty_grid(menu_t *menu) {
     if (menu->actions.options) {
         view_browser_open_popup(menu);     /* the shrink-wrapped file popup */
         sound_play_effect(SFX_CURSOR);
+    }
+}
+
+/* The browser can request the same grid actions without taking a pointer
+ * into its file list across a view transition. */
+static void grid_collection_action(menu_t *menu,int cmd) {
+    if(cmd==HC_HISTORY) { history_from_sd=true; gm_open_history(menu,NULL); return; }
+    bool lib=cmd==HC_LIBRARY || cmd==HC_SCAN;
+    int to=lib ? (grid_tab>0?grid_tab:1) : 0;
+    if(grid_tab!=to) grid_switch_tab(menu,to-grid_tab);
+    if(cmd==HC_SCAN && !lib_scan_working) gm_rescan_library(menu,NULL);
+    if(cmd==HC_AUTO) {
+        menu->settings.always_sort_az=!menu->settings.always_sort_az;
+        settings_save(&menu->settings);
+        if(!menu->settings.always_sort_az) return;
+    }
+    if(cmd==HC_SORT || cmd==HC_AUTO) {
+        if(fav_count>1 && grid_items==menu->bookkeeping.favorite_items) {
+            fav_working=true;
+            fav_working_phase=0;
+        }
+    }
+}
+
+static void grid_panel_input(menu_t *menu) {
+    hub_context_t ctx=grid_actions();
+    hub_cmd_t command=hub_input(&grid_hub,menu,&ctx,grid_more_target);
+    if(command==HC_NONE) return;
+    int fi=gm_target_grid_index(menu);
+    switch(command) {
+    case HC_NONE: return;
+    case HC_CLOSE:
+        hub_leave(&grid_hub,menu); gm_close(); return;
+    case HC_LOCAL: {
+        int f=gm_target_fav_index(menu);
+        if(f>=0 && menu->bookkeeping.favorite_items[f].presents_as!=grid_hub.region) {
+            menu->bookkeeping.favorite_items[f].presents_as=grid_hub.region;
+            bookkeeping_save_favorites(&menu->bookkeeping);
+        }
+        if(fi>=0) {
+            grid_items[fi].presents_as=grid_hub.region;
+            gm_invalidate_one_art(fi,false);
+        }
+        inspect_fav_i_cached=-1; insp_boxart_fav=-1;
+        break;
+    }
+    case HC_LAYOUT:
+        grid_sq=menu->settings.grid_square_tiles;
+        grid_large=menu->settings.grid_large_tiles;
+        grid_caption_favs=menu->settings.grid_show_captions_favorites;
+        gv_is_box=is_box_view(menu->settings.image_view_grid);
+        gm_invalidate_all_art();
+        for(int i=0;i<FAVORITES_COUNT;i++) fav_entry_cache[i].info_loaded=false;
+        /* fall through */
+    case HC_UI:
+        inspect_fav_i_cached=-1; insp_boxart_fav=-1;
+        memset(caption_h_cached,0,sizeof(caption_h_cached));
+        break;
+    case HC_FAV: {
+        int f=gm_target_fav_index(menu);
+        if(f>=0) {
+            if(!grid_tab) cache_compact_after_remove(f);
+            bookkeeping_favorite_remove(&menu->bookkeeping,f);
+        } else if(fi>=0) {
+            bookkeeping_item_t *it=&grid_items[fi];
+            bookkeeping_favorite_add(&menu->bookkeeping,it->primary_path,it->secondary_path,it->bookkeeping_type);
+        }
+        rumble_favorite();
+        if(!grid_tab) {
+            gm_close(); show_inspect=false; refresh_grid(menu);
+            grid_note_signature(menu);
+        } else grid_hub.fav=gm_target_fav_index(menu)>=0;
+        break;
+    }
+    case HC_CLEAR:
+        gm_close(); show_inspect=false;
+        gm_reset_all_caches(menu); grid_note_signature(menu);
+        break;
+    case HC_META: if(fi>=0) gm_show_metadata(menu,NULL); break;
+    case HC_SAVE: case HC_TV: case HC_CHEATS:
+    case HC_PLAY: case HC_ROM: case HC_INSPECT:
+        if(fi<0 || sel_fav<0 || sel_fav>=fav_count || fav_indices[sel_fav]!=fi) {
+            gm_close(); show_inspect=false; sound_play_effect(SFX_ERROR); return;
+        }
+        if(command==HC_INSPECT) {
+            gm_close(); show_inspect=true; show_confirm_remove=false; desc_scroll=0;
+            inspect_begin(&inspect_intro,fi);
+            sound_play_effect(SFX_GRID_ENTER);
+        } else {
+            if(command!=HC_PLAY) {
+                view_load_rom_option(command);
+                gm_remember();
+                menu->load.load_return_mode=MENU_MODE_GAMES_GRID;
+                menu->load.from_grid=true;
+            } else { gm_close(); show_inspect=false; }
+            sound_play_effect(command==HC_PLAY?SFX_LAUNCH:SFX_SETTING);
+            launch_favorite(menu,fi,command==HC_PLAY);
+        }
+        break;
+    case HC_HISTORY: history_from_sd=false; gm_open_history(menu,NULL); break;
+    case HC_BROWSER:
+        gm_remember(); view_browser_open_popup(menu); sound_play_effect(SFX_ENTER); break;
+    case HC_EXTERNAL:
+        gm_remember(); menu->load.load_return_mode=MENU_MODE_GAMES_GRID;
+        menu->next_mode=grid_hub.mode; sound_play_effect(SFX_SETTING); break;
+    case HC_LIBRARY: case HC_FAVORITES: case HC_SCAN: case HC_AUTO: case HC_SORT:
+        gm_close(); show_inspect=false;
+        grid_collection_action(menu,command);
+        sound_play_effect(SFX_ENTER); break;
+    default: break;
     }
 }
 
@@ -3804,20 +3410,12 @@ static void process(menu_t *menu) {
 
     /* -------- GAME METADATA register panel (modal) -------- */
     if (show_metadata) {
-        if (menu->actions.back || menu->actions.enter) {
+        if (menu->actions.back || menu->actions.enter || menu->actions.options) {
             show_metadata = false;
-            /* Game Metadata now lives in the Presents As submenu — return there
-               (the gm_pa_fired handler reopens that submenu at gm_pa_row). */
-            if (grid_more_target) {
-                int md_row = 0;
-                for (int i = 0; gm_pa_cm.list[i].text != NULL; i++) {
-                    if (gm_pa_cm.list[i].action == gm_show_metadata) { md_row = i; break; }
-                }
-                grid_more_active = true;
-                gm_update_dynamic_labels(menu);
-                gm_pa_row   = md_row;
-                gm_pa_fired = true;
-            }
+            if(menu->actions.options) gm_close();
+            grid_hub.favorite_count=-1;
+            grid_more_active=grid_more_target!=NULL;
+
             sound_play_effect(SFX_EXIT);
         }
         return;
@@ -3825,7 +3423,7 @@ static void process(menu_t *menu) {
 
     /* -------- HISTORY modal (Files-style popup) -------- */
     if (show_history) {
-        if (hist_n > 0) {
+        if (hist_n > 0 && !menu->actions.options) {
             if (menu->actions.go_up)        { hist_sel = (hist_sel <= 0) ? hist_n - 1 : hist_sel - 1; sound_play_effect(SFX_GRID_MOVE); }
             else if (menu->actions.go_down) { hist_sel = (hist_sel >= hist_n - 1) ? 0 : hist_sel + 1; sound_play_effect(SFX_GRID_MOVE); }
             if (menu->actions.enter) {
@@ -3857,150 +3455,51 @@ static void process(menu_t *menu) {
                 }
                 return;
             }
-            if (hist_b_hold > 0 && hist_b_hold < 20) {   /* short B: back to the menu */
-                hist_b_hold = 0; show_history = false;
-                if (grid_more_target) {
-                    int hr = 0;
-                    for (int i = 0; gm_more_cm.list[i].text != NULL; i++)
-                        if (gm_more_cm.list[i].action == gm_open_history) { hr = i; break; }
-                    grid_more_active = true;
-                    gm_update_dynamic_labels(menu);
-                    ui_components_context_menu_init(&gm_more_cm);
-                    ui_components_context_menu_show(&gm_more_cm);
-                    gm_more_cm.row_selected = hr;
-                }
-                sound_play_effect(SFX_EXIT);
-                return;
-            }
-            hist_b_hold = 0;
-        } else if (menu->actions.back) {
-            show_history = false;
-            if (grid_more_target) {
-                grid_more_active = true;
-                gm_update_dynamic_labels(menu);
-                ui_components_context_menu_init(&gm_more_cm);
-                ui_components_context_menu_show(&gm_more_cm);
-            }
-            sound_play_effect(SFX_EXIT);
-        }
-        return;
-    }
+            bool leave=hist_b_hold>0 && hist_b_hold<20;
+            hist_b_hold=0;
+            if(!leave) return;
+        } else if(!menu->actions.options && !menu->actions.back && !menu->actions.enter) return;
 
-    /* -------- GRID MORE MENU (highest priority, overlays inspect/grid) -------- */
-    if (grid_more_active) {
-        static bool gm_cm_was_active = false;
-        bool gm_cm_active = (gm_more_cm.row_selected >= 0);
-
-        /* Favorites submenu: Sort/Clear confirmations + the blocking sort run take
-           over input while active (the More menu is frozen behind them). */
-        if (show_confirm_sort) {
-            if (menu->actions.enter)     { show_confirm_sort = false; fav_working = true; fav_working_phase = 0; sound_play_effect(SFX_SETTING); }
-            else if (menu->actions.back) { show_confirm_sort = false; gm_gs_fired = true; sound_play_effect(SFX_EXIT); }
-            return;
-        }
-        if (fav_working) {
-            if (fav_working_phase == 0) { fav_working_phase = 1; return; }   /* draw the box first */
-            gm_run_sort_az(menu);
+        hist_b_hold=0; show_history=false;
+        if(gm_fav_dirty) {
+            gm_fav_dirty=false;
             gm_reset_all_caches(menu);
-            fav_working = false;
-            grid_more_active = false;                       /* return to the grid, now sorted */
-            if (grid_more_target) { path_free(grid_more_target); grid_more_target = NULL; }
-            gm_more_cm.row_selected = -1; gm_more_cm.submenu = NULL;
-            sound_play_effect(SFX_ENTER);
-            return;
+            grid_note_signature(menu);
+            int target=gm_target_grid_index(menu);
+            for(int i=0;i<fav_count;i++) if(fav_indices[i]==target) sel_fav=i;
+            if(target<0) { gm_close(); show_inspect=false; }
         }
-        if (show_confirm_clear) {
-            if (menu->actions.enter) {
-                show_confirm_clear = false;
-                bookkeeping_favorite_clear_all(&menu->bookkeeping);
-                gm_reset_all_caches(menu);
-                grid_more_active = false;
-                if (grid_more_target) { path_free(grid_more_target); grid_more_target = NULL; }
-                gm_more_cm.row_selected = -1; gm_more_cm.submenu = NULL;
-                sound_play_effect(SFX_SETTING);
-            } else if (menu->actions.back) {
-                show_confirm_clear = false; gm_gs_fired = true; sound_play_effect(SFX_EXIT);
-            }
-            return;
+        if(history_from_sd) {
+            history_from_sd=false;
+            view_browser_history_return(menu,!menu->actions.options);
+        } else {
+            if(menu->actions.options) gm_close();
+            grid_hub.favorite_count=-1;
+            grid_more_active=grid_more_target!=NULL;
+            grid_hub.fav=gm_target_fav_index(menu)>=0;
         }
-        if (show_confirm_autosort) {
-            if (menu->actions.enter) {
-                show_confirm_autosort = false;
-                menu->settings.always_sort_az = true;
-                settings_save(&menu->settings);
-                gm_update_dynamic_labels(menu);
-                fav_working = true; fav_working_phase = 0;   /* sort now (and on every entry) */
-                sound_play_effect(SFX_SETTING);
-            } else if (menu->actions.back) {
-                show_confirm_autosort = false; gm_gs_fired = true; sound_play_effect(SFX_EXIT);
-            }
-            return;
-        }
-
-        /* Reopen grid-settings submenu at saved row after a cycle action (or a
-           cancelled favorites confirm — Sort / Clear / Always-sort live here now). */
-        if (gm_gs_fired) {
-            gm_gs_fired = false;
-            int gs_parent_row = 0;
-            for (int i = 0; gm_more_cm.list[i].text != NULL; i++) {
-                if (gm_more_cm.list[i].submenu == &gm_gs_cm) { gs_parent_row = i; break; }
-            }
-            ui_components_context_menu_show(&gm_more_cm);
-            gm_more_cm.row_selected = gs_parent_row;
-            gm_more_cm.submenu = &gm_gs_cm;
-            gm_gs_cm.row_selected = gm_gs_row;
-            gm_gs_cm.parent = &gm_more_cm;
-            gm_cm_active = true;
-        }
-        /* Reopen the Presents-As submenu at the saved row after an override change */
-        if (gm_pa_fired) {
-            gm_pa_fired = false;
-            int pa_parent_row = 0;
-            for (int i = 0; gm_more_cm.list[i].text != NULL; i++) {
-                if (gm_more_cm.list[i].submenu == &gm_pa_cm) { pa_parent_row = i; break; }
-            }
-            ui_components_context_menu_show(&gm_more_cm);
-            gm_more_cm.row_selected = pa_parent_row;
-            gm_more_cm.submenu = &gm_pa_cm;
-            gm_pa_cm.row_selected = gm_pa_row;
-            gm_pa_cm.parent = &gm_more_cm;
-            gm_cm_active = true;
-        }
-        /* Reopen More menu after fav toggle, keeping the cursor on the fav row. */
-        if (gm_fav_fired) {
-            gm_fav_fired = false;
-            int fav_row = 0;
-            for (int i = 0; gm_more_cm.list[i].text != NULL; i++) {
-                if (gm_more_cm.list[i].action == gm_fav_toggle) { fav_row = i; break; }
-            }
-            ui_components_context_menu_show(&gm_more_cm);
-            gm_more_cm.row_selected = fav_row;
-            gm_cm_active = true;
-        }
-
-        if (!gm_cm_active && gm_cm_was_active) {
-            /* More menu dismissed (B pressed without selecting) — commit any deferred
-               favorite change now, then return to wherever we came from. */
-            gm_apply_pending_fav(menu);
-            grid_more_active = false;
-            if (grid_more_target) { path_free(grid_more_target); grid_more_target = NULL; }
-            /* show_inspect stays as it was (grid_more_from_inspect keeps inspect visible) */
-        }
-        gm_cm_was_active = gm_cm_active;
-
-        if (gm_cm_active) {
-            ui_components_context_menu_process(menu, &gm_more_cm);
-        }
+        sound_play_effect(SFX_EXIT);
         return;
     }
 
-    /* -------- Library scan staging: the "Working..." box was drawn last frame; run the
-       (fast, in-memory, no-header-reads) scan now and land on the new tab. -------- */
+    if (fav_working) {
+        if(!fav_working_phase++) return;
+        gm_run_sort_az(menu);
+        gm_reset_all_caches(menu);
+        grid_note_signature(menu);
+        fav_working=false;
+        sound_play_effect(SFX_ENTER);
+        return;
+    }
+    if(grid_more_active) { grid_panel_input(menu); return; }
+
+    /* The old cache was drained once when leaving the previous owner.
+       Yield every slice to the mixer and the display. */
     if (lib_scan_working) {
         library_t *lib = library_get(lib_scan_tab - 1);
-        if (lib) library_scan(lib);
+        if (lib && !library_scan_step(lib)) return;
         lib_scan_working = false;
-        grid_flush_caches();
+        sound_checkpoint();
         sel_fav = 0;
         scroll_row = 0;
         refresh_grid(menu);
@@ -4387,6 +3886,20 @@ static void draw_shelves(menu_t *menu) {
 }
 
 static void draw(menu_t *menu, surface_t *d) {
+    if(grid_more_active || fav_working) {
+        if(!fav_working) hub_prepare(&grid_hub,menu);
+        rdpq_attach(d,NULL);
+        if(fav_working) {
+            ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
+            ui_components_messagebox_draw(UI("Sorting favorites...","Ordenando favoritos..."));
+        } else {
+            hub_context_t ctx=grid_actions();
+            component_boxart_t *art=sel_fav>=0 && sel_fav<fav_count ? boxart_cache[fav_indices[sel_fav]]:NULL;
+            hub_draw(&grid_hub,menu,&ctx,art);
+        }
+        rdpq_detach_show();
+        return;
+    }
     rdpq_attach(d, NULL);
     ui_components_background_draw();
 
@@ -4421,67 +3934,7 @@ static void draw(menu_t *menu, surface_t *d) {
         draw_history_panel(menu);
     } else if (show_metadata) {
         draw_metadata_panel(menu);
-    } else if (grid_more_active) {
-        /* Draw inspect behind the More menu if it was open when More was triggered */
-        if (grid_more_from_inspect && show_inspect) {
-            draw_inspect(menu);
-        }
-        /* Draw the More menu context popup on top */
-        ui_components_context_menu_draw(&gm_more_cm);
-        /* Favorites submenu confirmations / progress on top of the menu */
-        if (show_confirm_sort) {
-            ui_components_messagebox_draw(
-                UI(
-                   "Sort favorites A-Z?\n"
-                "This reorders all favorites\n"
-                "and cannot be undone.\n\n"
-                "A: Yes, B: Back",
-                   "¿Ordenar los favoritos de la A a la Z?\n"
-                "Se cambiará el orden de todos los favoritos.\n"
-                "Esta acción es irreversible.\n\n"
-                "A: Sí, B: Volver")
-            );
-        } else if (show_confirm_clear) {
-            ui_components_messagebox_draw(
-                UI(
-                   "Clear ALL favorites?\n"
-                "This cannot be undone.\n\n"
-                "A: Yes, B: Back",
-                   "¿Borrar TODOS los favoritos?\n"
-                "Esta acción es irreversible.\n\n"
-                "A: Sí, B: Volver")
-            );
-        } else if (show_confirm_autosort) {
-            ui_components_messagebox_draw(
-                UI(
-                   "Always sort A-Z?\n"
-                "\n"
-                "On a large library the first launch after\n"
-                "this -- and any launch after adding games --\n"
-                "takes a few extra seconds (game names are\n"
-                "read once, then cached). Later launches stay\n"
-                "fast, and favoriting a folder is slower too.\n"
-                "\n"
-                "Tip: turn OFF 'Use Custom Files' first\n"
-                "(custom files make sorting slower).\n"
-                "\n"
-                "A: Yes, B: Back",
-                   "¿Ordenar siempre de la A a la Z?\n"
-                "\n"
-                "Al activar esta opción y después de añadir\n"
-                "juegos, el primer arranque puede tardar un\n"
-                "poco más. Los nombres se guardan en memoria\n"
-                "para acelerar los siguientes arranques.\n"
-                "Añadir una carpeta también llevará más tiempo.\n"
-                "\n"
-                "Para acelerar la ordenación, desactiva\n"
-                "la opción de archivos propios.\n"
-                "\n"
-                "A: Sí, B: Volver")
-            );
-        } else if (fav_working) {
-            ui_components_messagebox_draw(UI("Sorting favorites...\n\nB: Cancel", "Ordenando favoritos...\n\nB: Cancelar"));
-        }
+
     } else if (show_inspect) {
         draw_inspect(menu);
         if (show_confirm_remove) {
@@ -4564,6 +4017,9 @@ static void draw(menu_t *menu, surface_t *d) {
    Caller must have already called rdpq_attach(). */
 void view_games_grid_draw_background(menu_t *menu, surface_t *display) {
     (void)display;
+    /* The SD browser can remove a pinned library or invalidate cached artwork.
+     * Do not dereference its old indices until the grid is rebuilt. */
+    if(!grid_sig_valid) { ui_components_background_draw(); return; }
     compute_flow();
     ensure_visible();
     ui_components_background_draw();
@@ -4737,11 +4193,8 @@ void view_games_grid_init(menu_t *menu) {
     show_history           = false;
     hist_b_hold            = 0;
     gm_fav_dirty           = false;   /* grid re-inits fresh from bookkeeping here, so clear any pending defer */
-    gm_fav_fired           = false;
-    gm_gs_fired            = false;
-    gm_pa_fired            = false;
+
     if (grid_more_target) { path_free(grid_more_target); grid_more_target = NULL; }
-    gm_gs_update_labels(menu);
 
     move_mode            = false;
     b_held_frames        = 0;
@@ -4822,37 +4275,23 @@ void view_games_grid_init(menu_t *menu) {
 
     /* Returning from Game settings — reopen this game's More menu instead of the
        bare grid. */
-    if (gm_reopen_pending) {
-        gm_reopen_pending = false;
-        if (grid_more_target) path_free(grid_more_target);
-        grid_more_target = gm_reopen_path; gm_reopen_path = NULL;
-        if (grid_more_target) {
-            grid_more_is_fav = (gm_target_fav_index(menu) >= 0);
-            /* Point the grid cursor at this game so it sits behind the menu. */
-            int gti = gm_target_grid_index(menu);
-            for (int gi = 0; gi < fav_count; gi++) {
-                if (fav_indices[gi] == gti) { sel_fav = gi; break; }
-            }
-            ensure_visible();
-            strncpy(gm_fav_lbl, grid_more_is_fav ? UI("Unfavorite", "Quitar de favoritos") : UI("Favorite", "Añadir a favoritos"), sizeof(gm_fav_lbl) - 1);
-            gm_fav_lbl[sizeof(gm_fav_lbl) - 1] = '\0';
-            grid_more_from_inspect = false;
-            grid_more_active = true;
-            gm_update_dynamic_labels(menu);
-            ui_components_context_menu_init(&gm_more_cm);
-            ui_components_context_menu_show(&gm_more_cm);
-            /* Restore the row the user launched the sub-view from, and re-enter the
-               submenu (e.g. Hardware) if it was open. */
-            if (gm_reopen_row > 0 && gm_reopen_row < gm_more_cm.row_count) {
-                gm_more_cm.row_selected = gm_reopen_row;
-            }
-            if (gm_reopen_submenu) {
-                gm_more_cm.submenu = gm_reopen_submenu;
-                gm_reopen_submenu->parent = &gm_more_cm;
-                gm_reopen_submenu->row_selected = gm_reopen_subrow;
-                gm_reopen_submenu = NULL;
-            }
+    if(gm_reopen_pending) {
+        gm_reopen_pending=false;
+        grid_more_target=gm_reopen_path; gm_reopen_path=NULL;
+        int target=gm_target_grid_index(menu);
+        grid_more_active=false;
+        for(int i=0;i<fav_count;i++) if(fav_indices[i]==target) {
+            sel_fav=i; ensure_visible(); grid_more_active=true;
+            grid_hub.fav=gm_target_fav_index(menu)>=0;
+            hub_resume(&grid_hub);
+            break;
         }
+        if(!grid_more_active) gm_close();
+    }
+    if(requested_grid_action) {
+        int cmd=requested_grid_action;
+        requested_grid_action=0;
+        grid_collection_action(menu,cmd);
     }
 
     sel_enter_t  = 1.0f;
@@ -4891,14 +4330,17 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
     sel_enter_t += 0.19f;   /* halved from 0.38 so the grow takes the same time at 60fps */
     if (sel_enter_t > 1.0f) sel_enter_t = 1.0f;
 
-    if (grid_decoder() && fav_count > 0 && !ss_active && !lib_scan_working) {
+    if (!grid_more_active && grid_decoder() && fav_count > 0 && !ss_active && !lib_scan_working) {
         /* Only the legacy uncaptioned tile has to carve the caption out
            of the photo. The shared stamps update only on a layout change. */
-        int cap = grid_captions_on() ? 0 : caption_box_h(1);
+        int caption = grid_captions_on() ? caption_strip_h() : 0;
+        int cap = caption ? 0 : caption_box_h(1);
         int k = grid_large ? 13 : 10;
-        int w = LAND_W*k/10, h = (grid_sq ? LAND_W : LAND_H)*k/10 - cap;
+        int w = LAND_W*k/10;
+        int h = grid_cell_h((grid_sq ? LAND_W : LAND_H)*k/10,caption)-caption-cap;
         ui_components_prepare_grid_cart(&grid_work, sizeof(grid_work), w, h,
-            grid_sq ? w : PORT_W*k/10, grid_sq ? h : PORT_H*k/10 - cap);
+            grid_sq || !grid_large ? w : PORT_W*k/10,
+            grid_sq ? h : grid_cell_h(PORT_H*k/10,caption)-caption-cap);
     }
     draw(menu, display);
     if (!splash_active) ui_components_background_release_splash();
@@ -4909,7 +4351,26 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
             menu->next_mode == MENU_MODE_LOAD_DISK) gm_free_inspect_boxart();
         gm_trim_prefetch();
     }
-    if (grid_decoder() && !ss_active && !lib_scan_working && show_inspect &&
+    if (menu->mode != menu->next_mode || ss_active || fav_working) return;
+    if(grid_more_active) {
+        /* After preview mode borrowed the focus lane or settings invalidated
+           the visible tile, only rebuild the single selected game. */
+        if(grid_hub.page!=H_GAME || grid_hub.confirm || sel_fav<0 || sel_fav>=fav_count) return;
+        int fi=fav_indices[sel_fav];
+        if(!sound_before_art()) return;
+        if(!fav_entry_cache[fi].info_loaded) {
+            load_rom_info_into(&fav_entry_cache[fi],fi,menu);
+            fav_entry_cache[fi].info_loaded=true;
+        } else if(!boxart_cache[fi] && !boxart_cache_attempted[fi] && !fav_entry_cache[fi].retry_frames &&
+                  fav_entry_cache[fi].game_code[0]) {
+            cover_reuse_t reuse={0};
+            gm_load_boxart(menu,sel_fav,&reuse,false);
+            free(reuse.pixels);
+        } else if(grid_decoder()) ui_components_boxart_prepare_focus(boxart_cache[fi],grid_decoder());
+        return;
+    }
+    if(!sound_before_art()) return;
+    if (!ss_active && !lib_scan_working && show_inspect &&
         !grid_more_active && sel_fav >= 0 && sel_fav < fav_count &&
         insp_boxart_fav != fav_indices[sel_fav]) {
         gm_load_inspect_boxart(menu, fav_indices[sel_fav]);

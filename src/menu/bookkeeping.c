@@ -10,6 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bookkeeping.h"
+#ifdef N64
+#include "sound.h"
+#endif
 #include "utils/fs.h"
 
 static char *favorites_path, *history_path, *legacy_path;
@@ -265,6 +268,9 @@ static bool write_string(FILE *f, int i, const char *key, const char *value) {
 static bool write_list(FILE *f, const bookkeeping_item_t *items, int count, const char *group) {
     if (fprintf(f, "[%s]\n", group) < 0) return false;
     for (int i = 0; i < count; ++i) {
+#ifdef N64
+        if ((i & 15) == 0) sound_checkpoint();
+#endif
         const bookkeeping_item_t *it = &items[i];
         if (it->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
         if (!path_has_value(it->primary_path)) return false;

@@ -55,6 +55,8 @@ SRCS = \
 	menu/hdmi.c \
 	menu/library.c \
 	menu/menu.c \
+	menu/bgm.c \
+	menu/music_stream.c \
 	menu/mp3_player.c \
 	menu/path.c \
 	menu/png_decoder.c \
@@ -189,7 +191,11 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(BOXART_SPRITES) \
-	$(FILESYSTEM_DIR)/screensaver.idx
+	$(FILESYSTEM_DIR)/screensaver.idx $(FILESYSTEM_DIR)/01-Anden-de-neon.wav64
+
+$(FILESYSTEM_DIR)/01-Anden-de-neon.wav64: tools/lnr-music/demo/01-Anden-de-neon.wav
+	@mkdir -p $(FILESYSTEM_DIR)
+	@$(N64_AUDIOCONV) --wav-compress 1 --wav-loop true -o $(FILESYSTEM_DIR) "$<"
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second

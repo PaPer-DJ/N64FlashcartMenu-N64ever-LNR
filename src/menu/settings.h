@@ -9,6 +9,12 @@
 
 #include "ui_language.h"
 
+/* Keep the beta 1-3 INI values. The UI order is independent of these IDs. */
+typedef enum { BGM_ORBIT=0, BGM_ORDER=1, BGM_SHUFFLE=2, BGM_SINGLE=3, BGM_NEON=4 } bgm_source_t;
+static inline int bgm_is_sd(unsigned source) {
+    return source >= BGM_ORDER && source <= BGM_SINGLE;
+}
+
 
 /**
  * @brief Which image type is shown in Grid, Inspect popup, and Load screen.
@@ -115,6 +121,9 @@ typedef struct {
 
     /** @brief Enable Background music */
     bool bgm_enabled;
+    unsigned char bgm_source;
+    unsigned char bgm_volume; /* tenths, independent of sound effects */
+    char bgm_track[256];      /* basename only. No path and no list of songs in RAM. */
 
     /** @brief Enable Sound effects within the menu */
     bool soundfx_enabled;

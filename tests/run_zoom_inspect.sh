@@ -8,10 +8,7 @@ extract() { sed -n "/^$1(.*) {/,/^}/p" "$grid"; }
 sed -nE '/^#define (GRID_[XY][01]|INSPECT_[A-Z0-9_]+|CELL_[A-Z_]+|GLOW_OUTER|TEXT_LINES_MAX|CAPTION_PAD|LAND_[WH]|PORT_[WH]) +/p' "$grid" > "$tmp/geometry.inc"
 extract 'static int grid_y0' >> "$tmp/geometry.inc"
 (
-  sed -n '/^static char *gm_gs_.*lbl\[/p' "$grid"
-  extract 'static const char \*gm_view_name'
-  extract 'static void gm_gs_update_labels'
-  extract 'static void gm_gs_cycle_zoom'
+  sed -n '/^static void adjust_zoom(/,/^}/p' src/menu/views/settings_editor.c
   extract 'static int zoom_origin'
   extract 'static void draw_tile'
 ) > "$tmp/selection.inc"

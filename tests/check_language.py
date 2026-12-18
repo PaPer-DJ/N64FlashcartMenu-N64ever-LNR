@@ -30,5 +30,9 @@ for f in files:
                 assert bool(en)==bool(es) and len(es)<=54, ctx
                 labels += 1
             pairs.add((en,es))
-assert labels>70 and len(pairs)>330
+# The hub builds its entries dynamically using UI() instead of .text_es.
+hub=Path("src/menu/views/settings_editor.c").read_text()
+rows=len(re.findall(r"(?m)^\s*(?:OPT|GO|CMD|ADD)\(",hub))
+assert labels>=30 and rows>=45 and len(pairs)>550
+print(f"Shared panel: {rows} dynamic rows checked with UI() pairs.")
 print(f"EN/ES: {len(pairs)} distinct literal pairs, {labels} bilingual static entries. Printf arguments and controller prefixes OK.")

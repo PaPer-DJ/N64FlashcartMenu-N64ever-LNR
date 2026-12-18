@@ -1,48 +1,26 @@
-N64ever-LNR v1.1.2 estable · FULL · SummerCart64 · 17/12/2026
-PaPer-DJ / LaNaveRETRO · Probada en Nintendo 64 con Jumper Pak y Expansion Pak
+N64ever-LNR v1.2.0 FULL · LaNaveRETRO · 18/12/2026
+SummerCart64 · Jumper Pak y Expansion Pak
 
-INSTALACIÓN
+1. Apaga la consola. Guarda el antiguo sc64menu.n64, la carpeta menu y las partidas.
+2. Copia únicamente sc64menu.n64 a la raíz de la microSD. Conserva la carpeta menu.
+3. Pulsa un botón para salir del inicio. Si no hay juegos, A cambia el idioma.
+   Z abre el explorador. Mantén B sobre un juego y vuelve con START.
+4. En la galería abre Z → L → Sonido y vibración → Música. Desde Apagada, A
+   recorre Andén de neón, Órbita 64, Música de la SD y Apagada.
+5. Arrastra MP3 o WAV a Conversor-Windows/LNR-Music.exe en el PC. Copia los
+   WAV64 resultantes en /menu/n64ever/music/ sin subcarpetas.
 
-Con la N64 apagada, guardad una copia de sc64menu.n64, de la carpeta menu/
-y de las partidas. Sustituid únicamente sc64menu.n64 en la raíz de la
-microSD. No hace falta copiar las previas ni los demás archivos del ZIP.
-Para volver a la versión anterior, restaurad vuestro sc64menu.n64.
+GUIA-1.2.0.md contiene las instrucciones completas. Para volver a la versión
+anterior, apaga la consola y recupera el archivo del menú guardado.
 
-En Extra → Información del menú veréis v1.1.2-beta.1-FULL. Hemos publicado
-la misma ROM probada en consola. Si ya tenéis esa beta, estáis al día.
+Power off, back up your previous menu, settings and saves. Replace only
+sc64menu.n64 at the microSD root. From the gallery press Z then L and open
+Sound and rumble → Music. Drop MP3 or WAV files onto the Windows converter
+and copy the converted tracks to /menu/n64ever/music/. See GUIA-1.2.0.md.
 
-¡PROBAD LA FICHA CON GOLDENEYE 007!
-
-En la galería pulsad A. Con los ajustes de serie veréis la caja 3D medio
-segundo y después la portada frontal. El texto y los controles están
-disponibles desde el primer momento. Cambiad de juego con la cruceta y
-pulsad B para volver o A para jugar. C arriba y C abajo desplazan los textos
-largos. El cambio funciona igual con ambos Pak.
-
-En Z → Extra → Ajustes del menú podéis cambiar el idioma y la fuente.
-La carpeta screenshots/v1.1.2 contiene cuatro simulaciones a 640 × 480 con las
-fuentes Classic y Atkinson.
-
-Los nombres de archivo en japonés pueden requerir la fuente completa.
-Con Expansion Pak, guardad antes una copia de menu/custom.font64 si existe
-y copiad Opcional/Classic-JP.font64 con ese nombre. Tiene prioridad sobre
-las dos fuentes integradas. Retiradla con la consola apagada para volver.
-
-Más detalles en GUIA-1.1.2.md. Pruebas en HOST-TESTS.txt.
-
-ENGLISH
-
-Stable v1.1.2. Power off, back up sc64menu.n64, menu/ and
-your saves. Replace only sc64menu.n64 in the root of your microSD. To roll
-back, restore the previous file. Check Extra → Menu Information for
-v1.1.2-beta.1-FULL. This is the hardware-tested build shipped as v1.1.2.
-
-Open a game with A. Default settings show the selected 3D box for half a
-second, then the front cover. Try the D-pad to switch games, B to return,
-A to play, C up/down to scroll longer descriptions. Both memory packs work.
-Change language and font in Z → Extra → Menu Settings. screenshots/v1.1.2 contains
-four reference renders on PC.
-
-Optional Japanese filenames with the Expansion Pak. Back up any existing
-menu/custom.font64. Copy Opcional/Classic-JP.font64 as menu/custom.font64.
-Remove the override while powered off to restore the built-in fonts.
+La estable conserva ambos archivos probados con sus nombres internos.
+The original build labels identify the tested stable binaries.
+v1.2.0-beta.4-FULL · sc64menu.n64
+193bffc66eaf8fec26cb64d7a9e3a256f7cbbe088fb07304e7feddbfd4e421ce
+1.2.0 beta 3 · LNR-Music.exe
+b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f

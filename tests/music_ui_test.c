@@ -1,0 +1,207 @@
+/* Run the actual panel state machine. Only the cartridge, fonts, mode and
+ * save callbacks are replaced. minimp3 is exercised separately. */
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <assert.h>
+#include <string.h>
+#include "bgm.h"
+#include "sound.h"
+bool ui_spanish;
+typedef struct {int type; char *name;} entry_t;
+enum { ENTRY_TYPE_DIR,ENTRY_TYPE_ROM,ENTRY_TYPE_DISK,ENTRY_TYPE_TEXT };
+typedef struct { bool back,go_down,go_up,go_left,go_right,enter,settings,options,tab_prev,tab_next; } buttons_t;
+enum { MENU_MODE_CONTROLLER_PAKFS, MENU_MODE_RTC, MENU_MODE_FLASHCART, MENU_MODE_SYSTEM_INFO, MENU_MODE_CREDITS };
+typedef int menu_mode_t, component_boxart_t, cover_work_t, rom_info_t, rom_presents_as_t;
+typedef struct { int8_t art[3],region; } path_t;
+enum { ROM_OK, TV_PAL, FAVORITES_COUNT=2048, HISTORY_COUNT=64, BOOKKEEPING_TYPE_EMPTY=0 };
+typedef struct {
+    settings_t settings;
+    buttons_t actions;
+    char *storage_prefix;
+    struct { bool reload,archive,valid;entry_t *entry; } browser;
+    struct { struct { int bookkeeping_type; } history_items[HISTORY_COUNT],favorite_items[FAVORITES_COUNT]; } bookkeeping;
+} menu_t;
+static bool classic,available,pal60;
+static unsigned saved, scans, changed, level, trims, erased, ticks;
+void settings_save(settings_t *s) { (void)s; saved++; }
+void settings_toggle_language(settings_t *s){ui_spanish=!ui_spanish;settings_save(s);}
+static void view_grid_make_music_room(void) { trims++; }
+void sound_play_effect(sound_effect_t sfx) { (void)sfx; }
+bool bgm_choose_track(const char *prefix, settings_t *cfg, int direction) {
+    (void)prefix; scans++; if(!available) return false;
+    strcpy(cfg->bgm_track,direction>0?"música^$.mp3":"B.mp3"); cfg->bgm_source=BGM_SINGLE;return true;
+}
+void bgm_apply(const char *prefix, const settings_t *cfg) { (void)prefix; (void)cfg; changed++; }
+void bgm_set_level(const settings_t *cfg) { level=cfg->bgm_volume; }
+unsigned bgm_heap_bytes(void) { return 7408; }
+static bool fonts_is_custom(void){return false;}
+static bool fonts_is_classic(void){return classic;}
+static bool fonts_select(bool v){classic=v;return true;}
+static int get_memory_size(void){return 8<<20;}
+static int library_count(void){return 1;}
+unsigned sound_art_waits(void){return 9;}
+unsigned sound_max_gap(void){return 15;}
+void sound_reset_stats(void){}
+void sound_use_sfx(bool v){(void)v;}
+static void rumble_set_mode(int v){(void)v;}
+static int get_tv_type(void){return TV_PAL;}
+static const bool VI_TIMING_PAL60=true, VI_TIMING_PAL=false;
+static void vi_set_timing_preset(const bool *p){pal60=*p;}
+static unsigned get_ticks_ms(void){return ticks;}
+static void rspq_wait(void){}
+static void settings_erase(void){erased++;}
+void settings_reset_to_defaults(void){settings_erase();}
+#define bookkeeping_favorite_clear_all(p) settings_erase()
+#define bookkeeping_history_clear_all(p) settings_erase()
+#define menu_show_error(m,s) ((void)(s))
+static int rom_config_override_image_view(path_t *p,int i,int v){assert(i>=0&&i<3);p->art[i]=v;return ROM_OK;}
+static int rom_config_override_presents_as(path_t *p,rom_info_t *info,int v){(void)info;p->region=v;return ROM_OK;}
+static void rom_config_get_art(path_t *p,int8_t *art,int8_t *region){memcpy(art,p->art,3);*region=p->region;}
+struct {bool fav;} grid_hub;
+#include "panel.inc"
+
+static hub_t sd_hub;
+static int fop_pending,popup_scroll;
+static const char *fm_dir_label="/", *fm_paste_label="A", *fm_rb_set_label="Set",
+    *fm_rb_toggle_label="Boot", *fm_rb_countdown_label="Timer", *fav_toggle_label="Favorite", *pin_toggle_label="Pin";
+static int entry_is_favoritable(int t){return t==ENTRY_TYPE_ROM||t==ENTRY_TYPE_DISK;}
+static int push_directory(menu_t *menu,char *name,bool ark){(void)menu;(void)name;(void)ark;return 0;}
+#define FN(name) static void name(menu_t *menu,void *arg) {(void)menu;(void)arg;}
+FN(show_properties) FN(extract_entry) FN(file_op_copy) FN(file_op_move) FN(rename_entry)
+FN(create_folder) FN(file_op_paste) FN(delete_entry) FN(toggle_file_size) FN(set_default_directory)
+FN(set_rom_boot) FN(toggle_rom_boot) FN(cycle_rom_boot_countdown) FN(clear_disc_links)
+FN(launch_game) FN(disk_launch_action) FN(toggle_favorite) FN(open_game_settings)
+FN(toggle_pin_folder) FN(fav_inside_folder) FN(unfav_inside_folder)
+#include "sd.inc"
+static menu_t m;
+static hub_t h;
+static path_t path={{-1,-1,-1},0};
+static rows_t rows;
+static int count(void) {
+    hub_context_t ctx=grid_actions();
+    rows_build(&rows,&h,&m,&ctx);
+    assert(rows.count>0 && rows.count<=8);
+    for(int i=0;i<rows.count;i++) assert(rows.items[i].name && *rows.items[i].name);
+    return rows.count;
+}
+static int press(buttons_t b) {
+    m.actions=b;
+    hub_context_t ctx=grid_actions();
+    int cmd=hub_input(&h,&m,&ctx,&path);
+    m.actions=(buttons_t){0};
+    count();
+    return cmd;
+}
+#define HIT(which) press((buttons_t){.which=true})
+int main(void) {
+    assert(sizeof previews==3);
+    m.settings.bgm_volume=5;
+    m.settings.image_view_grid=GRID_IMAGE_BOX_3D;
+    hub_begin(&h,false,"A^$£\nB",NULL,"NGEE");
+    assert(!strpbrk(h.title,"^$\n") && count()==5 && HIT(settings)==HC_PLAY);
+    HIT(go_down);assert(HIT(enter)==HC_INSPECT);
+    HIT(tab_next);assert(h.page==H_COLLECTION && count()==6);
+    HIT(tab_next);assert(h.page==H_SETTINGS && count()==6);
+    HIT(go_down);HIT(go_down);HIT(enter);
+    assert(h.page==H_AUDIO && count()==3);
+    for(int i=0;i<2;i++) {
+        ui_spanish=i;
+        HIT(enter);assert(m.settings.bgm_enabled && count()==4 && !scans);
+        assert(m.settings.bgm_source==BGM_NEON && !strcmp(rows.items[0].value,"Andén de neón"));
+        HIT(enter);assert(m.settings.bgm_source==BGM_ORBIT && count()==4 && !scans);
+        HIT(enter);assert(m.settings.bgm_source==BGM_ORDER && count()==5);
+        HIT(enter);assert(!m.settings.bgm_enabled && count()==3);
+        HIT(go_left);assert(m.settings.bgm_enabled && m.settings.bgm_source==BGM_ORDER);
+        HIT(go_left);assert(m.settings.bgm_source==BGM_ORBIT);
+        HIT(go_left);assert(m.settings.bgm_source==BGM_NEON);
+        HIT(go_left);assert(!m.settings.bgm_enabled);
+    }
+    ui_spanish=false;
+    HIT(go_right);assert(m.settings.bgm_source==BGM_NEON && count()==4 && !scans);
+    HIT(go_right);assert(m.settings.bgm_source==BGM_ORBIT && count()==4 && !scans);
+    HIT(go_right);assert(m.settings.bgm_source==BGM_ORDER && count()==5);
+    HIT(go_down);HIT(go_right);HIT(go_right);
+    assert(h.error[0] && m.settings.bgm_source==BGM_SHUFFLE);
+    available=true;HIT(go_right);
+    assert(m.settings.bgm_source==BGM_SINGLE && count()==6 && !strcmp(rows.items[2].value,"música__.mp3"));
+    HIT(go_down);HIT(go_left);assert(!strcmp(m.settings.bgm_track,"B.mp3"));
+    HIT(go_down);unsigned before=changed, before_trims=trims;assert(trims+4==changed);
+    for(int i=0;i<30;i++) HIT(go_right);
+    assert(level==10 && !saved && changed==before && trims==before_trims);
+    for(int i=0;i<30;i++) HIT(go_left);
+    assert(level==1);
+    HIT(back);assert(h.page==H_SETTINGS && h.row[H_SETTINGS]==2 && saved==1);
+    HIT(go_up);HIT(enter);assert(h.page==H_ART);
+    assert(HIT(go_right)==HC_LAYOUT && m.settings.image_view_grid==GRID_IMAGE_CART_FRONT && path.art[0]==-1);
+    HIT(back);HIT(go_right);assert(h.page==H_GAME && h.row[H_GAME]==1);
+    HIT(go_down);HIT(go_down);HIT(enter);assert(h.page==H_LOCAL);
+    assert(HIT(go_right)==HC_LOCAL && path.art[0]==0 && m.settings.image_view_grid==GRID_IMAGE_CART_FRONT);
+    HIT(go_up);HIT(enter);assert(path.art[0]==-1);
+    HIT(back);assert(h.row[H_GAME]==3);
+    HIT(go_left);HIT(go_up);HIT(enter);assert(h.page==H_LANG);
+    HIT(enter);assert(ui_spanish);
+    HIT(go_down);HIT(enter);assert(classic);
+    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_SYSTEM);
+    ticks=UINT32_MAX-400;
+    HIT(go_down);HIT(enter);assert(h.confirm==HC_PAL && pal60);
+    ticks+=10001;press((buttons_t){0});assert(!h.confirm && !pal60 && !m.settings.pal60_enabled);
+    HIT(go_up);HIT(go_up);HIT(enter);assert(h.page==H_MAINT);
+    for(int i=0;i<3;i++) {
+        HIT(enter);assert(h.confirm && !h.choice);HIT(enter);assert(!erased);
+        HIT(enter);HIT(go_down);HIT(options);assert(!erased);
+        HIT(go_down);
+    }
+    HIT(enter);HIT(go_down);assert(HIT(enter)==HC_CLEAR && erased==1);
+    assert(HIT(options)==HC_CLOSE);
+    hub_leave(&h,&m);
+    assert(parent(H_TOOLS)==H_MANAGE && parent(H_MANAGE)==H_GAME);
+    for(int n=0;n<2;n++) {
+        ui_spanish=n;
+        for(int p=H_GAME;p<=H_OPTIONS;p++) {
+            h.page=p;
+            for(int i=0;i<128;i++) {
+                m.settings.bgm_enabled=i&1;
+                m.settings.bgm_source=(i>>1)&3;
+                m.settings.splash_enabled=(i>>3)&1;
+                m.settings.screensaver_mode=(i>>4)&1;
+                m.settings.use_saves_folder=(i>>5)&1;
+                m.settings.always_sort_az=(i>>6)&1;
+                count();
+            }
+        }
+    }
+    hub_begin(&sd_hub,true,"TEST",NULL,NULL);
+    m.settings.rom_boot_filename="Start.z64";m.settings.rom_boot_enabled=true;
+    for(int file=-1;file<=ENTRY_TYPE_TEXT;file++) for(int archive=0;archive<2;archive++)
+    for(int pending=0;pending<=2;pending++) for(int lang=0;lang<2;lang++) {
+        ui_spanish=lang;
+        entry_t entry={file,"A"};
+        m.browser.entry=file<0?NULL:&entry;m.browser.archive=archive;fop_pending=pending;
+        int pages[]={H_GAME,H_MANAGE,H_TOOLS};
+        for(int p=0;p<3;p++){
+            sd_hub.page=pages[p];
+            sd_actions_t a;
+            sd_actions(&m,&a);
+            assert(a.ctx.count && a.ctx.count<=8);
+            rows_t list;
+            rows_build(&list,&sd_hub,&m,&a.ctx);
+            assert(list.count==a.ctx.count);
+            bool deletion=false;
+            for(int i=0;i<list.count;i++) {
+                int cmd=a.ctx.entries[i].command;
+                assert(cmd==HC_LOOK || a.fn[i]);
+                if(cmd==HC_DELETE || cmd==HC_FOLDER_CLEAR || cmd==HC_LINKS){
+                    if(cmd==HC_DELETE) deletion=true;
+                    sd_hub.row[sd_hub.page]=i;m.actions=(buttons_t){.enter=true};
+                    assert(hub_input(&sd_hub,&m,&a.ctx,NULL)==HC_NONE && sd_hub.confirm==cmd);
+                    assert(!sd_hub.choice && sd_hub.browser_index==i);
+                    assert(hub_input(&sd_hub,&m,&a.ctx,NULL)==HC_NONE && !sd_hub.confirm);
+                }
+            }
+            assert(deletion==(!archive && file>=0 && pages[p]==H_MANAGE));
+        }
+    }
+    puts("SD: 180 combinations with empty folders, folders, ROMs, 64DD, files, archive, clipboard and destructive action cancellation OK.");
+    puts("Hub: 3840 page/state/locale combinations, shortcuts, tabs, B/Z, row memory, MP3, volume, bilingual UI, local/global art, PAL timeout/wrap, canceled erases OK.");
+}

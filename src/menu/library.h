@@ -21,7 +21,7 @@ typedef struct {
     path_t    *path;       /**< Pinned folder */
     bookkeeping_item_t *items; /**< NULL until first visit (scan-once-per-boot) */
     int        count;      /**< Number of items in `items` */
-    bool       scanned;    /**< True once library_scan() has populated `items` this boot */
+    bool       scanned;    /**< True once library_scan_step() has populated `items` this boot */
 } library_t;
 
 /**
@@ -74,16 +74,8 @@ void library_remove(int i);
  */
 int library_find_by_path(path_t *folder);
 
-/**
- * @brief Recursively (and lazily) scan a library's folder into `items`, flattened.
- *
- * Filters with the same rules as the browser's folder-favorite scan: accepts
- * n64_rom_extensions/disk_extensions, rejects hidden files (incl. macOS AppleDouble
- * sidecars). Safe to call again for a manual rescan (frees the previous item set first).
- *
- * @param lib Library to scan
- */
-void library_scan(library_t *lib);
+/** Visit a bounded number of entries. True when the snapshot is ready. */
+bool library_scan_step(library_t *lib);
 
 /** @brief Free a library's scanned item array (paths included) without unpinning it. */
 void library_free_items(library_t *lib);

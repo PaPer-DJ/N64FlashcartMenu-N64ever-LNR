@@ -23,6 +23,7 @@ extract() { sed -n "/^$1(.*) {/,/^}/p" "$2"; }
   extract 'static int ss_reclaim_gallery' "$grid"
   extract 'static bool ss_activate' "$grid"
   extract 'static void ss_deactivate' "$grid"
+  echo 'static bool sound_before_art(void) { return true; }'
   extract 'static void ss_step' "$grid"
   extract 'static void draw_screensaver' "$grid"
 ) > "$tmp/marquee.inc"

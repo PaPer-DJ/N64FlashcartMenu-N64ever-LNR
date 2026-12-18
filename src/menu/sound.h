@@ -40,14 +40,6 @@ typedef enum {
 void sound_init_default(void);
 
 /**
- * @brief Initialize the MP3 playback system.
- * 
- * This function initializes the MP3 playback system, preparing it
- * for playing MP3 files.
- */
-void sound_init_mp3_playback(void);
-
-/**
  * @brief Initialize the sound effects system.
  * 
  * This function initializes the sound effects system, setting up
@@ -70,7 +62,7 @@ void sound_use_sfx(bool enable);
 void sound_play_effect(sound_effect_t sfx);
 
 /**
- * @brief Load grid SFX from ROM; SD card files at sd:/menu/sounds/ override.
+ * @brief Load grid SFX from ROM; SD card files at sd:/menu/n64ever/audio/ override.
  *
  * Always succeeds (ROM copies always present). Call once after sound_init_sfx.
  *
@@ -79,7 +71,7 @@ void sound_play_effect(sound_effect_t sfx);
 void sound_init_grid_sfx(const char *storage_prefix);
 
 /**
- * @brief Enable or disable grid SFX playback (should follow the BGM setting).
+ * @brief Enable or disable grid SFX playback (follows Sound Effects).
  *
  * @param enabled True to allow grid SFX to play, false to silence them.
  */
@@ -99,5 +91,11 @@ void sound_deinit(void);
  * This function polls the sound system, updating its state as necessary.
  */
 void sound_poll(void);
+void sound_checkpoint(void);
+bool sound_before_art(void);
+bool sound_allow_prefetch(void);
+unsigned sound_max_gap(void);
+unsigned sound_art_waits(void);
+void sound_reset_stats(void);
 
 #endif /* SOUND_H__ */

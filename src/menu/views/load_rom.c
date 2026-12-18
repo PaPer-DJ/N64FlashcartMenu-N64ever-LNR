@@ -8,6 +8,7 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "hub.h"
 #include "../rumble.h"
 #include <string.h>
 
@@ -377,7 +378,19 @@ static void leave_view (menu_t *menu) {
     }
 }
 
+/* Shortcuts use exactly the same ROM loader and validation callbacks as
+   advanced settings. Never carry a requested page into a later game. */
+static hub_cmd_t requested_option;
+static bool direct_option;
+void view_load_rom_option(hub_cmd_t command) { requested_option=command; }
 static void process (menu_t *menu) {
+    if(direct_option && (menu->actions.back || menu->actions.options ||
+       game_settings_context_menu.row_selected<0)) {
+        if(menu->actions.options) view_grid_from_browser(0);
+        direct_option=false;
+        leave_view(menu);
+        return;
+    }
     /* Info overlays are modal: any of these buttons dismisses and reopens the menu. */
     if (show_extra_info_message || show_advanced_info_message) {
         if (menu->actions.back || menu->actions.enter || menu->actions.settings || menu->actions.lz_context) {
@@ -686,6 +699,9 @@ static void deinit (void) {
 
 
 void view_load_rom_init (menu_t *menu) {
+    hub_cmd_t shortcut=requested_option;
+    requested_option=HC_NONE;
+    direct_option=false;
     load_menu_ptr = menu;
 
     /* Resolve the ROM path from whichever source the caller set. History / favorite / library /
@@ -767,6 +783,16 @@ void view_load_rom_init (menu_t *menu) {
         if (!menu->load_pending.launch_rom) {
             ui_components_context_menu_show(&game_settings_context_menu);
             gs_saved_row = 0;
+            component_context_menu_t *sub=shortcut==HC_SAVE ? &set_save_type_context_menu :
+                shortcut==HC_TV ? &set_tv_type_context_menu :
+                shortcut==HC_CHEATS && is_memory_expanded() ? &set_cheat_options_menu : NULL;
+            if(sub && !menu->load_pending.rom_file) {
+                ui_components_context_menu_init(sub);
+                ui_components_context_menu_show(sub);
+                sub->parent=&game_settings_context_menu;
+                game_settings_context_menu.submenu=sub;
+                direct_option=true;
+            }
         }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }

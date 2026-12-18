@@ -12,6 +12,7 @@
 
 #include "../ui_components.h"
 #include "../path.h"
+#include "../sound.h"
 #include "../png_decoder.h"
 #include "../settings.h"
 #include "../game_special.h"
@@ -237,6 +238,7 @@ static cover_result_t load_dfs_sprite(const char *path, sprite_t **out, void *sc
     }
     bool ok = asset_loadf_into(f, &sz, buf, &need);
     fclose(f);
+    sound_checkpoint();
     if (!ok || sz < (int)sizeof(sprite_t) || sz > need) {
         if (!scratch) free(buf);
         return ok ? COVER_READ : COVER_RAM;

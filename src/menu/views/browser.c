@@ -17,6 +17,7 @@
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "hub.h"
 #include "../rumble.h"
 #include "../sound.h"
 #include "../disclink.h"
@@ -392,28 +393,12 @@ static bool select_file (menu_t *menu, path_t *file) {
     return false;
 }
 
-/* When a More-menu item opens another view, we snapshot the open menu chain so
-   the exact cursor position (top row + any nested submenu rows, up to 3 deep:
-   e.g. top -> Extra -> Hardware) is restored when that view closes. This is what
-   makes backing out of a submenu return to the item you entered, not the top. */
+/* Retain the SD panel and its last row across file and system views. */
+
 static bool reopen_pending = false;
-static component_context_menu_t *reopen_top  = NULL;  static int reopen_top_row  = 0;
-static component_context_menu_t *reopen_sub1 = NULL;  static int reopen_sub1_row = 0;
-static component_context_menu_t *reopen_sub2 = NULL;  static int reopen_sub2_row = 0;
+static hub_t sd_hub;
+static bool sd_open;
 
-/* Capture the currently-open menu chain (called every frame the menu is active,
-   so when an action launches a view the pre-action chain is already recorded). */
-static void capture_reopen_chain(component_context_menu_t *top) {
-    reopen_top = top;  reopen_top_row = top->row_selected;
-    component_context_menu_t *s1 = top->submenu;
-    reopen_sub1 = s1;  reopen_sub1_row = s1 ? s1->row_selected : 0;
-    component_context_menu_t *s2 = s1 ? s1->submenu : NULL;
-    reopen_sub2 = s2;  reopen_sub2_row = s2 ? s2->row_selected : 0;
-}
-
-/* When true, the browser renders as a small rainbow popup over the grid background.
-   Navigation is simplified: no hold-B favorite, Z/R exits to grid. */
-static bool browser_popup_mode = false;
 static int  popup_scroll       = 0;
 /* Popup hold-B multi-mark: while B is held and the cursor sweeps (incl. C-scroll
    jumps), mark a range visually at once; commit to bookkeeping on release so the
@@ -426,86 +411,17 @@ static int  pop_multi_hi   = 0;
 /* Horizontal scroll of the selected entry's (long) name — reset when selection moves. */
 static int  popup_hscroll     = 0;
 static int  popup_hscroll_sel = -1;
-/* Set by view_browser_open_popup(); consumed in view_browser_init() to decide the
-   mode. We must NOT clear browser_popup_mode on exit (doing so makes draw() render
-   the full file list for one frame before the grid takes over — the "files flash").
-   Instead the flag is (re)set from this intent on the next browser entry. */
-static bool popup_requested = false;
+
 /* Set by view_browser_open_file_management(): open the popup at a specific ROM with
    the canonical File-management submenu already showing. */
 static bool fm_requested = false;
-/* Set when the popup opens a transient file view (image/text/music/info/extract,
-   or load-disk/emulator). Makes the return to MENU_MODE_BROWSER stay in the popup
-   instead of dropping to the old full file list. Separate from reopen_pending,
-   which also rebuilds the More-menu chain (file views don't use that menu). */
-static bool popup_return_pending = false;
 
-/* Fav-cache dirty flag — declared here so toggle_favorite() can reference it */
-static bool fav_dirty = true;
 /* Favorites changed in memory but not yet written to SD. toggle/range favorite no longer save
    per-toggle (that rewrote the whole ~946-entry favorites.ini each time = multi-second freeze);
    instead we flush ONCE when leaving the browser (view_browser_display, on any next_mode change).
    Also gives the "don't update until you exit" behavior. Caveat: cutting power while still IN the
    browser (without exiting) loses the pending toggles -- the normal R-to-grid exit flushes them. */
 static bool fav_unsaved = false;
-
-/* ---- History popup (submenu of the universal More menu) ---- */
-#define HISTORY_POPUP_MAX 20
-static char hist_popup_labels[HISTORY_POPUP_MAX][64];
-
-static component_context_menu_t history_popup_menu = {
-    .row_selected = -1,  /* hidden until rebuild_history_popup initializes it */
-    .left_align   = true,
-    .list = {
-        {0},{0},{0},{0},{0},{0},{0},{0},{0},{0},
-        {0},{0},{0},{0},{0},{0},{0},{0},{0},{0},
-        COMPONENT_CONTEXT_MENU_LIST_END,  /* permanent terminator at index 20 */
-    }
-};
-
-static void history_popup_launch(menu_t *menu, void *arg) {
-    int i = (int)(intptr_t)arg;
-    if (i < 0 || i >= HISTORY_COUNT) return;
-    bookkeeping_item_t *item = &menu->bookkeeping.history_items[i];
-    if (!item->primary_path) return;
-    menu->load.load_history_id  = i;
-    menu->load.load_favorite_id = -1;
-    menu->load.load_return_mode = MENU_MODE_BROWSER;
-    reopen_pending = true;
-    menu->next_mode = MENU_MODE_LOAD_ROM;
-}
-
-static void rebuild_history_popup(menu_t *menu) {
-    int n = 0;
-    for (int i = 0; i < HISTORY_COUNT && n < HISTORY_POPUP_MAX; i++) {
-        bookkeeping_item_t *item = &menu->bookkeeping.history_items[i];
-        if (item->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || !item->primary_path) continue;
-        const char *name = path_last_get(item->primary_path);
-        if (!name || name[0] == '\0') continue;
-        int len = (int)strlen(name);
-        /* Strip common ROM extension */
-        if (len > 4 && name[len-4] == '.') {
-            snprintf(hist_popup_labels[n], sizeof(hist_popup_labels[n]), "%.*s", len - 4, name);
-        } else {
-            strncpy(hist_popup_labels[n], name, sizeof(hist_popup_labels[n]) - 1);
-            hist_popup_labels[n][sizeof(hist_popup_labels[n]) - 1] = '\0';
-        }
-        history_popup_menu.list[n].text   = hist_popup_labels[n];
-        history_popup_menu.list[n].action = history_popup_launch;
-        history_popup_menu.list[n].arg    = (void *)(intptr_t)i;
-        history_popup_menu.list[n].submenu= NULL;
-        n++;
-    }
-    if (n == 0) {
-        strncpy(hist_popup_labels[0], UI("No history", "Sin historial"), sizeof(hist_popup_labels[0]) - 1);
-        history_popup_menu.list[0].text   = hist_popup_labels[0];
-        history_popup_menu.list[0].action = NULL;
-        history_popup_menu.list[0].arg    = NULL;
-        n = 1;
-    }
-    history_popup_menu.list[n].text = NULL;  /* dynamic terminator */
-    ui_components_context_menu_init(&history_popup_menu);
-}
 
 /* ---- Favorite/Unfavorite toggle ---- */
 static char fav_toggle_label[24] = "Favorite";
@@ -517,6 +433,7 @@ static bool entry_is_favoritable(int type) {
 }
 
 static void update_fav_label(menu_t *menu) {
+    sd_hub.fav=false;
     if (!menu->browser.entry || !entry_is_favoritable(menu->browser.entry->type)) {
         strncpy(fav_toggle_label, UI("Favorite", "Añadir a favoritos"), sizeof(fav_toggle_label) - 1);
         return;
@@ -530,6 +447,7 @@ static void update_fav_label(menu_t *menu) {
         }
     }
     path_free(p);
+    sd_hub.fav=is_fav;
     strncpy(fav_toggle_label, is_fav ? UI("Unfavorite", "Quitar de favoritos") : UI("Favorite", "Añadir a favoritos"), sizeof(fav_toggle_label) - 1);
 }
 
@@ -553,7 +471,6 @@ static void toggle_favorite(menu_t *menu, void *arg) {
     path_free(p);
     update_fav_label(menu);
     rumble_favorite();
-    fav_dirty = true;
     fav_unsaved = true;   /* flushed once on browser exit (no per-toggle full-ini rewrite) */
 }
 
@@ -962,44 +879,6 @@ static void finish_link_pick (menu_t *menu) {
     sound_play_effect(SFX_ENTER);
 }
 
-static void set_browser_presents_as(menu_t *menu, void *arg) {
-    rom_presents_as_t presents_as = (rom_presents_as_t)(uintptr_t)(arg);
-    if (!menu->browser.entry || menu->browser.entry->type != ENTRY_TYPE_ROM) return;
-    path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    rom_info_t dummy; memset(&dummy, 0, sizeof(dummy));
-    rom_config_override_presents_as(path, &dummy, presents_as);
-    path_free(path);
-    switch (presents_as) {
-        case ROM_PRESENTS_AS_NTSC:   menu->browser.entry->presents_region = 'U'; break;
-        case ROM_PRESENTS_AS_PAL:    menu->browser.entry->presents_region = 'E'; break;
-        case ROM_PRESENTS_AS_NTSC_J: menu->browser.entry->presents_region = 'J'; break;
-        default:                      menu->browser.entry->presents_region = 0;   break;
-    }
-}
-
-/* (The grid image-view / square-tiles settings live only in the grid's own menu;
-   they were removed from the Files menus in build 104, so the cycle actions, their
-   labels, and the grid_settings submenu that lived here are gone.) */
-
-static component_context_menu_t set_presents_as_browser_context_menu = { .list = {
-    { .text = "Auto (from ROM)", .text_es = "Auto (según ROM)",  .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_AUTO) },
-    { .text = "NTSC (American)", .text_es = "NTSC (América)",  .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_NTSC) },
-    { .text = "PAL (European)", .text_es = "PAL (Europa)",   .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_PAL) },
-    { .text = "NTSC-J (Japan)", .text_es = "NTSC-J (Japón)",   .action = set_browser_presents_as, .arg = (void *)(uintptr_t)(ROM_PRESENTS_AS_NTSC_J) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* ---- Per-game image-view override (stored in the ROM's gameconfigs .ini) ---- */
-static char pa_grid_label[26];
-static char pa_inspect_label[26];
-static char pa_load_label[26];
-static bool presents_action_fired = false;
-static int  pa_row_within = 0;
-
-static const char *pa_type_name(int v) {
-    return grid_image_name(v);
-}
-
 /* Default-directory line shown at the bottom of the File management submenu
    (full path, not truncated). */
 static char fm_dir_label[256] = "Default dir: /";
@@ -1021,22 +900,9 @@ static int     fcopy_phase = 0;            /* 0=idle, 1=open+measure, 2=copying 
 static path_t *fcopy_dest  = NULL;
 
 static void update_dynamic_labels(menu_t *menu) {
-    int g = -1, i = -1, l = -1;
-    if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) {
-        path_t *p = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-        g = rom_config_get_image_view(p, 0);
-        i = rom_config_get_image_view(p, 1);
-        l = rom_config_get_image_view(p, 2);
-        path_free(p);
-    }
-    snprintf(pa_grid_label,    sizeof(pa_grid_label),    UI("Grid: %s", "Galería: %s"),    pa_type_name(g));
-    snprintf(pa_inspect_label, sizeof(pa_inspect_label), UI("Inspect: %s", "Ficha: %s"), pa_type_name(i));
-    snprintf(pa_load_label,    sizeof(pa_load_label),    UI("Load: %s", "Carga: %s"),    pa_type_name(l));
-    snprintf(fm_dir_label, sizeof(fm_dir_label), UI("Default dir: %s", "Carpeta inicial: %s"),
-             menu->settings.default_directory ? menu->settings.default_directory : "/");
-    if (fop_pending == 2)      snprintf(fm_paste_label, sizeof(fm_paste_label), UI("Move \"%s\" here", "Mover \"%s\" aquí"), fop_name);
-    else if (fop_pending == 1) snprintf(fm_paste_label, sizeof(fm_paste_label), UI("Copy \"%s\" here", "Copiar \"%s\" aquí"), fop_name);
-    else                       fm_paste_label[0] = '\0';   /* nothing pending -> hidden separator */
+    hub_literal(fm_dir_label,sizeof(fm_dir_label),menu->settings.default_directory ? menu->settings.default_directory : "/");
+    hub_literal(fm_paste_label,sizeof(fm_paste_label),fop_pending ? fop_name : "");
+
     snprintf(fm_rb_set_label, sizeof(fm_rb_set_label), "%s",
              (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? UI("Set ROM boot", "Fijar ROM de inicio") : "");
     snprintf(fm_rb_toggle_label, sizeof(fm_rb_toggle_label), UI("ROM boot: %s", "ROM de inicio: %s"),
@@ -1045,7 +911,7 @@ static void update_dynamic_labels(menu_t *menu) {
              menu->settings.rom_boot_countdown_sec);
     update_fav_label(menu);
     update_pin_label(menu);
-    rebuild_history_popup(menu);
+
 }
 
 /* Capture the selected entry as the source for a pending Copy (1) or Move (2). */
@@ -1151,52 +1017,15 @@ static void file_copy_step(menu_t *menu) {
     }
 }
 
-/* Cycle a per-game override through Default -> Front .. Logo -> Default. */
-static void cycle_pg_image(menu_t *menu, int context, int row) {
-    if (!menu->browser.entry || menu->browser.entry->type != ENTRY_TYPE_ROM) return;
-    pa_row_within = row;
-    presents_action_fired = true;
-    path_t *p = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    int cur = rom_config_get_image_view(p, context);
-    int next = grid_image_next(cur, 1);
-    rom_config_override_image_view(p, context, next);
-    path_free(p);
-    update_dynamic_labels(menu);
-}
-static void cycle_pg_grid(menu_t *menu, void *arg)    { cycle_pg_image(menu, 0, (int)(intptr_t)arg); }
-static void cycle_pg_inspect(menu_t *menu, void *arg) { cycle_pg_image(menu, 1, (int)(intptr_t)arg); }
-static void cycle_pg_load(menu_t *menu, void *arg)    { cycle_pg_image(menu, 2, (int)(intptr_t)arg); }
-
-/* "Presents As" parent: Region art (front) + per-game type overrides. */
-static component_context_menu_t presents_as_parent_context_menu = { .list = {
-    { .text = "Region art", .text_es = "Región de las imágenes",   .submenu = &set_presents_as_browser_context_menu },
-    { .text = pa_grid_label,    .action = cycle_pg_grid,    .arg = (void*)(intptr_t)1 },
-    { .text = pa_inspect_label, .action = cycle_pg_inspect, .arg = (void*)(intptr_t)2 },
-    { .text = pa_load_label,    .action = cycle_pg_load,    .arg = (void*)(intptr_t)3 },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* Fav-flags cache: rebuilt once per directory change or favourite toggle, not every frame */
-static bool *fav_cache     = NULL;
-static int   fav_cache_n   = -1;
-static int   fav_cache_sp  = -1;
-/* fav_dirty declared earlier (before toggle_favorite) */
-
 /* Set on first B press at root; second B press navigates to grid */
 static bool root_b_primed = false;
 
-
 /* B-hold state — module-level so view_browser_init can reset them on entry */
 static int  b_hold = 0;
-static bool b_multi_mode = false;
-static bool b_multi_add  = false;
+
 /* Ignore the first B release after entering the browser (or after a context menu
    closes) so B held in another mode/context doesn't ghost-pop the directory. */
 static bool b_skip_release = false;
-/* Tracks whether the context menu was open last frame to detect close transitions. */
-static bool context_menu_was_active = false;
-
-static void update_file_size_label(menu_t *menu); /* forward decl — defined after context menus */
 
 /* Mark (add=true) or unmark every ROM entry in the inclusive index range as a
    favorite. Used by hold-B multi-select so C-button fast-scroll, which jumps the
@@ -1217,10 +1046,10 @@ static void mark_range_favorite(menu_t *menu, int lo, int hi, bool add) {
         if (add && fi < 0) {
             bookkeeping_favorite_add_nosave(&menu->bookkeeping, p, NULL,
                 is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM);
-            fav_dirty = true; fav_unsaved = true;
+            fav_unsaved = true;
         } else if (!add && fi >= 0) {
             bookkeeping_favorite_remove_nosave(&menu->bookkeeping, fi);
-            fav_dirty = true; fav_unsaved = true;
+            fav_unsaved = true;
         }
         path_free(p);
     }
@@ -1284,17 +1113,8 @@ static void open_game_settings(menu_t *menu, void *arg) {
 static void toggle_file_size(menu_t *menu, void *arg) {
     menu->settings.show_file_size = !menu->settings.show_file_size;
     settings_save(&menu->settings);
-    update_file_size_label(menu);
-}
 
-/* Hardware submenu — console/cart facilities. */
-static component_context_menu_t hardware_context_menu = { .list = {
-    { .text = "Controller Pak manager", .text_es = "Gestionar Controller Pak", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CONTROLLER_PAKFS) },
-    { .text = "Time (RTC) settings", .text_es = "Ajustar el reloj (RTC)",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_RTC) },
-    { .text = "Flashcart information", .text_es = "Información del cartucho",  .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_FLASHCART) },
-    { .text = "N64 information", .text_es = "Información de la N64",        .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SYSTEM_INFO) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
+}
 
 /* Clear all 64DD disc->base links (deletes the disclink files). The expansion-disc picker
    re-links on the next launch, so this is the "start fresh" reset for disc linking. */
@@ -1303,55 +1123,6 @@ static void clear_disc_links (menu_t *menu, void *arg) {
     disclink_clear_all(menu->storage_prefix);
     sound_play_effect(SFX_SETTING);
 }
-
-/* File management submenu — operations on the selected entry / directory. */
-static component_context_menu_t file_management_context_menu = { .list = {
-    { .text = "Show entry properties", .text_es = "Ver propiedades",            .action = show_properties },
-    { .text = "Delete selected entry", .text_es = "Eliminar selección",            .action = delete_entry },
-    { .text = "Copy selected entry", .text_es = "Copiar selección",              .action = file_op_copy },
-    { .text = "Move selected entry", .text_es = "Mover selección",              .action = file_op_move },
-    { .text = "Rename selected entry", .text_es = "Cambiar nombre",            .action = rename_entry },
-    { .text = "Create folder", .text_es = "Crear carpeta",                    .action = create_folder },
-    { .text = fm_paste_label,                     .action = file_op_paste },  /* "" = hidden until Copy/Move pending */
-    { .text = "Clear all disc links (F-Zero X)", .text_es = "Borrar enlaces de disco (F-Zero X)",  .action = clear_disc_links },
-    { .text = "Show file size",                   .action = toggle_file_size },
-    { .text = "" },
-    { .text = "Set current directory as default", .text_es = "Usar como carpeta inicial", .action = set_default_directory },
-    { .text = fm_dir_label },   /* default directory (info only) — sits below the setting */
-    { .text = "" },
-    { .text = fm_rb_set_label,    .action = set_rom_boot },     /* "" = hidden for non-ROM entries */
-    { .text = fm_rb_toggle_label, .action = toggle_rom_boot },
-    { .text = fm_rb_countdown_label, .action = cycle_rom_boot_countdown },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-static component_context_menu_t file_management_archive_context_menu = { .list = {
-    { .text = "Show entry properties", .text_es = "Ver propiedades",            .action = show_properties },
-    { .text = "Extract selected entry", .text_es = "Extraer selección",           .action = extract_entry },
-    { .text = "Show file size",                   .action = toggle_file_size },
-    { .text = "" },
-    { .text = "Set current directory as default", .text_es = "Usar como carpeta inicial", .action = set_default_directory },
-    { .text = fm_dir_label },   /* default directory (info only) — sits below the setting */
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* "Extra" submenu — mirrors the grid's Extra: menu-wide settings/info, Hardware,
-   and (for ROMs) per-game details. Non-ROM contexts use the variant without
-   "Game details". */
-static component_context_menu_t extra_context_menu = { .list = {
-    { .text = "Menu Settings", .text_es = "Ajustes del menú",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SETTINGS_EDITOR) },
-    { .text = "Menu Information", .text_es = "Información del menú", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CREDITS) },
-    { .text = "Hardware", .text_es = "Hardware",         .submenu = &hardware_context_menu },
-    { .text = "Game details", .text_es = "Detalles del juego",     .action = open_game_settings },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-static component_context_menu_t extra_norom_context_menu = { .list = {
-    { .text = "Menu Settings", .text_es = "Ajustes del menú",    .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_SETTINGS_EDITOR) },
-    { .text = "Menu Information", .text_es = "Información del menú", .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_CREDITS) },
-    { .text = "Hardware", .text_es = "Hardware",         .submenu = &hardware_context_menu },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
 
 /* ---- Fav / Unfav every ROM inside the selected folder ----
    Runs incrementally across frames so the "Working" popup can show a real
@@ -1475,8 +1246,7 @@ static void folder_fav_finish(menu_t *menu) {
     folder_fav_pending = 0;
     folder_fav_working = false;
     folder_fav_scanned = false;
-    fav_dirty = true;
-}
+    }
 
 /* Abort (B during the operation): discard the in-RAM partial and reset. step() uses the
    _nosave add/remove, so the SD still holds the pre-operation favorites -- re-reading them
@@ -1491,8 +1261,7 @@ static void folder_fav_cancel(menu_t *menu) {
     folder_fav_pending = 0;
     folder_fav_working = false;
     folder_fav_scanned = false;
-    fav_dirty = true;
-}
+    }
 
 /* Draw the progress popup: a tight "Working" box with the title near the top and
    a slim progress bar below it. Hand-laid out (rather than via messagebox) so the
@@ -1569,87 +1338,6 @@ static void fcopy_popup_draw(void) {
     ui_components_progressbar_draw_rainbow(x0, y0, x1, y1, prog);
 }
 
-/* ROM-specific "More" context menu — opened when a ROM is selected. Order mirrors
-   the grid's universal menu; File management is the Files-only extra (no File
-   Browser entry — we're already in the browser). */
-static component_context_menu_t more_rom_context_menu = {
-    .list = {
-        { .text = "Launch", .text_es = "Jugar",               .action = launch_game },
-        { .text = fav_toggle_label,       .action = toggle_favorite },
-        { .text = "Fav inside folder", .text_es = "Añadir carpeta a favoritos",    .action = fav_inside_folder },    /* targets the CURRENT folder (you're inside it) */
-        { .text = "Unfav inside folder", .text_es = "Quitar carpeta de favoritos",  .action = unfav_inside_folder },
-        /* "Link disc (64DD)" (the ROM->disc grid picker, link_disc.c DISC mode) is RETIRED for
-           now per user: disc linking is done disc-side via the cart-picker instead. The picker
-           code is kept in link_disc.c for the future (someone may want it).
-        { .text = "Link disc (64DD)",     .action = set_menu_next_mode, .arg = (void *)(MENU_MODE_LINK_DISC) }, */
-        { .text = "" },                   /* separator row */
-        { .text = "Game Look", .text_es = "Imágenes del juego",            .submenu = &presents_as_parent_context_menu },
-        { .text = "" },                   /* separator row */
-        { .text = "Extra",                .submenu = &extra_context_menu },
-        { .text = "" },                   /* separator row */
-        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
-        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_context_menu },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
-/* "More" menu for a 64DD disk (.ndd): Launch handles the expansion-disc link-pick; a disk is
-   favoritable just like a ROM (toggle_favorite stores BOOKKEEPING_TYPE_DISK). */
-static component_context_menu_t more_disk_context_menu = {
-    .list = {
-        { .text = "Launch", .text_es = "Jugar",               .action = disk_launch_action },
-        { .text = fav_toggle_label,       .action = toggle_favorite },
-        { .text = "Fav inside folder", .text_es = "Añadir carpeta a favoritos",    .action = fav_inside_folder },
-        { .text = "Unfav inside folder", .text_es = "Quitar carpeta de favoritos",  .action = unfav_inside_folder },
-        { .text = "" },                   /* separator row */
-        { .text = "Extra",                .submenu = &extra_context_menu },
-        { .text = "" },                   /* separator row */
-        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
-        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_context_menu },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
-/* Generic "More" context menu — for non-ROM entries (dirs, images, etc.).
-   The folder-wide favourite actions sit at the top and only act on directories. */
-static component_context_menu_t more_context_menu = {
-    .list = {
-        { .text = "Fav inside folder", .text_es = "Añadir carpeta a favoritos",    .action = fav_inside_folder },
-        { .text = "Unfav inside folder", .text_es = "Quitar carpeta de favoritos",  .action = unfav_inside_folder },
-        { .text = pin_toggle_label,       .action = toggle_pin_folder },
-        { .text = "" },                   /* separator row */
-        { .text = "Extra",                .submenu = &extra_norom_context_menu },
-        { .text = "" },                   /* separator row */
-        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
-        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_context_menu },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
-static component_context_menu_t more_archive_context_menu = {
-    .list = {
-        { .text = "Extra",                .submenu = &extra_norom_context_menu },
-        { .text = "" },                   /* separator row */
-        { .text = "History", .text_es = "Historial",              .submenu = &history_popup_menu },
-        { .text = "File management", .text_es = "Gestionar archivos",      .submenu = &file_management_archive_context_menu },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
-static void update_file_size_label(menu_t *menu) {
-    const char *label = menu->settings.show_file_size ? UI("Hide file size", "Ocultar tamaño") : UI("Show file size", "Mostrar tamaño");
-    for (int i = 0; file_management_context_menu.list[i].text != NULL; i++) {
-        if (file_management_context_menu.list[i].action == toggle_file_size) {
-            file_management_context_menu.list[i].text = label; break;
-        }
-    }
-    for (int i = 0; file_management_archive_context_menu.list[i].text != NULL; i++) {
-        if (file_management_archive_context_menu.list[i].action == toggle_file_size) {
-            file_management_archive_context_menu.list[i].text = label; break;
-        }
-    }
-}
-
 /* True when we're "not in a folder" — i.e. a B press would not navigate any
    further up. Tests the raw buffer string (independent of path->root and
    path_is_root, which were unreliable here): after stripping the "xx:/" storage
@@ -1662,7 +1350,7 @@ static bool browser_at_root(menu_t *menu) {
     return (rest == NULL) || (*rest == '\0');
 }
 
-/* ---- File-popup draw (called when browser_popup_mode). Fixed min height. ---- */
+/* ---- SD file list over the grid. ---- */
 #define POPUP_W         (DISPLAY_WIDTH * 2 / 3)   /* ~2/3 of the screen width */
 #define POPUP_LINE_H     22
 #define POPUP_MAX_VIS    12   /* fixed visible rows → constant box height */
@@ -1857,6 +1545,176 @@ static void draw_file_popup(menu_t *menu) {
         ui_components_actions_bar_buttons_draw(launches ? UI("A: Launch", "A: Jugar") : UI("A: Open", "A: Abrir"), UI("B: Up", "B: Subir"), UI("S: Grid", "S: Galería"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
     }
 }
+/* Build the SD tab from the current entry. Nothing points into a previous
+ * listing when a directory is reloaded or a sub-view returns. */
+typedef void (*sd_fn_t)(menu_t *,void *);
+typedef struct { hub_context_t ctx; sd_fn_t fn[8]; } sd_actions_t;
+static void sd_add(sd_actions_t *a,const char *label,const char *hint,hub_cmd_t cmd,bool more,sd_fn_t fn) {
+    if(a->ctx.count>=8) return;
+    int i=a->ctx.count++;
+    a->ctx.entries[i]=(hub_action_t){label,hint,cmd,more};
+    a->fn[i]=fn;
+}
+static void sd_folder(menu_t *menu,void *arg) {
+    (void)arg;
+    if(!menu->browser.entry) return;
+    if(push_directory(menu,menu->browser.entry->name,false)){
+        menu->browser.valid=false;
+        menu_show_error(menu,UI("Could not open folder","No se pudo abrir la carpeta."));
+    } else popup_scroll=0;
+}
+static void sd_manage(menu_t *menu,void *arg) { (void)menu;(void)arg;sd_hub.page=H_MANAGE; }
+static void sd_tools(menu_t *menu,void *arg) { (void)menu;(void)arg;sd_hub.page=H_TOOLS; }
+static void sd_actions(menu_t *m,sd_actions_t *a) {
+    entry_t *e=m->browser.entry;
+    bool dir=!e || e->type==ENTRY_TYPE_DIR;
+    bool rom=e && e->type==ENTRY_TYPE_ROM;
+    bool game=e && entry_is_favoritable(e->type);
+    bool arc=!!m->browser.archive;
+    *a=(sd_actions_t){0};
+    a->ctx.title=dir?UI("Folder","Carpeta"):game?UI("Game","Juego"):UI("File","Archivo");
+#define DO(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,false,f)
+#define NEXT(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,true,f)
+    if(sd_hub.page==H_MANAGE) {
+        if(e) NEXT(UI("Properties","Ver propiedades"),sd_hub.title,show_properties);
+        if(arc) {
+            if(e) DO(UI("Extract","Extraer"),sd_hub.title,extract_entry);
+        } else {
+            if(e && !dir) {
+                DO(UI("Copy","Copiar"),sd_hub.title,file_op_copy);
+                DO(UI("Move","Mover"),sd_hub.title,file_op_move);
+            }
+            if(e) DO(UI("Rename","Cambiar nombre"),sd_hub.title,rename_entry);
+            DO(UI("New folder","Crear carpeta"),NULL,create_folder);
+            if(fop_pending) DO(fop_pending==1?UI("Copy here","Copiar aquí"):UI("Move here","Mover aquí"),fm_paste_label,file_op_paste);
+        }
+        NEXT(UI("Folder and boot","Carpeta e inicio"),fm_dir_label,sd_tools);
+        if(!arc && e) sd_add(a,UI("Delete from SD","Eliminar de la SD"),sd_hub.title,HC_DELETE,false,delete_entry);
+    } else if(sd_hub.page==H_TOOLS) {
+        DO(m->settings.show_file_size?UI("Hide file sizes","Ocultar tamaños"):UI("Show file sizes","Mostrar tamaños"),NULL,toggle_file_size);
+        DO(UI("Start in this folder","Usar como carpeta inicial"),fm_dir_label,set_default_directory);
+        if(rom) DO(fm_rb_set_label,sd_hub.title,set_rom_boot);
+        if(m->settings.rom_boot_filename && *m->settings.rom_boot_filename) {
+            DO(fm_rb_toggle_label,NULL,toggle_rom_boot);
+            if(m->settings.rom_boot_enabled) DO(fm_rb_countdown_label,NULL,cycle_rom_boot_countdown);
+        }
+        sd_add(a,UI("Clear all disc links","Borrar enlaces de disco"),"64DD  /  F-Zero X",HC_LINKS,false,clear_disc_links);
+    } else if(sd_hub.page==H_GAME) {
+        if(game) {
+            sd_add(a,UI("Play","Jugar"),sd_hub.title,HC_PLAY,false,rom?launch_game:disk_launch_action);
+            sd_add(a,fav_toggle_label,NULL,HC_FAV,false,toggle_favorite);
+            if(rom) {
+                sd_add(a,UI("Artwork for this game","Carátulas de este juego"),UI("Only this game will change.","Solo afecta a este juego."),HC_LOOK,true,NULL);
+                NEXT(UI("Game settings","Ajustes del juego"),sd_hub.title,open_game_settings);
+            }
+        } else if(dir && e) DO(UI("Open folder","Abrir carpeta"),sd_hub.title,sd_folder);
+        if(!arc && (game || dir)) {
+            const char *scope=dir && e ? sd_hub.title : UI("Current folder","Carpeta actual");
+            DO(pin_toggle_label,scope,toggle_pin_folder);
+            DO(UI("Add folder to favorites","Añadir carpeta a favoritos"),scope,fav_inside_folder);
+            sd_add(a,UI("Remove folder from favorites","Quitar carpeta de favoritos"),scope,HC_FOLDER_CLEAR,false,unfav_inside_folder);
+        }
+        NEXT(UI("Manage files","Gestionar archivos"),UI("Properties, folders and SD tools.","Propiedades, carpetas y opciones de la SD."),sd_manage);
+    }
+#undef NEXT
+#undef DO
+}
+static void sd_begin(menu_t *m) {
+    entry_t *e=m->browser.entry;
+    hub_begin(&sd_hub,true,e?e->name:path_get(m->browser.directory),NULL,NULL);
+    sd_open=true;
+    update_dynamic_labels(m);
+}
+static void sd_close(menu_t *m) {
+    hub_leave(&sd_hub,m);
+    sd_open=false;
+    b_hold=0; pop_multi=false; b_skip_release=true;
+}
+static void sd_process(menu_t *m) {
+    sd_actions_t a;
+    sd_actions(m,&a);
+    entry_t *e=m->browser.entry;
+    path_t *target=NULL;
+    int page=sd_hub.page;
+    if(e && e->type==ENTRY_TYPE_ROM &&
+       ((page==H_GAME && m->actions.enter) || (page==H_LOCAL &&
+        (m->actions.enter || m->actions.go_left || m->actions.go_right))))
+        target=path_clone_push(m->browser.directory,e->name);
+    hub_cmd_t cmd=hub_input(&sd_hub,m,&a.ctx,target);
+    if((sd_hub.page==H_LOCAL || sd_hub.page==H_ART) && page!=sd_hub.page &&
+       e && e->type==ENTRY_TYPE_ROM && !sd_hub.code[0]) {
+        if(!target) target=path_clone_push(m->browser.directory,e->name);
+        rom_info_t info={0};
+        if(target && rom_info_load_quick(target,&info)==ROM_OK) memcpy(sd_hub.code,info.game_code,4);
+        rom_info_free_meta(&info);
+    }
+    if(cmd==HC_LOCAL && target) {
+        e->presents_region="\0UEJ"[sd_hub.region];
+        for(int i=0;i<FAVORITES_COUNT;i++) {
+            bookkeeping_item_t *f=&m->bookkeeping.favorite_items[i];
+            if(f->bookkeeping_type!=BOOKKEEPING_TYPE_EMPTY && f->primary_path && path_are_match(f->primary_path,target)){
+                if(f->presents_as!=sd_hub.region) { f->presents_as=sd_hub.region; fav_unsaved=true; }
+                break;
+            }
+        }
+        view_grid_invalidate_settings();
+    }
+    if(target) path_free(target);
+    switch(cmd) {
+    case HC_EXTERNAL:
+        sd_close(m);
+        m->load.load_return_mode=MENU_MODE_BROWSER;
+        set_menu_next_mode(m,(void*)(intptr_t)sd_hub.mode);
+        break;
+    case HC_HISTORY: case HC_FAVORITES: case HC_LIBRARY: case HC_SORT: case HC_AUTO: case HC_SCAN:
+        sd_close(m);
+        view_grid_from_browser(cmd);
+        m->next_mode=MENU_MODE_GAMES_GRID;
+        break;
+    case HC_BROWSER: case HC_CLOSE:
+        sd_close(m);
+        if(m->browser.reload) {
+            m->browser.reload=false;
+            if(reload_directory(m)) {
+                m->browser.valid=false;
+                menu_show_error(m,UI("Could not reload folder","No se pudo volver a leer la carpeta."));
+            }
+        }
+        break;
+    case HC_CLEAR:
+        fav_unsaved=false;
+        view_grid_invalidate_settings();
+        view_grid_from_browser(HC_FAVORITES);
+        update_dynamic_labels(m);
+        break;
+    case HC_LAYOUT: view_grid_invalidate_settings(); break;
+    case HC_UI: update_dynamic_labels(m); break;
+    case HC_FAV: case HC_PLAY: case HC_BROWSER_ROW: case HC_FOLDER_CLEAR: case HC_DELETE: case HC_LINKS: {
+        int i=sd_hub.browser_index;
+        if(i>=a.ctx.count || a.ctx.entries[i].command!=cmd || !a.fn[i]) break;
+        sd_fn_t f=a.fn[i];
+        if(f==sd_manage || f==sd_tools) { f(m,NULL); sound_play_effect(SFX_ENTER); break; }
+        bool stay=page==H_TOOLS || f==toggle_pin_folder || f==toggle_favorite;
+        if(!stay) sd_close(m);
+        if(f==open_game_settings) m->load.load_return_mode=MENU_MODE_BROWSER;
+        if(f==toggle_pin_folder) view_grid_invalidate_settings();
+        f(m,NULL);
+        if(stay) update_dynamic_labels(m);
+        if(f==launch_game) sound_play_effect(SFX_LAUNCH);
+        else if(f!=disk_launch_action && f!=toggle_pin_folder) sound_play_effect(SFX_SETTING);
+        break;
+    }
+    default: break;
+    }
+}
+static void sd_draw(menu_t *m,surface_t *display) {
+    sd_actions_t a;
+    sd_actions(m,&a);
+    hub_prepare(&sd_hub,m);
+    rdpq_attach(display,NULL);
+    hub_draw(&sd_hub,m,&a.ctx,NULL);
+    rdpq_detach_show();
+}
 
 static void process (menu_t *menu) {
     /* On-screen keyboard (Rename / Create folder): when open it owns all input. */
@@ -1876,474 +1734,170 @@ static void process (menu_t *menu) {
         if (folder_fav_done >= folder_fav_total) folder_fav_finish(menu);
         return;
     }
+    if(sd_open) { sd_process(menu); return; }
+    /* This is the only SD listing. START/L returns to the gallery. */
 
-    /* === POPUP MODE: file browser rendered as a rainbow popup over the grid ===
-       Controls: A launch/open · S More menu · B up (double-B at root → grid) ·
-       R/Z → grid · C-buttons fast-scroll. When the More menu is open we fall
-       through to the shared context-menu handling below. */
-    if (browser_popup_mode) {
-        component_context_menu_t *pcm =
-            menu->browser.archive ? &more_archive_context_menu :
-            (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? &more_rom_context_menu :
-            (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DISK) ? &more_disk_context_menu :
-            &more_context_menu;
-
-        if (pcm->row_selected < 0) {
-            /* S or Z: back to the grid (R now opens the menu). */
-            if (menu->actions.settings || menu->actions.lz_context) {
-                popup_scroll = 0;
-                menu->next_mode = MENU_MODE_GAMES_GRID;
-                sound_play_effect(SFX_EXIT);
-                return;
-            }
-
-            /* Up/Down (C-buttons fast-scroll via go_fast). */
-            if (menu->browser.entries > 1) {
-                int speed = menu->actions.go_fast ? 10 : 1;
-                bool can_wrap = (b_hold == 0 && !pop_multi);   /* not mid hold-B multi-select */
-                if (menu->actions.go_up) {
-                    if (can_wrap && menu->browser.selected == 0)
-                        menu->browser.selected = menu->browser.entries - 1;
-                    else { menu->browser.selected -= speed; if (menu->browser.selected < 0) menu->browser.selected = 0; }
-                    sound_play_effect(SFX_CURSOR);
-                } else if (menu->actions.go_down) {
-                    if (can_wrap && menu->browser.selected == menu->browser.entries - 1)
-                        menu->browser.selected = 0;
-                    else { menu->browser.selected += speed; if (menu->browser.selected >= menu->browser.entries) menu->browser.selected = menu->browser.entries - 1; }
-                    sound_play_effect(SFX_CURSOR);
-                }
-                menu->browser.entry = &menu->browser.list[menu->browser.selected];
-            }
-
-            /* Left/Right (incl. C-left/right): scroll the selected long name. */
-            if (menu->actions.go_left)  { popup_hscroll -= 24; if (popup_hscroll < 0) popup_hscroll = 0; }
-            if (menu->actions.go_right) { popup_hscroll += 24; }
-
-            /* Link-pick (64DD): navigate freely (handled above); A enters a folder or, on the
-               complementary-type file, links + boots; B goes up a directory; R cancels the link.
-               Swallows the normal A/S/B/R handlers below for the duration. */
-            if (link_pick_active) {
-                if (menu->actions.options) { cancel_link_pick(); sound_play_effect(SFX_EXIT); return; }
-                if (menu->actions.back) {
-                    if (!browser_at_root(menu)) {
-                        if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior.")); }
-                        else popup_scroll = 0;
-                        sound_play_effect(SFX_EXIT);
-                    }
-                    return;
-                }
-                if (menu->actions.enter && menu->browser.entry) {
-                    int t = menu->browser.entry->type;
-                    if (t == ENTRY_TYPE_DIR) {
-                        if (push_directory(menu, menu->browser.entry->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
-                        else popup_scroll = 0;
-                        sound_play_effect(SFX_ENTER);
-                    } else if (t == ENTRY_TYPE_ARCHIVE) {
-                        if (push_directory(menu, menu->browser.entry->name, true)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
-                        sound_play_effect(SFX_ENTER);
-                    } else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) {
-                        finish_link_pick(menu);
-                    } else {
-                        sound_play_effect(SFX_ERROR);   /* not the type we're linking to */
-                    }
-                }
-                return;
-            }
-
-            /* Z: open the More menu. Works even in an EMPTY folder (no entry) -- pcm falls back to
-               more_context_menu (Extra / History / File management), so Paste, Set-default-dir,
-               etc. are reachable to drop a copied/moved file into an empty directory. */
-            if (menu->actions.options) {
-                update_dynamic_labels(menu);
-                ui_components_context_menu_show(pcm);
-                sound_play_effect(SFX_SETTING);
-                return;
-            }
-
-            if (!browser_at_root(menu)) root_b_primed = false;
-
-            /* B: hold on a ROM toggles favorite; hold + sweep marks a whole range
-               (committed on release so it never stutters); a short tap goes up a
-               directory (double-tap at root → grid). Acting on release keeps a hold
-               from also popping the directory. */
-            {
-                bool can_fav = menu->browser.entry && entry_is_favoritable(menu->browser.entry->type);
-                joypad_buttons_t bh = {0};
-                JOYPAD_PORT_FOREACH(port) { bh = joypad_get_buttons_held(port); if (bh.raw) break; }
-                if (bh.b) {
-                    if (b_hold == 0) {   /* first frame of the hold — remember the start */
-                        pop_start_fav = can_fav && popup_entry_is_fav(menu, menu->browser.entry);
-                    }
-                    b_hold++;
-                    /* Sweep with the D-pad / C-buttons → mark a range, visually only. */
-                    if (can_fav && b_hold >= 2 && (menu->actions.go_up || menu->actions.go_down)) {
-                        if (!pop_multi) {
-                            pop_multi     = true;
-                            pop_multi_add = !pop_start_fav;
-                            pop_multi_lo  = pop_multi_hi = menu->browser.selected;
-                        }
-                        if (menu->browser.selected < pop_multi_lo) pop_multi_lo = menu->browser.selected;
-                        if (menu->browser.selected > pop_multi_hi) pop_multi_hi = menu->browser.selected;
-                    }
-                    /* Single toggle on a plain hold (no sweep). */
-                    if (can_fav && b_hold == 20 && !pop_multi) {
-                        toggle_favorite(menu, NULL);
-                        bookkeeping_save(&menu->bookkeeping);
-                        sound_play_effect(SFX_ENTER);
-                    }
-                    return;
-                }
-                if (pop_multi) {
-                    /* Commit the swept range to bookkeeping once, on release. This
-                       must take priority over b_skip_release, otherwise the very
-                       first sweep after opening the popup would be discarded. */
-                    mark_range_favorite(menu, pop_multi_lo, pop_multi_hi, pop_multi_add);
-                    rumble_favorite();
-                    bookkeeping_save(&menu->bookkeeping);
-                    sound_play_effect(SFX_ENTER);
-                    pop_multi = false;
-                    b_hold = 0;
-                    b_skip_release = false;
-                    return;
-                }
-                if (b_skip_release) {
-                    b_skip_release = false;
-                } else if (b_hold > 0 && b_hold < 20) {
-                    if (browser_at_root(menu)) {
-                        if (root_b_primed) {
-                            root_b_primed = false; popup_scroll = 0;
-                            menu->next_mode = MENU_MODE_GAMES_GRID;
-                            sound_play_effect(SFX_CURSOR);
-                        } else {
-                            root_b_primed = true;
-                        }
-                    } else {
-                        root_b_primed = false;
-                        if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior.")); }
-                        sound_play_effect(SFX_EXIT);
-                    }
-                    b_hold = 0;
-                    return;
-                }
-                b_hold = 0;
-            }
-
-            /* A: launch/open whatever the cursor is on. */
-            if (menu->actions.enter && menu->browser.entry) {
-                entry_t *e = menu->browser.entry;
-                switch (e->type) {
-                    case ENTRY_TYPE_DIR:
-                        if (push_directory(menu, e->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
-                        else popup_scroll = 0;
-                        sound_play_effect(SFX_ENTER); break;
-                    case ENTRY_TYPE_ARCHIVE:
-                        if (push_directory(menu, e->name, true)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
-                        sound_play_effect(SFX_ENTER); break;
-                    case ENTRY_TYPE_ROM:      launch_game(menu, NULL); sound_play_effect(SFX_LAUNCH); break;
-                    case ENTRY_TYPE_DISK:     launch_disk(menu); break;
-                    case ENTRY_TYPE_EMULATOR: menu->next_mode = MENU_MODE_LOAD_EMULATOR; sound_play_effect(SFX_ENTER); break;
-                    case ENTRY_TYPE_IMAGE:    menu->next_mode = MENU_MODE_IMAGE_VIEWER;  sound_play_effect(SFX_ENTER); break;
-                    case ENTRY_TYPE_MUSIC:    menu->next_mode = MENU_MODE_MUSIC_PLAYER;  sound_play_effect(SFX_ENTER); break;
-                    case ENTRY_TYPE_TEXT:     menu->next_mode = MENU_MODE_TEXT_VIEWER;   sound_play_effect(SFX_ENTER); break;
-                    case ENTRY_TYPE_ARCHIVED: menu->next_mode = MENU_MODE_EXTRACT_FILE;  sound_play_effect(SFX_ENTER); break;
-                    default:                  menu->next_mode = MENU_MODE_FILE_INFO;     sound_play_effect(SFX_ENTER); break;
-                }
-            }
-            return;
-        }
-        /* else: More menu open — fall through to shared context-menu handling. */
-    }
-    /* === END POPUP MODE === */
-
-    component_context_menu_t *active_cm =
-        menu->browser.archive ? &more_archive_context_menu :
-        (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? &more_rom_context_menu :
-        (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DISK) ? &more_disk_context_menu :
-        &more_context_menu;
-
-    /* Detect context menu close so B held during the close doesn't ghost-pop later */
-    bool cm_active_now = (active_cm->row_selected >= 0);
-    if (context_menu_was_active && !cm_active_now) {
-        b_hold = 0;
-        b_skip_release = true;
-        if (presents_action_fired) {
-            presents_action_fired = false;
-            /* Reopen the chain to the Presents As parent submenu at the saved row. */
-            int pa_parent_row = 0;
-            for (int i = 0; active_cm->list[i].text != NULL; i++) {
-                if (active_cm->list[i].submenu == &presents_as_parent_context_menu) {
-                    pa_parent_row = i; break;
-                }
-            }
-            ui_components_context_menu_show(active_cm);
-            active_cm->row_selected = pa_parent_row;
-            active_cm->submenu = &presents_as_parent_context_menu;
-            presents_as_parent_context_menu.row_selected = pa_row_within;
-            presents_as_parent_context_menu.parent = active_cm;
-            cm_active_now = true;
-        }
-    }
-    context_menu_was_active = cm_active_now;
-
-    /* Snapshot the open chain so an action that launches a view (Menu Settings,
-       Hardware items, Game details, …) can restore the exact cursor on return. */
-    if (cm_active_now) {
-        capture_reopen_chain(active_cm);
-    }
-
-    if (ui_components_context_menu_process(menu, active_cm)) {
+    if (menu->actions.settings || menu->actions.lz_context) {
+        popup_scroll = 0;
+        menu->next_mode = MENU_MODE_GAMES_GRID;
+        sound_play_effect(SFX_EXIT);
         return;
     }
 
-    /* In popup mode the only full-browser code we share is the context-menu
-       handling above; never fall into the file-list navigation / hold-B logic. */
-    if (browser_popup_mode) {
-        return;
-    }
-
-    if (!browser_at_root(menu)) {
-        root_b_primed = false;
-    }
-
-    /* ===== DOUBLE-B FAILSAFE =====
-       Pure edge-based double-tap of B at the top level → Grid. No timeout: once
-       primed, the next B (whenever it comes, even after moving around) exits.
-       Only leaving the root clears the prime (handled just above). */
-    if (!cm_active_now && menu->actions.back && browser_at_root(menu)) {
-        if (root_b_primed) {
-            root_b_primed = false;
-            menu->next_mode = MENU_MODE_GAMES_GRID;
-            sound_play_effect(SFX_CURSOR);
-            return;
-        }
-        root_b_primed = true;   /* drives the "B again: Grid" hint */
-    }
-
-    /* ===== SINGLE-B BACK-OUT =====
-       Any B press in a sub-directory whose selected entry is NOT favouritable pops up one
-       level immediately (covers empty folders and folders that only contain sub-folders,
-       where hold-to-favorite doesn't apply). FAVOURITABLE entries (ROMs AND .ndd disks) keep
-       hold-to-favorite, with a short tap popping (handled in the B block below). Gating this on
-       == ENTRY_TYPE_ROM was the real reason .ndd disks couldn't be favourited: B on a disk
-       popped the directory here before the hold-to-favorite block downstream ever ran. */
-    if (!cm_active_now && menu->actions.back && !browser_at_root(menu) && !b_multi_mode) {
-        bool entry_favoritable = menu->browser.entry && entry_is_favoritable(menu->browser.entry->type);
-        if (!entry_favoritable) {
-            if (pop_directory(menu)) {
-                menu->browser.valid = false;
-                menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior."));
-            }
-            sound_play_effect(SFX_EXIT);
-            b_hold = 0;
-            return;
-        }
-    }
-
-    int scroll_speed = menu->actions.go_fast ? 10 : 1;
-
-    /* Remember the selection before navigation so hold-B multi-select can mark
-       every entry the cursor travels over this frame (including C-scroll jumps). */
-    int sel_before_nav = menu->browser.selected;
-
+    /* Up/Down (C-buttons fast-scroll via go_fast). */
     if (menu->browser.entries > 1) {
-        /* Wrap top<->bottom on a plain single press at the edge. Suppressed while holding B
-           (b_hold/pop_multi) so a multi-select sweep can't mark the whole list at once. */
-        bool can_wrap = (b_hold == 0 && !pop_multi);
+        int speed = menu->actions.go_fast ? 10 : 1;
+        bool can_wrap = (b_hold == 0 && !pop_multi);   /* not mid hold-B multi-select */
         if (menu->actions.go_up) {
-            if (can_wrap && menu->browser.selected == 0) {
+            if (can_wrap && menu->browser.selected == 0)
                 menu->browser.selected = menu->browser.entries - 1;
-            } else {
-                menu->browser.selected -= scroll_speed;
-                if (menu->browser.selected < 0) menu->browser.selected = 0;
-            }
+            else { menu->browser.selected -= speed; if (menu->browser.selected < 0) menu->browser.selected = 0; }
             sound_play_effect(SFX_CURSOR);
         } else if (menu->actions.go_down) {
-            if (can_wrap && menu->browser.selected == menu->browser.entries - 1) {
+            if (can_wrap && menu->browser.selected == menu->browser.entries - 1)
                 menu->browser.selected = 0;
-            } else {
-                menu->browser.selected += scroll_speed;
-                if (menu->browser.selected >= menu->browser.entries) menu->browser.selected = menu->browser.entries - 1;
-            }
+            else { menu->browser.selected += speed; if (menu->browser.selected >= menu->browser.entries) menu->browser.selected = menu->browser.entries - 1; }
             sound_play_effect(SFX_CURSOR);
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    if (menu->actions.enter && menu->browser.entry) {
-        if (link_pick_active) {
-            /* Link-pick mode: navigate freely; A on the complementary-type file links + boots. */
+    /* Left/Right (incl. C-left/right): scroll the selected long name. */
+    if (menu->actions.go_left)  { popup_hscroll -= 24; if (popup_hscroll < 0) popup_hscroll = 0; }
+    if (menu->actions.go_right) { popup_hscroll += 24; }
+
+    /* Link-pick (64DD): navigate freely (handled above); A enters a folder or, on the
+       complementary-type file, links + boots; B goes up a directory; R cancels the link.
+       Swallows the normal A/S/B/R handlers below for the duration. */
+    if (link_pick_active) {
+        if (menu->actions.options) { cancel_link_pick(); sound_play_effect(SFX_EXIT); return; }
+        if (menu->actions.back) {
+            if (!browser_at_root(menu)) {
+                if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior.")); }
+                else popup_scroll = 0;
+                sound_play_effect(SFX_EXIT);
+            }
+            return;
+        }
+        if (menu->actions.enter && menu->browser.entry) {
             int t = menu->browser.entry->type;
             if (t == ENTRY_TYPE_DIR) {
                 if (push_directory(menu, menu->browser.entry->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
+                else popup_scroll = 0;
+                sound_play_effect(SFX_ENTER);
             } else if (t == ENTRY_TYPE_ARCHIVE) {
-                if (push_directory(menu, menu->browser.entry->name, true))  { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
+                if (push_directory(menu, menu->browser.entry->name, true)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
+                sound_play_effect(SFX_ENTER);
             } else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) {
                 finish_link_pick(menu);
             } else {
                 sound_play_effect(SFX_ERROR);   /* not the type we're linking to */
             }
-        } else if (menu->browser.entry->type == ENTRY_TYPE_ROM) {
-            /* A on a ROM opens the "More" menu (Launch / Game settings / ...). */
-            update_dynamic_labels(menu);   /* per-game labels reflect this ROM */
-            ui_components_context_menu_show(menu->browser.archive ? &more_archive_context_menu : &more_rom_context_menu);
-            sound_play_effect(SFX_SETTING);
-        } else {
-            sound_play_effect(SFX_ENTER);
-            /* Any file view opened from the popup must return to the popup, not the
-               old full list. Default to "returning"; the two in-place dir-navigation
-               cases below clear it (they stay in the browser, no round-trip). */
-            popup_return_pending = true;
-            switch (menu->browser.entry->type) {
-                case ENTRY_TYPE_ARCHIVE:
-                    popup_return_pending = false;
-                    if (push_directory(menu, menu->browser.entry->name, true)) {
-                        menu->browser.valid = false;
-                        menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido."));
-                    }
-                    break;
-                case ENTRY_TYPE_ARCHIVED:
-                    menu->next_mode = MENU_MODE_EXTRACT_FILE;
-                    break;
-                case ENTRY_TYPE_DIR:
-                    popup_return_pending = false;
-                    if (push_directory(menu, menu->browser.entry->name, false)) {
-                        menu->browser.valid = false;
-                        menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta."));
-                    }
-                    break;
-                case ENTRY_TYPE_DISK:
-                    launch_disk(menu);
-                    break;
-                case ENTRY_TYPE_EMULATOR:
-                    menu->next_mode = MENU_MODE_LOAD_EMULATOR;
-                    break;
-                case ENTRY_TYPE_IMAGE:
-                    menu->next_mode = MENU_MODE_IMAGE_VIEWER;
-                    break;
-                case ENTRY_TYPE_MUSIC:
-                    menu->next_mode = MENU_MODE_MUSIC_PLAYER;
-                    break;
-                case ENTRY_TYPE_TEXT:
-                    menu->next_mode = MENU_MODE_TEXT_VIEWER;
-                    break;
-                default:
-                    menu->next_mode = MENU_MODE_FILE_INFO;
-                    break;
-            }
         }
-    } else if (menu->actions.settings) {
-        /* Start: launch the selected ROM directly; otherwise open the More menu. */
-        if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) {
-            launch_game(menu, NULL);
-            sound_play_effect(SFX_LAUNCH);
-        } else {
-            update_dynamic_labels(menu);
-            ui_components_context_menu_show(menu->browser.archive ? &more_archive_context_menu : &more_context_menu);
-            sound_play_effect(SFX_SETTING);
-        }
-    } else if (menu->actions.options) {
-        if (link_pick_active) {
-            /* Z cancels an in-progress link instead of leaving to the grid. */
-            cancel_link_pick();
-            sound_play_effect(SFX_EXIT);
-        } else {
-            /* Z: back to the grid, on whichever tab it was opened from. */
-            menu->next_mode = MENU_MODE_GAMES_GRID;
-            sound_play_effect(SFX_CURSOR);
-        }
+        return;
+    }
+    if (menu->actions.options) {
+        sd_begin(menu);
+
+        sound_play_effect(SFX_SETTING);
+        return;
     }
 
-    /* Hold B to Favorite: short press = navigate up, hold = toggle single, hold+direction = multi-select.
-       ROMs AND 64DD disks (.ndd) are favoritable -- the backend (toggle_favorite/mark_range) stores
-       the right BOOKKEEPING_TYPE per entry, so gate on entry_is_favoritable, not == ENTRY_TYPE_ROM
-       (that ROM-only gate was why .ndd disks couldn't be favorited). */
+    if (!browser_at_root(menu)) root_b_primed = false;
+
+    /* B: hold on a ROM toggles favorite; hold + sweep marks a whole range
+       (committed on release so it never stutters); a short tap goes up a
+       directory (double-tap at root → grid). Acting on release keeps a hold
+       from also popping the directory. */
     {
         bool can_fav = menu->browser.entry && entry_is_favoritable(menu->browser.entry->type);
-
         joypad_buttons_t bh = {0};
         JOYPAD_PORT_FOREACH(port) { bh = joypad_get_buttons_held(port); if (bh.raw) break; }
-
-        /* b_hold / b_multi_mode / b_multi_add are module-level statics reset in view_browser_init */
-
         if (bh.b) {
-            if (can_fav) {
-                /* Root double-B → Grid is handled entirely by the failsafe above. */
-                /* While B held on a ROM, direction fires mark/unmark all entries passed over */
-                if (b_hold >= 3 && (menu->actions.go_up || menu->actions.go_down)) {
-                    if (!b_multi_mode) {
-                        b_multi_mode = true;
-                        /* Direction of the whole sweep is decided by the starting
-                           entry: if it wasn't a favorite we add, otherwise remove. */
-                        path_t *p = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-                        bool is_fav = false;
-                        for (int k = 0; k < FAVORITES_COUNT; k++) {
-                            bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-                            if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_are_match(p, f->primary_path)) {
-                                is_fav = true; break;
-                            }
-                        }
-                        path_free(p);
-                        b_multi_add = !is_fav;
-                    }
-                    bool was_dirty = fav_dirty;
-                    /* Fill the entire span travelled this frame so a C-button
-                       fast-scroll marks every skipped entry, not just the endpoint. */
-                    mark_range_favorite(menu, sel_before_nav, menu->browser.selected, b_multi_add);
-                    if (fav_dirty && !was_dirty) {
-                        rumble_favorite();
-                        sound_play_effect(SFX_SETTING);
-                    }
+            if (b_hold == 0) {   /* first frame of the hold — remember the start */
+                pop_start_fav = can_fav && popup_entry_is_fav(menu, menu->browser.entry);
+            }
+            b_hold++;
+            /* Sweep with the D-pad / C-buttons → mark a range, visually only. */
+            if (can_fav && b_hold >= 2 && (menu->actions.go_up || menu->actions.go_down)) {
+                if (!pop_multi) {
+                    pop_multi     = true;
+                    pop_multi_add = !pop_start_fav;
+                    pop_multi_lo  = pop_multi_hi = menu->browser.selected;
                 }
-                b_hold++;
-                if (b_hold == 20 && !b_multi_mode) {
-                    path_t *fav_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-                    int fi = -1;
-                    for (int k = 0; k < FAVORITES_COUNT; k++) {
-                        bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-                        if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_are_match(fav_path, f->primary_path)) {
-                            fi = k; break;
-                        }
-                    }
-                    if (fi >= 0) {
-                        bookkeeping_favorite_remove(&menu->bookkeeping, fi);
-                    } else {
-                        /* Store the right type -- a .ndd must be DISK, not ROM, or the grid
-                           mis-reads it as a cartridge (garbage name/code, no boot). */
-                        bool is_disk = menu->browser.entry->type == ENTRY_TYPE_DISK;
-                        bookkeeping_favorite_add(&menu->bookkeeping, fav_path, NULL,
-                            is_disk ? BOOKKEEPING_TYPE_DISK : BOOKKEEPING_TYPE_ROM);
-                    }
-                    path_free(fav_path);
-                    rumble_favorite();
-                    fav_dirty = true;
-                    sound_play_effect(SFX_ENTER);
+                if (menu->browser.selected < pop_multi_lo) pop_multi_lo = menu->browser.selected;
+                if (menu->browser.selected > pop_multi_hi) pop_multi_hi = menu->browser.selected;
+            }
+            /* Single toggle on a plain hold (no sweep). */
+            if (can_fav && b_hold == 20 && !pop_multi) {
+                toggle_favorite(menu, NULL);
+                bookkeeping_save(&menu->bookkeeping);
+                sound_play_effect(SFX_ENTER);
+            }
+            return;
+        }
+        if (pop_multi) {
+            /* Commit the swept range to bookkeeping once, on release. This
+               must take priority over b_skip_release, otherwise the very
+               first sweep after opening the popup would be discarded. */
+            mark_range_favorite(menu, pop_multi_lo, pop_multi_hi, pop_multi_add);
+            rumble_favorite();
+            bookkeeping_save(&menu->bookkeeping);
+            sound_play_effect(SFX_ENTER);
+            pop_multi = false;
+            b_hold = 0;
+            b_skip_release = false;
+            return;
+        }
+        if (b_skip_release) {
+            b_skip_release = false;
+        } else if (b_hold > 0 && b_hold < 20) {
+            if (browser_at_root(menu)) {
+                if (root_b_primed) {
+                    root_b_primed = false; popup_scroll = 0;
+                    menu->next_mode = MENU_MODE_GAMES_GRID;
+                    sound_play_effect(SFX_CURSOR);
+                } else {
+                    root_b_primed = true;
                 }
             } else {
-                /* Non-ROM back-out is handled by the single-B back-out above. */
-                b_hold++;
-            }
-        } else {
-            /* B released */
-            if (b_skip_release) {
-                b_skip_release = false;
-            } else if (!b_multi_mode && can_fav && b_hold > 0 && b_hold < 20) {
-                /* Short press on ROM — navigate up (root handled on press above) */
-                if (!browser_at_root(menu)) {
-                    if (pop_directory(menu)) {
-                        menu->browser.valid = false;
-                        menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior."));
-                    }
-                    sound_play_effect(SFX_EXIT);
-                }
+                root_b_primed = false;
+                if (pop_directory(menu)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open last directory", "No se pudo volver a la carpeta anterior.")); }
+                sound_play_effect(SFX_EXIT);
             }
             b_hold = 0;
-            b_multi_mode = false;
+            return;
+        }
+        b_hold = 0;
+    }
+
+    /* A: launch/open whatever the cursor is on. */
+    if (menu->actions.enter && menu->browser.entry) {
+        entry_t *e = menu->browser.entry;
+        switch (e->type) {
+            case ENTRY_TYPE_DIR:
+                if (push_directory(menu, e->name, false)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open next directory", "No se pudo abrir la carpeta.")); }
+                else popup_scroll = 0;
+                sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_ARCHIVE:
+                if (push_directory(menu, e->name, true)) { menu->browser.valid = false; menu_show_error(menu, UI("Couldn't open file archive", "No se pudo abrir el archivo comprimido.")); }
+                sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_ROM:      launch_game(menu, NULL); sound_play_effect(SFX_LAUNCH); break;
+            case ENTRY_TYPE_DISK:     launch_disk(menu); break;
+            case ENTRY_TYPE_EMULATOR: menu->next_mode = MENU_MODE_LOAD_EMULATOR; sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_IMAGE:    menu->next_mode = MENU_MODE_IMAGE_VIEWER;  sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_MUSIC:    menu->next_mode = MENU_MODE_MUSIC_PLAYER;  sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_TEXT:     menu->next_mode = MENU_MODE_TEXT_VIEWER;   sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_ARCHIVED: menu->next_mode = MENU_MODE_EXTRACT_FILE;  sound_play_effect(SFX_ENTER); break;
+            default:                  menu->next_mode = MENU_MODE_FILE_INFO;     sound_play_effect(SFX_ENTER); break;
         }
     }
+
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    if(sd_open) { sd_draw(menu,d); return; }
+    rdpq_attach(d,NULL);
 
     /* On-screen keyboard overlay: grid backdrop + the keyboard popup + the standard action bar
        (A / B / S / -- / R). Drawn standalone so it sits cleanly over everything. */
@@ -2355,162 +1909,19 @@ static void draw (menu_t *menu, surface_t *d) {
         return;
     }
 
-    if (browser_popup_mode) {
-        /* Popup mode: grid as the backdrop, file popup on top (the popup is now
-           full-width with a fixed height, so the grid only shows top/bottom — no
-           more art colliding with the list). The More menu draws over the popup. */
-        view_games_grid_draw_background(menu, d);
-        draw_file_popup(menu);
-        component_context_menu_t *pcm =
-            menu->browser.archive ? &more_archive_context_menu :
-            (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? &more_rom_context_menu :
-            (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DISK) ? &more_disk_context_menu :
-            &more_context_menu;
-        ui_components_context_menu_draw(pcm);
-        if (folder_fav_working) folder_fav_popup_draw();
-        rdpq_detach_show();
-        return;
-    }
-
-    /* Solid background — the custom user PNG is now used for the boot splash only. */
-    ui_components_background_draw();
-
-    /* Frameless: no tab bar, no border — the file list uses the reclaimed space. */
-
-    /* Build the is_fav array for the visible window — cached, rebuilt only when
-       the directory changes, the scroll position shifts, or a favourite is toggled. */
-    if (menu->browser.entries > 0) {
-        int sp = 0;
-        if (menu->browser.entries > FILE_LIST_ENTRIES && menu->browser.selected >= FILE_LIST_ENTRIES / 2) {
-            sp = menu->browser.selected - FILE_LIST_ENTRIES / 2;
-            if (sp > menu->browser.entries - FILE_LIST_ENTRIES) sp = menu->browser.entries - FILE_LIST_ENTRIES;
-        }
-        if (fav_dirty || fav_cache_n != menu->browser.entries || fav_cache_sp != sp) {
-            free(fav_cache);
-            fav_cache    = calloc(menu->browser.entries, sizeof(bool));
-            fav_cache_n  = menu->browser.entries;
-            fav_cache_sp = sp;
-            fav_dirty    = false;
-            for (int j = sp; j < sp + FILE_LIST_ENTRIES && j < menu->browser.entries; j++) {
-                if (menu->browser.list[j].type == ENTRY_TYPE_ROM) {
-                    path_t *p = path_clone_push(menu->browser.directory, menu->browser.list[j].name);
-                    for (int k = 0; k < FAVORITES_COUNT; k++) {
-                        bookkeeping_item_t *f = &menu->bookkeeping.favorite_items[k];
-                        if (f->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY
-                            && path_are_match(p, f->primary_path)) {
-                            fav_cache[j] = true;
-                            break;
-                        }
-                    }
-                    path_free(p);
-                }
-            }
-        }
-    } else {
-        free(fav_cache);
-        fav_cache    = NULL;
-        fav_cache_n  = -1;
-        fav_cache_sp = -1;
-    }
-    ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected, fav_cache, menu->settings.show_file_size);
-
-    const char *action = NULL;
-
-    if (menu->browser.entry) {
-        switch (menu->browser.entry->type) {
-            case ENTRY_TYPE_DIR:    action = UI("A: Enter", "A: Entrar"); break;
-            case ENTRY_TYPE_ROM:    action = UI("A: More", "A: Más");  break;
-            case ENTRY_TYPE_DISK:   action = "A: Info";  break;
-            case ENTRY_TYPE_IMAGE:  action = UI("A: Show", "A: Ver");  break;
-            case ENTRY_TYPE_TEXT:   action = UI("A: View", "A: Ver");  break;
-            case ENTRY_TYPE_MUSIC:  action = UI("A: Play", "A: Reproducir");  break;
-            case ENTRY_TYPE_ARCHIVE:action = UI("A: Open", "A: Abrir");  break;
-            default:                action = "A: Info";  break;
-        }
-    }
-
-    bool can_favorite = menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM;
-    const char *act = (menu->browser.entries == 0 || !action) ? "" : action;
-    if (link_pick_active && menu->browser.entry) {
-        /* In link-pick mode the A hint depends on the highlighted entry. */
-        int t = menu->browser.entry->type;
-        if (t == ENTRY_TYPE_DIR || t == ENTRY_TYPE_ARCHIVE) act = UI("A: Enter", "A: Entrar");
-        else if (link_pick_src_is_disc ? (t == ENTRY_TYPE_ROM) : (t == ENTRY_TYPE_DISK)) act = UI("A: Link", "A: Vincular");
-        else act = "";
-    }
-
-    /* Top line: the link-pick banner while linking, else the path breadcrumb. */
-    {
-        char path_buf[160], display_path[128];
-        menu_font_style_t top_style;
-        if (link_pick_active) {
-            snprintf(display_path, sizeof(display_path),
-                     UI("LINK  %s  ->  open its %s   (A: link & boot,  Z: cancel)", "Vincula %s con su %s (A: jugar, Z: cancelar)"),
-                     link_pick_name, link_pick_src_is_disc ? UI("base ROM", "ROM base") : UI("disc", "disco"));
-            top_style = STL_YELLOW;
-        } else {
-            char *rest = strip_fs_prefix(path_get(menu->browser.directory));
-            int plen = snprintf(path_buf, sizeof(path_buf), "SD: %s", rest[0] ? rest : "/");
-            if (plen > 70) snprintf(display_path, sizeof(display_path), "...%s", path_buf + plen - 67);
-            else           memcpy(display_path, path_buf, (size_t)plen + 1);
-            top_style = STL_GRAY;
-        }
-        rdpq_text_print(
-            &(rdpq_textparms_t){
-                .style_id = top_style,
-                .width    = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-                .align    = ALIGN_LEFT,
-                .wrap     = WRAP_ELLIPSES,
-            },
-            FNT_DEFAULT,
-            VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
-            VISIBLE_AREA_Y0 + FILE_LIST_PATH_H - 2,
-            display_path
-        );
-    }
-
-    /* Action bar: 4 equal sections — A | S: action | Z: Grid | C▲▼ */
-    {
-        int ab_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
-        int ab_y = LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL;
-        int ab_h = VISIBLE_AREA_Y1 - LAYOUT_ACTIONS_SEPARATOR_Y - BORDER_THICKNESS - (TEXT_MARGIN_VERTICAL * 2);
-        int ab_w = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
-        int sec  = ab_w / 4;
-        rdpq_textparms_t p = {
-            .style_id    = STL_DEFAULT,
-            .width       = sec,
-            .height      = ab_h,
-            .valign      = VALIGN_BOTTOM,
-            .wrap        = WRAP_ELLIPSES,
-            .line_spacing= TEXT_LINE_SPACING_ADJUST,
-        };
-        p.align = ALIGN_LEFT;
-        rdpq_text_print(&p, FNT_DEFAULT, ab_x,           ab_y, act);
-        p.align = ALIGN_CENTER;
-        rdpq_text_print(&p, FNT_DEFAULT, ab_x + sec,     ab_y,
-            link_pick_active ? "" : (can_favorite ? UI("S: Launch", "S: Jugar") : UI("S: More", "S: Más")));
-        rdpq_text_print(&p, FNT_DEFAULT, ab_x + 2 * sec, ab_y,
-            link_pick_active ? UI("Z: Cancel", "Z: Cancelar") : UI("Z: Grid", "Z: Galería"));
-        p.align = ALIGN_RIGHT;
-        rdpq_text_print(&p, FNT_DEFAULT, ab_x + 3 * sec, ab_y, "C \xE2\x96\xB2\xE2\x96\xBC");
-    }
-
-    {
-        component_context_menu_t *draw_cm =
-            menu->browser.archive ? &more_archive_context_menu :
-            (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? &more_rom_context_menu :
-            (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DISK) ? &more_disk_context_menu :
-            &more_context_menu;
-        ui_components_context_menu_draw(draw_cm);
-    }
+    view_games_grid_draw_background(menu, d);
+    draw_file_popup(menu);
 
     if (folder_fav_working) folder_fav_popup_draw();
-    if (fcopy_phase) fcopy_popup_draw();
-
+    if(fcopy_phase) fcopy_popup_draw();
     rdpq_detach_show();
+
 }
 
-
+void view_browser_history_return(menu_t *menu, bool reopen) {
+    reopen_pending=reopen;
+    menu->next_mode=MENU_MODE_BROWSER;
+}
 void view_browser_init (menu_t *menu) {
     cancel_link_pick();   /* never carry a stale link-pick across a browser (re)entry */
     if (lp_pending) {     /* grid hand-off: arm a disclink-mode link-pick for an expansion disc */
@@ -2524,42 +1935,19 @@ void view_browser_init (menu_t *menu) {
         link_pick_disc_code[sizeof link_pick_disc_code - 1] = '\0';
         link_pick_disc_fav    = lp_pending_fav;
         lp_pending = false;
-        browser_popup_mode    = true;     /* link-pick now uses the rainbow popup, not a full list */
+
     }
-    /* Decide popup vs full-list from the entry intent. Entering via
-       view_browser_open_popup() sets popup_requested; any other entry
-       (e.g. empty-grid R) starts as the full file list. Returning from a
-       More-launched sub-view (reopen_pending set) keeps the current mode, so a
-       Game-settings / Hardware round-trip stays inside the popup. */
-    if (!reopen_pending) {
-        /* The full file list has no intended entry point -- the grid always opens
-           the popup, and file views return to it -- so never drop out of popup mode.
-           (re)initialise the three "More" menus on a fresh entry so a stale/empty one
-           doesn't render as a jittering rainbow box; skip it when returning from a
-           file view (the menus were set up on the original open and weren't touched). */
-        browser_popup_mode = true;   /* always the popup now -- incl. link-pick */
-        if (!popup_return_pending) {
-            ui_components_context_menu_init(&more_rom_context_menu);
-            ui_components_context_menu_init(&more_disk_context_menu);
-            ui_components_context_menu_init(&more_context_menu);
-            ui_components_context_menu_init(&more_archive_context_menu);
-        }
-    }
-    popup_requested      = false;
-    popup_return_pending = false;
-    fav_dirty = true;
+
+    sd_open=false;
+
     root_b_primed = false;
     b_hold = 0;
     pop_multi = false;
-    b_multi_mode = false;
-    b_multi_add = false;
+
     b_skip_release = true;     /* ignore B held from whatever mode we came from */
-    context_menu_was_active = false;
-    update_file_size_label(menu);
+
     if (!menu->browser.valid) {
-        ui_components_context_menu_init(&more_disk_context_menu);
-        ui_components_context_menu_init(&more_context_menu);
-        ui_components_context_menu_init(&more_archive_context_menu);
+
         if (load_directory(menu)) {
             /* The saved/last directory failed to open (deleted, renamed, a stale default, or
                a momentary SD read hiccup after another view touched the card). Fall back to
@@ -2595,68 +1983,22 @@ void view_browser_init (menu_t *menu) {
         }
     }
 
-    /* Returning from a More-launched view: rebuild the exact menu chain we
-       snapshotted (top row + up to two nested submenu rows). */
-    if (reopen_pending) {
-        reopen_pending = false;
-        component_context_menu_t *top = reopen_top;
-        if (top) {
-            ui_components_context_menu_init(top);          /* recomputes row_count */
-            int r0 = reopen_top_row;
-            if (r0 < 0) r0 = 0; else if (r0 >= top->row_count) r0 = top->row_count - 1;
-            top->row_selected = r0;
-            top->submenu = NULL;
-
-            if (reopen_sub1) {
-                /* The history popup is built dynamically — repopulate before reuse. */
-                if (reopen_sub1 == &history_popup_menu) rebuild_history_popup(menu);
-                ui_components_context_menu_init(reopen_sub1);
-                int r1 = reopen_sub1_row;
-                if (r1 < 0) r1 = 0; else if (r1 >= reopen_sub1->row_count) r1 = reopen_sub1->row_count - 1;
-                reopen_sub1->row_selected = r1;
-                reopen_sub1->parent = top;
-                reopen_sub1->submenu = NULL;
-                top->submenu = reopen_sub1;
-
-                if (reopen_sub2) {
-                    ui_components_context_menu_init(reopen_sub2);
-                    int r2 = reopen_sub2_row;
-                    if (r2 < 0) r2 = 0; else if (r2 >= reopen_sub2->row_count) r2 = reopen_sub2->row_count - 1;
-                    reopen_sub2->row_selected = r2;
-                    reopen_sub2->parent = reopen_sub1;
-                    reopen_sub2->submenu = NULL;
-                    reopen_sub1->submenu = reopen_sub2;
-                }
-            }
-        }
-        b_skip_release = true;
+    if(reopen_pending) {
+        reopen_pending=false;
+        sd_open=true;
+        hub_resume(&sd_hub);
+        update_dynamic_labels(menu);
+    }
+    if(fm_requested) {
+        fm_requested=false;
+        sd_begin(menu);
+        sd_hub.page=H_MANAGE;
     }
 
-    /* Opened via view_browser_open_file_management(): the select_file resolve above
-       has put the cursor on the requested ROM — now open the real More menu with the
-       canonical File-management submenu showing. */
-    if (fm_requested) {
-        fm_requested = false;
-        bool is_rom = menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM;
-        bool is_disk = menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DISK;
-        component_context_menu_t *top =
-            menu->browser.archive ? &more_archive_context_menu :
-            is_rom ? &more_rom_context_menu : is_disk ? &more_disk_context_menu : &more_context_menu;
-        component_context_menu_t *sub =
-            menu->browser.archive ? &file_management_archive_context_menu : &file_management_context_menu;
-        ui_components_context_menu_init(top);
-        ui_components_context_menu_init(sub);
-        ui_components_context_menu_show(top);
-        sub->row_selected = 0;
-        sub->parent = top;
-        top->submenu = sub;
-        b_skip_release = true;
-    }
 }
 
-
 void view_browser_open_popup(menu_t *menu) {
-    popup_requested = true;
+
     popup_scroll    = 0;
     root_b_primed   = false;
     /* Open at the configured default folder, not wherever we last browsed. */
@@ -2673,7 +2015,7 @@ void view_browser_open_popup(menu_t *menu) {
 void view_browser_open_file_management(menu_t *menu, path_t *rom_path) {
     if (menu->browser.select_file) path_free(menu->browser.select_file);
     menu->browser.select_file = path_clone(rom_path);
-    popup_requested = true;
+
     fm_requested    = true;
     popup_scroll    = 0;
     root_b_primed   = false;

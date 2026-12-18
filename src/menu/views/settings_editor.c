@@ -1,526 +1,874 @@
-#include "menu/ui_language.h"
-#include <stdbool.h>
-#include <stdio.h>
+/* N64ever LNR. One controller, one layout, two independent navigation histories.
+ * Build rows on the stack. Drawing never touches the SD or the settings file. */
 #include <libdragon.h>
+#include <stdio.h>
+#include <string.h>
+#include "hub.h"
+/* Cold, modal UI only. Keep the resident text budget down on a 4 MiB N64. */
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC optimize ("Os")
+#endif
+#include "../bgm.h"
 #include "../sound.h"
 #include "../rumble.h"
-#include "../settings.h"
-#include "../ui_components/constants.h"
+#include "../library.h"
 #include "../fonts.h"
-#include "views.h"
+#include "../ui_components/constants.h"
 
-/* ---------- helpers ---------- */
+typedef enum {
+    K_NONE, K_LANGUAGE, K_FONT, K_GRID, K_INSPECT, K_LOAD, K_ZOOM, K_SHAPE, K_BIG,
+    K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
+    K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_HIDDEN,
+    K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_PAL, K_FAST,
+    K_AUDIO_STATS, K_EXT, K_TAGS
+} key_t_lnr;
+typedef struct {
+    const char *name, *value, *help;
+    uint8_t cmd, page, key, icon;
+} row_t;
+typedef struct {
+    const char *section, *title;
+    int count;
+    row_t items[8];
+    char scratch[3][64];
+} rows_t;
 
-static const char *on_off(bool v) { return v ? UI("On", "Sí") : UI("Off", "No"); }
-
-static const char *screensaver_name(screensaver_mode_t m) {
-    return (m == SCREENSAVER_OFF) ? UI("Off", "No") : UI("On", "Sí");
+static const int delays[] = {30,60,120,180,240,300,600,1200,1800,3600};
+#define COUNT(x) ((int)(sizeof(x)/sizeof((x)[0])))
+static const char *on_off(bool v) { return v ? UI("On","Sí") : UI("Off","No"); }
+static const char *source_name(settings_t *s) {
+    return !s->bgm_enabled ? UI("Off","Apagada") :
+        s->bgm_source == BGM_NEON ? "Andén de neón" :
+        s->bgm_source == BGM_ORBIT ? "Órbita 64" : UI("SD music","Música de la SD");
 }
-
-/* Allowed idle-timeout values for the screensaver (seconds). */
-static const int ss_timer_values[] = { 30, 60, 120, 180, 240, 300, 600, 1200, 1800, 3600 };
-#define SS_TIMER_COUNT ((int)(sizeof(ss_timer_values) / sizeof(ss_timer_values[0])))
-
-static const char *fmt_ss_timer(int sec) {
-    static char buf[8];
-    if (sec < 60) snprintf(buf, sizeof(buf), "%ds", sec);
-    else          snprintf(buf, sizeof(buf), "%dm", sec / 60);
-    return buf;
+static const char *art_name(int v) {
+    return v == GRID_IMAGE_CART_FRONT ? UI("2D Cart","Cartucho 2D") : grid_image_name(v);
 }
-
-/* ---------- dynamic menu labels ---------- */
-
-static char lbl_language[40];
-static char lbl_hidden[40];
-static char lbl_soundfx[40];
-static char lbl_bgm[40];
-static char lbl_rumble[40];
-static char lbl_splash[40];
-static char lbl_bg_image[40];
-static char lbl_custom_files[40];
-static char lbl_saves_use[40];
-static char lbl_saves_show[40];
-static char lbl_save_files[40];
-static char lbl_cheat_files[40];
-static char lbl_pal60[40];
-static char lbl_font[40];
-static char lbl_screensaver[40];
-static char lbl_ss_fav[40];
-static char lbl_ss_timer[40];
-static char lbl_boot_opt[40];
-#ifdef BETA_SETTINGS
-static char lbl_rom_ext[40];
-static char lbl_rom_tags[40];
-#endif
-
-static void update_settings_labels(menu_t *menu) {
-    const char *const modes[RUMBLE_COUNT] = {UI("Off", "No"), UI("Subtle", "Suave"), "Normal", UI("Full", "Completa")};
-    snprintf(lbl_language, sizeof(lbl_language), "Language / Idioma: %s", UI("English", "Español"));
-    snprintf(lbl_rumble, sizeof(lbl_rumble), UI("Rumble Feedback: %s", "Vibración: %s"),
-             modes[rumble_checked(menu->settings.rumble_mode)]);
-    snprintf(lbl_hidden,      sizeof(lbl_hidden),      UI("Show Hidden: %s", "Mostrar ocultos: %s"),      on_off(menu->settings.show_protected_entries));
-    snprintf(lbl_soundfx,     sizeof(lbl_soundfx),     UI("Sound Effects: %s", "Efectos de sonido: %s"),    on_off(menu->settings.soundfx_enabled));
-    snprintf(lbl_bgm,         sizeof(lbl_bgm),         UI("Background Music: %s", "Música de fondo: %s"), on_off(menu->settings.bgm_enabled));
-    snprintf(lbl_splash,      sizeof(lbl_splash),      UI("Boot Splash: %s", "Logo de inicio: %s"),      on_off(menu->settings.splash_enabled));
-    snprintf(lbl_bg_image,    sizeof(lbl_bg_image),    UI("Custom Splash: %s", "Inicio personalizado: %s"), on_off(menu->settings.custom_splash_enabled));
-    snprintf(lbl_custom_files,sizeof(lbl_custom_files), UI("Use Custom Files: %s", "Usar archivos propios: %s"), on_off(menu->settings.use_custom_files));
-    snprintf(lbl_saves_use,   sizeof(lbl_saves_use),   UI("Use Saves Folder: %s", "Carpeta de partidas: %s"), on_off(menu->settings.use_saves_folder));
-    snprintf(lbl_saves_show,  sizeof(lbl_saves_show),  UI("Show Saves Folder: %s", "Ver carpeta de partidas: %s"),on_off(menu->settings.show_saves_folder));
-    snprintf(lbl_save_files,  sizeof(lbl_save_files),  UI("Show Save Files: %s", "Ver partidas: %s"),  on_off(menu->settings.show_save_files));
-    snprintf(lbl_cheat_files, sizeof(lbl_cheat_files), UI("Show Cheat Files: %s", "Ver trucos: %s"), on_off(menu->settings.show_cheat_files));
-    snprintf(lbl_pal60,       sizeof(lbl_pal60),       UI("PAL60 Mode: %s", "Modo PAL60: %s"),       on_off(menu->settings.pal60_enabled));
-    const char *face = fonts_is_custom() ? UI("Custom (SD)", "Personalizada (SD)")
-                     : fonts_is_classic() ? "Classic" : "Atkinson";
-    snprintf(lbl_font, sizeof(lbl_font), UI("Font: %s", "Fuente: %s"), face);
-    snprintf(lbl_screensaver, sizeof(lbl_screensaver), UI("Screensaver: %s", "Salvapantallas: %s"),     screensaver_name(menu->settings.screensaver_mode));
-    snprintf(lbl_ss_fav,      sizeof(lbl_ss_fav),      UI("Favorite Screensaver: %s", "Solo favoritos: %s"), on_off(menu->settings.screensaver_favorites_only));
-    snprintf(lbl_ss_timer,    sizeof(lbl_ss_timer),    UI("Screensaver Timer: %s", "Tiempo de espera: %s"), fmt_ss_timer(menu->settings.screensaver_timeout_sec));
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    snprintf(lbl_boot_opt, sizeof(lbl_boot_opt), UI("ROM Loading Bar: %s", "Barra de carga: %s"),  on_off(menu->settings.loading_progress_bar_enabled));
-#else
-    snprintf(lbl_boot_opt, sizeof(lbl_boot_opt), UI("Fast Reboot ROM: %s", "Reinicio rápido: %s"),  on_off(menu->settings.rom_fast_reboot_enabled));
-#endif
-#ifdef BETA_SETTINGS
-    snprintf(lbl_rom_ext,  sizeof(lbl_rom_ext),  UI("Hide ROM Extension: %s", "Ocultar extensión: %s"), on_off(menu->settings.show_browser_file_extensions));
-    snprintf(lbl_rom_tags, sizeof(lbl_rom_tags), UI("Hide ROM Tags: %s", "Ocultar etiquetas: %s"),      on_off(menu->settings.show_browser_rom_tags));
-#endif
+static int art_index(settings_t *s, int k) {
+    return k==0 ? s->image_view_grid : k==1 ? s->image_view_inspect : s->image_view_load;
 }
-
-/* ---------- toggle actions ---------- */
-
-static bool settings_action_fired = false;
-static bool settings_was_open     = false;
-static int  settings_saved_row    = 0;
-
-static void toggle_language(menu_t *menu, void *arg) {
-    (void)arg;
-    settings_action_fired = true;
-    settings_toggle_language(&menu->settings);
-    update_settings_labels(menu);
+static int shift_art(int v, bool local, int dir) {
+    if (dir > 0) return grid_image_next(v,local);
+    if (!grid_image_valid(v)) return GRID_IMAGE_LOGO;
+    if (v == GRID_IMAGE_BOX_FRONT) return local ? -1 : GRID_IMAGE_LOGO;
+    return v == GRID_IMAGE_BOX_3D ? GRID_IMAGE_BOX_FRONT : v-1;
 }
-
-static void toggle_hidden(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.show_protected_entries = !menu->settings.show_protected_entries;
-    settings_save(&menu->settings);
-    menu->browser.reload = true;
-    update_settings_labels(menu);
+static const char *region_label(int r) {
+    const char *names[] = {"Auto",UI("America","América"),UI("Europe","Europa"),UI("Japan","Japón")};
+    return names[(unsigned)r < 4 ? r : 0];
 }
-static void toggle_soundfx(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.soundfx_enabled = !menu->settings.soundfx_enabled;
-    sound_use_sfx(menu->settings.soundfx_enabled);
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_bgm(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.bgm_enabled = !menu->settings.bgm_enabled;
-    sound_set_grid_sfx_enabled(menu->settings.bgm_enabled);
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_splash(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.splash_enabled = !menu->settings.splash_enabled;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_bg_image(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.custom_splash_enabled = !menu->settings.custom_splash_enabled;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_custom_files(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.use_custom_files = !menu->settings.use_custom_files;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_font(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    bool use_classic = !fonts_is_classic();
-    if (!fonts_select(use_classic)) return;
-    menu->settings.use_legacy_font = use_classic;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void cycle_screensaver(menu_t *menu, void *arg) {
-    (void)arg;
-    settings_action_fired = true;
-    int m = (int)menu->settings.screensaver_mode + 1;
-    if (m >= SCREENSAVER_COUNT) m = SCREENSAVER_OFF;
-    menu->settings.screensaver_mode = (screensaver_mode_t)m;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_ss_fav(menu_t *menu, void *arg) {
-    (void)arg;
-    settings_action_fired = true;
-    menu->settings.screensaver_favorites_only = !menu->settings.screensaver_favorites_only;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void cycle_ss_timer(menu_t *menu, void *arg) {
-    (void)arg;
-    settings_action_fired = true;
-    int idx = 0;
-    for (int i = 0; i < SS_TIMER_COUNT; i++) {
-        if (ss_timer_values[i] == menu->settings.screensaver_timeout_sec) { idx = i; break; }
+/* Literal file names, never rdpq formatting commands. Both fonts have Latin-1. */
+void hub_literal(char *out, int capacity, const char *src) {
+    int k=0;
+    for (const unsigned char *p=(const unsigned char*)src; p && *p && k+2<capacity;) {
+        unsigned c=*p++;
+        if (c<128) out[k++]=(c<32 || c==127 || c=='$' || c=='^') ? '_' : c;
+        else if ((c==0xc2 || c==0xc3) && (*p&0xc0)==0x80) {
+            out[k++]=c; out[k++]=*p++;
+        } else {
+            while ((*p&0xc0)==0x80) p++;
+            out[k++]='?';
+        }
     }
-    idx = (idx + 1) % SS_TIMER_COUNT;
-    menu->settings.screensaver_timeout_sec = ss_timer_values[idx];
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
+    out[k]=0;
 }
-static void toggle_saves_use(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.use_saves_folder = !menu->settings.use_saves_folder;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-static void toggle_saves_show(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.show_saves_folder = !menu->settings.show_saves_folder;
-    settings_save(&menu->settings);
-    menu->browser.reload = true;
-    update_settings_labels(menu);
-}
-static void toggle_save_files(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.show_save_files = !menu->settings.show_save_files;
-    settings_save(&menu->settings);
-    menu->browser.reload = true;
-    update_settings_labels(menu);
-}
-static void toggle_cheat_files(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.show_cheat_files = !menu->settings.show_cheat_files;
-    settings_save(&menu->settings);
-    menu->browser.reload = true;
-    update_settings_labels(menu);
+static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx) {
+    *a=(rows_t){0};
+    settings_t *s=&m->settings;
+    const char *game=ctx ? ctx->title : UI("Game","Juego");
+    const char *set=UI("Settings","Ajustes"), *col=UI("Collection","Colección");
+    const char *sound=UI("Sound and rumble","Sonido y vibración");
+    const char *start=UI("Startup and screensaver","Inicio y salvapantallas");
+    const char *files=UI("Files and saves","Archivos y partidas");
+    const char *sys=UI("System and credits","Sistema y créditos");
+    const char *hardware=UI("Console and accessories","Consola y accesorios");
+    const char *lang=UI("Language and text","Idioma y texto");
+    const char *maint=UI("Maintenance","Mantenimiento");
+    const char *layout=UI("Gallery layout","Diseño de galería");
+    const char *sort=UI("Sort favorites","Ordenar favoritos");
+    const char *time=a->scratch[0];
+    int sec=s->screensaver_timeout_sec;
+    snprintf(a->scratch[0],64,sec<60 ? "%d s" : "%d min",sec<60 ? sec : sec/60);
+    bool local=h->page==H_LOCAL;
+    a->section=set;
+#define ADD(n,v,d,c,p,k,i) do { if (a->count<COUNT(a->items)) a->items[a->count++]=(row_t){n,v,d,c,p,k,i}; } while (0)
+#define OPT(k,n,v,d) ADD(n,v,d,0,0,k,0)
+#define GO(p,n,v,d,i) ADD(n,v,d,0,p,0,i)
+#define CMD(c,n,d,i) ADD(n,NULL,d,c,0,0,i)
+    switch(h->page) {
+    case H_MANAGE: case H_TOOLS:
+        a->section=UI("SD card","Tarjeta SD");
+        a->title=h->page==H_MANAGE ? UI("Manage files","Gestionar archivos") : UI("Folder and boot","Carpeta e inicio");
+        /* fall through */
+    case H_GAME:
+        if (ctx) for (int j=0;j<ctx->count;j++) {
+            const hub_action_t *q=&ctx->entries[j];
+            ADD(q->label,NULL,q->hint,q->command,0,0,q->more ? 10 : 0);
+        }
+        break;
+    case H_COLLECTION: {
+        int n=0;
+        for (int i=0;i<HISTORY_COUNT;i++) n+=m->bookkeeping.history_items[i].bookkeeping_type!=BOOKKEEPING_TYPE_EMPTY;
+        snprintf(a->scratch[1],64,"%d",n);
+        snprintf(a->scratch[2],64,"%d",library_count());
+        snprintf(a->scratch[0],64,"%d",h->favorite_count);
+        ADD(UI("Favorites","Favoritos"),a->scratch[0],UI("Return to your favorite games.","Vuelve a tus juegos favoritos."),HC_FAVORITES,0,0,7);
+        ADD(UI("Library","Biblioteca"),a->scratch[2],UI("Open a pinned folder or add one.","Abre una carpeta fijada o añade otra."),HC_LIBRARY,0,0,2);
+        ADD(UI("History","Historial"),a->scratch[1],UI("Find the games you played recently.","Vuelve a los últimos juegos que usaste."),HC_HISTORY,0,0,8);
+        CMD(HC_BROWSER,UI("SD browser","Explorador de la SD"),UI("Open the SD card to add games.","Entra en la tarjeta para añadir juegos."),5);
+        GO(H_SORT,sort,NULL,UI("Change how favorites are sorted.","Orden manual o automático de la A a la Z."),9);
+        if (library_count()) CMD(HC_SCAN,UI("Rescan library","Revisar biblioteca"),UI("Scan the current or first pinned folder.","Revisa la biblioteca actual o la primera."),6);
+        break;
+    }
+    case H_SETTINGS:
+        GO(H_LANG,lang,UI("English","Español"),UI("Choose a language and typeface.","Cambia el idioma y compara las dos fuentes."),1);
+        GO(H_ART,UI("Gallery and artwork","Galería y carátulas"),art_name(s->image_view_grid),UI("Choose zoom and artwork for all games.","Elige el zoom y las imágenes de todos los juegos."),2);
+        GO(H_AUDIO,sound,source_name(s),UI("Set music, sound effects and rumble.","Cambia la música, los efectos y la vibración."),3);
+        GO(H_START,start,s->screensaver_mode ? time : on_off(false),UI("Set the logo and idle time.","Elige el logo y el tiempo de inactividad."),4);
+        GO(H_FILES,files,NULL,UI("Choose what appears in the browser.","Decide qué se muestra en el explorador."),5);
+        GO(H_SYSTEM,sys,NULL,UI("Hardware, credits and maintenance.","Consola, accesorios, créditos y mantenimiento."),6);
+        break;
+    case H_OPTIONS:
+        a->section=game; a->title=UI("Game options","Opciones del juego");
+        CMD(HC_META,UI("Game data","Datos del juego"),UI("Check available game data and artwork.","Consulta la información y las imágenes."),2);
+        if(!h->disk) {
+            CMD(HC_SAVE,UI("Save type","Tipo de guardado"),UI("Select the cartridge save memory type.","Elige la memoria de guardado del cartucho."),10);
+            CMD(HC_TV,UI("TV region","Región de TV"),UI("Select the video mode for this game.","Elige el modo de vídeo del juego."),10);
+            if(get_memory_size()>=(8<<20))
+                CMD(HC_CHEATS,UI("Datel cheats","Trucos Datel"),UI("Set cheats for this game.","Activa o desactiva los trucos para este juego."),10);
+            CMD(HC_ROM,UI("More settings and ROM info","Más ajustes y datos de la ROM"),UI("Accessories, CIC and advanced options.","Accesorios, CIC y opciones avanzadas."),10);
+        }
+        break;
+    case H_SORT:
+        a->section=col; a->title=sort;
+        CMD(HC_SORT,UI("Sort A-Z once","Ordenar de A a Z una vez"),UI("Replaces the current order of Favorites.","Sustituye el orden actual de Favoritos."),9);
+        ADD(UI("Always sort A-Z","Orden automático"),on_off(s->always_sort_az),UI("Disables manual sorting when enabled.","Si lo activas, se desactiva el orden manual."),HC_AUTO,0,0,9);
+        break;
+    case H_LANG:
+        a->title=lang;
+        OPT(K_LANGUAGE,"Idioma / Language",UI("English","Español"),"English / Español");
+        OPT(K_FONT,UI("Font","Fuente"),fonts_is_custom()?UI("Custom (SD)","Personalizada (SD)"):fonts_is_classic()?"Classic":"Atkinson",
+            fonts_is_custom()?UI("The SD font takes priority.","La fuente de la SD tiene prioridad."):UI("Compare the two typefaces.","Compara la legibilidad de las dos fuentes."));
+        break;
+    case H_LOCAL:
+    case H_ART: {
+        if (local) {
+            a->section=game;
+            snprintf(a->scratch[2],64,"%s",UI("Only ","Solo "));
+            hub_literal(a->scratch[2]+5,59,h->title);
+            a->title=a->scratch[2];
+        } else a->title=UI("Artwork for all games","Carátulas de todos los juegos");
+        const char *names[]={UI("Gallery","Galería"),UI("Details","Ficha"),UI("Launch","Al jugar")};
+        for(int j=0;j<3;j++)
+            OPT(K_GRID+j,names[j],art_name(local?h->art[j]:art_index(s,j)),NULL);
+        if(local) {
+            OPT(K_REGION,UI("Box region","Región de la caja"),region_label(h->region),NULL);
+            CMD(HC_LOCAL,UI("Use gallery defaults","Usar ajustes generales"),NULL,0);
+        } else {
+            const char *zoom[]={UI("Normal","Normal"),UI("Medium","Medio"),UI("Large","Grande"),UI("Extra Large","Extragrande")};
+            OPT(K_ZOOM,UI("Selection zoom","Zoom de selección"),zoom[grid_zoom_checked(s->grid_selection_zoom)],NULL);
+            GO(H_LAYOUT,layout,NULL,NULL,0);
+        }
+        break;
+    }
+    case H_LAYOUT:
+        a->section=UI("Gallery","Galería"); a->title=layout;
+        OPT(K_BIG,UI("Box size","Tamaño de las cajas"),s->grid_large_tiles?UI("Large","Grande"):UI("Small","Pequeño"),UI("Changes how many games fit on a row.","Cambia el número de juegos por fila."));
+        OPT(K_SHAPE,UI("Shape","Formato"),s->grid_square_tiles?UI("Square","Cuadrado"):UI("Box","Caja"),UI("Use square or box-shaped tiles.","Elige el formato de cada casilla."));
+        OPT(K_CAPTIONS,UI("Game titles","Títulos de juegos"),on_off(s->grid_show_captions_favorites),UI("Show names in Favorites and libraries.","En Favoritos y en las bibliotecas."));
+        OPT(K_REGION,UI("Preferred region","Región preferida"),region_label(s->image_region_default),UI("Use regional art where available.","Usa la edición regional cuando esté disponible."));
+        break;
+    case H_AUDIO: {
+        a->title=sound;
+        OPT(K_MUSIC,UI("Music","Música"),source_name(s),UI("SD music: WAV64 recommended, MP3 supported.","En SD usa WAV64 o MP3 a 96 kbps."));
+        if(s->bgm_enabled) {
+            if(bgm_is_sd(s->bgm_source)) {
+                const char *modes[]={"",UI("In order","En orden"),UI("Shuffle","Aleatorio"),UI("Repeat one","Repetir una")};
+                OPT(K_ORDER,UI("Playback","Reproducción"),modes[(unsigned)s->bgm_source<4?s->bgm_source:1],UI("Select Repeat one to pick a song.","Elige Repetir una para escoger el archivo."));
+                if(s->bgm_source==BGM_SINGLE) {
+                    hub_literal(a->scratch[1],64,s->bgm_track);
+                    OPT(K_SONG,UI("Track","Pista"),a->scratch[1],UI("Choose a song with left or right.","Elige la pista con izquierda o derecha."));
+                }
+            }
+            snprintf(a->scratch[2],64,"%u%%",s->bgm_volume*10u);
+            OPT(K_VOLUME,UI("Volume","Volumen"),a->scratch[2],UI("Sound effects keep their own volume.","El volumen de los efectos se mantiene."));
+        }
+        OPT(K_SFX,UI("Sound effects","Efectos de sonido"),on_off(s->soundfx_enabled),UI("Play sounds as you browse the menu.","Sonidos al moverte por el menú."));
+        const char *r[]={on_off(false),UI("Subtle","Suave"),"Normal",UI("Full","Completa")};
+        OPT(K_RUMBLE,UI("Rumble","Vibración"),r[rumble_checked(s->rumble_mode)],UI("For controllers with a Rumble Pak.","Se aplica a mandos con Rumble Pak."));
+        break;
+    }
+    case H_START:
+        a->title=start;
+        OPT(K_SPLASH,UI("Boot logo","Logo de inicio"),on_off(s->splash_enabled),UI("Show the logo when powering on.","Muestra el logo al encender la consola."));
+        if (s->splash_enabled) OPT(K_CUSTOM_SPLASH,UI("Custom splash","Inicio personalizado"),on_off(s->custom_splash_enabled),UI("Use your own startup artwork.","Usa tu propia imagen de inicio."));
+        OPT(K_SAVER,UI("Screensaver","Salvapantallas"),on_off(s->screensaver_mode),UI("Starts after a period of inactivity.","Aparece cuando dejas de usar el mando."));
+        if (s->screensaver_mode) {
+            OPT(K_TIMEOUT,UI("Idle time","Tiempo de espera"),time,UI("Time since the last controller input.","Cuenta desde la última acción del mando."));
+            OPT(K_ONLY,UI("Favorites only","Solo favoritos"),on_off(s->screensaver_favorites_only),UI("Show only favorite games.","Muestra solo juegos de Favoritos."));
+        }
+        break;
+    case H_FILES:
+        a->title=files;
+        OPT(K_HIDDEN,UI("Show hidden items","Mostrar ocultos"),on_off(s->show_protected_entries),UI("Show hidden files and folders.","Incluye archivos y carpetas ocultos."));
+        OPT(K_CUSTOM,UI("Use custom files","Usar archivos propios"),on_off(s->use_custom_files),UI("Use custom artwork and data on SD.","Busca tus imágenes y datos en la SD."));
+        OPT(K_USE_FOLDER,UI("Use saves folder","Carpeta de partidas"),on_off(s->use_saves_folder),UI("Group saves in a separate folder.","Agrupa las partidas en una carpeta."));
+        if (s->use_saves_folder) OPT(K_FOLDER,UI("Show saves folder","Ver carpeta de partidas"),on_off(s->show_saves_folder),UI("Show that folder in the browser.","Muestra esa carpeta en el explorador."));
+        OPT(K_SAVE,UI("Show saves","Mostrar partidas"),on_off(s->show_save_files),UI("Show individual save files.","Muestra los archivos de guardado."));
+        OPT(K_CHEAT,UI("Show cheats","Mostrar trucos"),on_off(s->show_cheat_files),UI("Show cheat files in the browser.","Muestra los archivos de trucos."));
+#ifdef BETA_SETTINGS
+        OPT(K_EXT,UI("Hide extensions","Ocultar extensión"),on_off(s->show_browser_file_extensions),UI("Display ROM names.","Nombres de los archivos ROM."));
+        OPT(K_TAGS,UI("Hide tags","Ocultar etiquetas"),on_off(s->show_browser_rom_tags),UI("Display ROM tags.","Etiquetas de la ROM."));
+#endif
+        break;
+    case H_SYSTEM:
+        a->title=sys;
+        GO(H_HW,hardware,NULL,UI("Controller Pak, clock, flashcart and N64.","Controller Pak, reloj, cartucho y N64."),6);
+        OPT(K_PAL,UI("PAL60 mode","Modo PAL60"),on_off(s->pal60_enabled),UI("Test the image before saving on PAL.","Prueba la imagen antes de guardar en PAL."));
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+        OPT(K_FAST,UI("Loading bar","Barra de carga"),on_off(s->loading_progress_bar_enabled),UI("Show loading progress.","Muestra el progreso de carga."));
+#else
+        OPT(K_FAST,UI("Fast reboot","Reinicio rápido"),on_off(s->rom_fast_reboot_enabled),UI("Quick restart of the game.","Permite reiniciar el juego rápidamente."));
+#endif
+        ADD(UI("Information and credits","Información y créditos"),NULL,UI("Menu version, authors and credits.","Versión del menú, autores y créditos."),HC_EXTERNAL,0,0,1);
+        GO(H_MAINT,maint,NULL,UI("Clear lists or restore defaults.","Borrar listas o restablecer los ajustes."),5);
+        break;
+    case H_HW:
+        a->section=UI("System","Sistema"); a->title=hardware;
+        CMD(HC_EXTERNAL,"Controller Pak",UI("Manage your Controller Pak saves.","Gestiona las partidas del Controller Pak."),6);
+        CMD(HC_EXTERNAL,UI("Clock (RTC)","Reloj del cartucho"),UI("Set date and time.","Ajusta la fecha y la hora."),8);
+        CMD(HC_EXTERNAL,UI("Flashcart information","Información del cartucho"),UI("Model and firmware.","Consulta el modelo y el firmware."),1);
+        CMD(HC_EXTERNAL,UI("N64 information","Información de la N64"),UI("Console and video information.","Consulta datos de la consola y del vídeo."),4);
+        snprintf(a->scratch[1],64,UI("Audio RAM ~%u KiB","RAM de audio ~%u KiB"),(bgm_heap_bytes()+512)/1024);
+        snprintf(a->scratch[2],64,UI("Max gap %u ms. Deferred loads %u","Intervalo máx. %u ms. Aplazadas %u"),sound_max_gap(),sound_art_waits());
+        OPT(K_AUDIO_STATS,a->scratch[1],NULL,a->scratch[2]);
+        break;
+    case H_MAINT:
+        a->section=UI("System","Sistema"); a->title=maint;
+        CMD(HC_CLEAR,UI("Clear favorites","Borrar favoritos"),UI("The ROMs and saves will stay on SD.","Conservarás los juegos y las partidas."),11);
+        CMD(HC_HISTORY_CLEAR,UI("Clear history","Borrar historial"),UI("Clear the list of recently played games.","Vacía la lista de juegos recientes."),11);
+        CMD(HC_RESET,UI("Reset settings","Restablecer ajustes"),UI("Restore the menu defaults after a restart.","Recupera los valores iniciales al reiniciar."),11);
+        break;
+    default: break;
+    }
+#undef ADD
+#undef GO
+#undef OPT
+#undef CMD
 }
 
-/* PAL60 — handled separately: confirm countdown popup */
-static bool     pal60_confirm_active = false;
-static uint32_t pal60_deadline_ms    = 0;   /* wall-clock ms when the auto-revert fires (fps-independent) */
-static bool     pal60_prev_value     = false;
-static int  pal60_choice         = 0;     /* 0 = Keep, 1 = Revert */
+static void toggle_font(menu_t *menu, void *arg) {
+    (void)arg;
+    bool use_classic=!fonts_is_classic();
+    if (!fonts_select(use_classic)) return;
+    menu->settings.use_legacy_font=use_classic;
+    settings_save(&menu->settings);
+}
+static void adjust_zoom(settings_t *s, int dir) {
+    int z=grid_zoom_checked(s->grid_selection_zoom);
+    s->grid_selection_zoom=(z+GRID_ZOOM_COUNT+dir)%GRID_ZOOM_COUNT;
+    settings_save(s);
+}
 
 static void pal60_apply(bool enable) {
-    if (get_tv_type() == TV_PAL) {
+    if(get_tv_type()==TV_PAL)
         vi_set_timing_preset(enable ? &VI_TIMING_PAL60 : &VI_TIMING_PAL);
-    }
 }
 
-static void toggle_pal60(menu_t *menu, void *arg) {
-    bool next = !menu->settings.pal60_enabled;
-    if (get_tv_type() != TV_PAL) {
-        /* Non-PAL console: cycle the value but no timing change; reopen normally. */
-        settings_action_fired = true;
-        menu->settings.pal60_enabled = next;
-        settings_save(&menu->settings);
-        update_settings_labels(menu);
-        return;
-    }
-    pal60_prev_value = menu->settings.pal60_enabled;
-    pal60_apply(next);
-    menu->settings.pal60_enabled = next;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-    pal60_confirm_active = true;
-    pal60_deadline_ms    = (uint32_t)get_ticks_ms() + 10000;   /* 10 s to confirm, wall-clock */
-    pal60_choice         = 0;
-    /* Do NOT set settings_action_fired — the confirm popup reopens the menu. */
-}
-
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-static void toggle_loading_bar(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.loading_progress_bar_enabled = !menu->settings.loading_progress_bar_enabled;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-#else
-static void toggle_fast_reboot(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.rom_fast_reboot_enabled = !menu->settings.rom_fast_reboot_enabled;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-#endif
-
-#ifdef BETA_SETTINGS
-static void toggle_rom_ext(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.show_browser_file_extensions = !menu->settings.show_browser_file_extensions;
-    settings_save(&menu->settings);
-    menu->browser.reload = true;
-    update_settings_labels(menu);
-}
-static void toggle_rom_tags(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    menu->settings.show_browser_rom_tags = !menu->settings.show_browser_rom_tags;
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-#endif
-static void toggle_rumble(menu_t *menu, void *arg) {
-    settings_action_fired = true;
-    (void)arg;
-    menu->settings.rumble_mode = (rumble_mode_t)((rumble_checked(menu->settings.rumble_mode) + 1) % RUMBLE_COUNT);
-    rumble_set_mode(menu->settings.rumble_mode);
-    settings_save(&menu->settings);
-    update_settings_labels(menu);
-}
-
-/* ---------- context menu ---------- */
-
-static bool show_message_reset_settings = false;
-static bool show_message_clear_favorites = false;
-static bool show_message_clear_history = false;
-
-static void gs_reset (menu_t *menu, void *arg) {
-    (void)menu; (void)arg;
-    show_message_reset_settings = true;
-}
-
-static void gs_clear_favorites (menu_t *menu, void *arg) {
-    (void)menu; (void)arg;
-    show_message_clear_favorites = true;
-}
-
-static void gs_clear_history (menu_t *menu, void *arg) {
-    (void)menu; (void)arg;
-    show_message_clear_history = true;
-}
-
-static component_context_menu_t options_context_menu = { .list = {
-    { .text = lbl_language,    .action = toggle_language    },
-    { .text = lbl_hidden,      .action = toggle_hidden      },
-    { .text = lbl_soundfx,     .action = toggle_soundfx     },
-    { .text = lbl_rumble,      .action = toggle_rumble      },
-    { .text = lbl_bgm,         .action = toggle_bgm         },
-    { .text = lbl_splash,      .action = toggle_splash      },
-    { .text = lbl_bg_image,    .action = toggle_bg_image    },
-    { .text = lbl_custom_files, .action = toggle_custom_files },
-    { .text = lbl_saves_use,   .action = toggle_saves_use   },
-    { .text = lbl_saves_show,  .action = toggle_saves_show  },
-    { .text = lbl_save_files,  .action = toggle_save_files  },
-    { .text = lbl_cheat_files, .action = toggle_cheat_files },
-    { .text = lbl_pal60,       .action = toggle_pal60       },
-    { .text = lbl_font,        .action = toggle_font        },
-    { .text = lbl_screensaver, .action = cycle_screensaver  },
-    { .text = lbl_ss_fav,      .action = toggle_ss_fav      },
-    { .text = lbl_ss_timer,    .action = cycle_ss_timer     },
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = lbl_boot_opt,    .action = toggle_loading_bar },
-#else
-    { .text = lbl_boot_opt,    .action = toggle_fast_reboot },
-#endif
-#ifdef BETA_SETTINGS
-    { .text = lbl_rom_ext,     .action = toggle_rom_ext     },
-    { .text = lbl_rom_tags,    .action = toggle_rom_tags    },
-#endif
-    { .text = "" },
-    { .text = "Clear all favorites", .text_es = "Borrar favoritos", .action = gs_clear_favorites },
-    { .text = "Clear all history", .text_es = "Borrar historial",   .action = gs_clear_history   },
-    { .text = "Reset settings", .text_es = "Restablecer ajustes",      .action = gs_reset           },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-/* ---------- process ---------- */
-
-static void process(menu_t *menu) {
-    /* Track the open row every frame so we can restore it after a toggle. */
-    if (options_context_menu.row_selected >= 0) {
-        settings_saved_row = options_context_menu.row_selected;
-    }
-
-    /* PAL60 countdown confirm — takes over all input. */
-    if (pal60_confirm_active) {
-        bool revert = false;
-        if ((int32_t)((uint32_t)get_ticks_ms() - pal60_deadline_ms) >= 0 || menu->actions.back) {
-            revert = true;
-        } else if (menu->actions.go_up || menu->actions.go_down) {
-            pal60_choice = !pal60_choice;
-            sound_play_effect(SFX_CURSOR);
-        } else if (menu->actions.enter) {
-            if (pal60_choice == 1) {
-                revert = true;
-            } else {
-                /* Keep — just close the confirm and reopen the settings menu */
-                pal60_confirm_active = false;
-                sound_play_effect(SFX_ENTER);
-                ui_components_context_menu_show(&options_context_menu);
-                options_context_menu.row_selected = settings_saved_row;
+static void music_adjust(hub_t *h, menu_t *m, int key, int d) {
+    settings_t *s=&m->settings;
+    if(key==K_VOLUME) {
+        int vol=s->bgm_volume+d;
+        if(vol>10) vol=m->actions.enter?1:10;
+        if(vol<1) vol=1;
+        s->bgm_volume=vol;
+        bgm_set_level(s);
+    } else {
+        if(key==K_MUSIC) {
+            int source=!s->bgm_enabled ? 0 : s->bgm_source==BGM_NEON ? 1 :
+                       s->bgm_source==BGM_ORBIT ? 2 : 3;
+            source=(source+d+4)%4;
+            s->bgm_enabled=source!=0;
+            if(source==1) s->bgm_source=BGM_NEON;
+            if(source==2) s->bgm_source=BGM_ORBIT;
+            if(source==3 && !bgm_is_sd(s->bgm_source)) s->bgm_source=BGM_ORDER;
+        } else if(key==K_ORDER) {
+            int mode=1+((int)s->bgm_source+2+d)%3;
+            if(mode==BGM_SINGLE && !*s->bgm_track &&
+               !bgm_choose_track(m->storage_prefix,s,1)) {
+                hub_literal(h->error,sizeof(h->error),UI("No music in " BGM_FOLDER "/","Sin música en " BGM_FOLDER "/"));
+                return;
             }
+            s->bgm_source=mode;
+        } else if(!bgm_choose_track(m->storage_prefix,s,d)) {
+            hub_literal(h->error,sizeof(h->error),UI("No music on SD","No hay música en la SD"));
+            return;
         }
-        if (revert) {
-            menu->settings.pal60_enabled = pal60_prev_value;
-            settings_save(&menu->settings);
-            pal60_apply(pal60_prev_value);
-            update_settings_labels(menu);
-            pal60_confirm_active = false;
-            sound_play_effect(SFX_EXIT);
-            ui_components_context_menu_show(&options_context_menu);
-            options_context_menu.row_selected = settings_saved_row;
-        }
-        return;
+        if(s->bgm_enabled) view_grid_make_music_room();
+        bgm_apply(m->storage_prefix,s);
     }
+    h->music_dirty=true;
+}
 
-    /* Reset-settings confirmation takes over input. */
-    if (show_message_reset_settings) {
-        if (menu->actions.enter) {
-            settings_reset_to_defaults();
-            menu_show_error(menu, UI("Reboot N64 to take effect!", "Reinicia la N64 para aplicar los cambios."));
-            show_message_reset_settings = false;
-            sound_play_effect(SFX_SETTING);
-        } else if (menu->actions.back) {
-            show_message_reset_settings = false;
-            sound_play_effect(SFX_EXIT);
+static void save_music(hub_t *h,menu_t *m) {
+    if(h->music_dirty) settings_save(&m->settings);
+    h->music_dirty=false;
+}
+static void ask(hub_t *h,hub_cmd_t cmd) {
+    h->confirm=cmd;
+    h->choice=0; /* cancel is always first */
+}
+
+static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
+    settings_t *s=&m->settings;
+    bool local=h->page==H_LOCAL;
+    hub_cmd_t result=HC_NONE;
+    if(local && !target) return HC_NONE;
+    switch(k) {
+    case K_LANGUAGE: settings_toggle_language(s); return HC_UI;
+    case K_FONT:
+        toggle_font(m,NULL);
+        return HC_UI;
+    case K_GRID: case K_INSPECT: case K_LOAD: {
+        int i=k-K_GRID;
+        int v=shift_art(local?h->art[i]:art_index(s,i),local,d);
+        if(local) {
+            if(rom_config_override_image_view(target,i,v)!=ROM_OK) goto failed;
+            h->art[i]=v;
+            return HC_LOCAL;
         }
-        return;
+        if(!i) s->image_view_grid=v;
+        if(i==1) s->image_view_inspect=v;
+        if(i==2) s->image_view_load=v;
+        result=k==K_GRID ? HC_LAYOUT : HC_UI;
+        break;
     }
-
-    /* Clear-all-favorites confirmation takes over input. */
-    if (show_message_clear_favorites) {
-        if (menu->actions.enter) {
-            bookkeeping_favorite_clear_all(&menu->bookkeeping);
-            show_message_clear_favorites = false;
-            sound_play_effect(SFX_SETTING);
-        } else if (menu->actions.back) {
-            show_message_clear_favorites = false;
-            sound_play_effect(SFX_EXIT);
+    case K_DEFAULTS:
+        if(!target) return HC_NONE;
+        for(int i=0;i<3;i++) {
+            if(rom_config_override_image_view(target,i,-1)!=ROM_OK) goto failed;
+            h->art[i]=-1;
         }
-        return;
-    }
-
-    /* Clear-all-history confirmation takes over input. */
-    if (show_message_clear_history) {
-        if (menu->actions.enter) {
-            bookkeeping_history_clear_all(&menu->bookkeeping);
-            show_message_clear_history = false;
-            sound_play_effect(SFX_SETTING);
-        } else if (menu->actions.back) {
-            show_message_clear_history = false;
-            sound_play_effect(SFX_EXIT);
+        /* fall through */
+    case K_REGION:
+        if(local) {
+            rom_info_t info={0};
+            int r=k==K_DEFAULTS?0:(h->region+4+d)%4;
+            if(rom_config_override_presents_as(target,&info,(rom_presents_as_t)r)!=ROM_OK) goto failed;
+            h->region=r;
+            return HC_LOCAL;
         }
-        return;
+        s->image_region_default=(s->image_region_default+4+d)%4; result=HC_LAYOUT; break;
+    case K_ZOOM: adjust_zoom(s,d); return HC_NONE;
+    case K_SHAPE: s->grid_square_tiles=!s->grid_square_tiles; result=HC_LAYOUT; break;
+    case K_BIG: s->grid_large_tiles=!s->grid_large_tiles; result=HC_LAYOUT; break;
+    case K_CAPTIONS: s->grid_show_captions_favorites=!s->grid_show_captions_favorites; result=HC_LAYOUT; break;
+    case K_MUSIC: case K_ORDER: case K_SONG: case K_VOLUME:
+        music_adjust(h,m,k,d); return HC_NONE;
+    case K_SFX:
+        s->soundfx_enabled=!s->soundfx_enabled;
+        sound_use_sfx(s->soundfx_enabled);
+        break;
+    case K_RUMBLE:
+        s->rumble_mode=(rumble_checked(s->rumble_mode)+RUMBLE_COUNT+d)%RUMBLE_COUNT;
+        rumble_set_mode(s->rumble_mode); break;
+    case K_SPLASH: s->splash_enabled=!s->splash_enabled; break;
+    case K_CUSTOM_SPLASH: s->custom_splash_enabled=!s->custom_splash_enabled; break;
+    case K_SAVER: s->screensaver_mode=!s->screensaver_mode; break;
+    case K_ONLY: s->screensaver_favorites_only=!s->screensaver_favorites_only; break;
+    case K_TIMEOUT: {
+        int i=0;
+        while(i<COUNT(delays) && delays[i]!=s->screensaver_timeout_sec) i++;
+        s->screensaver_timeout_sec=delays[(i+COUNT(delays)+d)%COUNT(delays)]; break;
     }
+    case K_CUSTOM: s->use_custom_files=!s->use_custom_files; result=HC_LAYOUT; break;
+    case K_HIDDEN: s->show_protected_entries=!s->show_protected_entries; break;
+    case K_USE_FOLDER: s->use_saves_folder=!s->use_saves_folder; break;
+    case K_FOLDER: s->show_saves_folder=!s->show_saves_folder; break;
+    case K_SAVE: s->show_save_files=!s->show_save_files; break;
+    case K_CHEAT: s->show_cheat_files=!s->show_cheat_files; break;
+#ifdef BETA_SETTINGS
+    case K_EXT: s->show_browser_file_extensions=!s->show_browser_file_extensions; break;
+    case K_TAGS: s->show_browser_rom_tags=!s->show_browser_rom_tags; break;
+#endif
+    case K_PAL:
+        h->pal_previous=s->pal60_enabled;
+        s->pal60_enabled=!s->pal60_enabled;
+        if(get_tv_type()==TV_PAL) {
+            pal60_apply(s->pal60_enabled);
+            h->deadline=(uint32_t)get_ticks_ms()+10000;
+            ask(h,HC_PAL);
+            return HC_NONE; /* only persist the accepted video mode */
+        }
+        break;
+    case K_FAST:
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+        s->loading_progress_bar_enabled=!s->loading_progress_bar_enabled;
+#else
+        s->rom_fast_reboot_enabled=!s->rom_fast_reboot_enabled;
+#endif
+        break;
+    case K_AUDIO_STATS: sound_reset_stats(); return HC_NONE;
+    default: return HC_NONE;
+    }
+    if(h->page==H_FILES) m->browser.reload=true;
+    settings_save(s);
+    return result;
+failed:
+    hub_literal(h->error,sizeof(h->error),UI("Could not save artwork settings","No se pudieron guardar las imágenes"));
+    rom_config_get_art(target,h->art,&h->region);
+    return HC_LOCAL;
+}
 
-    /* The settings popup is always open and directly editable. B leaves the editor.
-       (Intercepted before the context menu so B doesn't merely close the list.) */
-    if (menu->actions.back) {
-        menu->next_mode = menu->load.load_return_mode ? menu->load.load_return_mode : MENU_MODE_BROWSER;
-        menu->load.load_return_mode = 0;
+static bool preview_active;
+static int8_t previews[3];
+
+static void release_art(void) {
+    if (!preview_active) return;
+    rspq_wait(); /* the next view may immediately use the shared workspace */
+    preview_active=false;
+}
+void hub_resume(hub_t *h) {
+    h->favorite_count=-1;
+    release_art();
+    h->confirm=0;
+    h->error[0]=0;
+}
+void hub_begin(hub_t *h,bool sd,const char *name,const char *caption,const char *code) {
+    *h=(hub_t){.from_sd=sd,.art={-1,-1,-1}};
+    hub_literal(h->title,sizeof(h->title),name);
+    hub_literal(h->caption,sizeof(h->caption),caption);
+    if(code && *code) memcpy(h->code,code,4);
+    hub_resume(h);
+}
+void hub_leave(hub_t *h,menu_t *m) {
+    save_music(h,m);
+    if(h->confirm==HC_PAL) {
+        m->settings.pal60_enabled=h->pal_previous;
+        pal60_apply(h->pal_previous);
+    }
+    hub_resume(h);
+}
+static int parent(int page) {
+    switch(page) {
+        case H_TOOLS: return H_MANAGE;
+        case H_OPTIONS: case H_LOCAL: case H_MANAGE: return H_GAME;
+        case H_SORT: return H_COLLECTION;
+        case H_LAYOUT: return H_ART;
+        case H_HW: case H_MAINT: return H_SYSTEM;
+        default: return H_SETTINGS;
+    }
+}
+
+static void count_favorites(hub_t *h,menu_t *m) {
+    h->favorite_count=0;
+    for(int i=0;i<FAVORITES_COUNT;i++) h->favorite_count+=m->bookkeeping.favorite_items[i].bookkeeping_type!=BOOKKEEPING_TYPE_EMPTY;
+}
+
+static hub_cmd_t confirm_input(hub_t *h, menu_t *m) {
+    int cmd=h->confirm;
+    bool timeout=cmd==HC_PAL && (int32_t)((uint32_t)get_ticks_ms()-h->deadline)>=0;
+    bool cancel=timeout || m->actions.back || m->actions.options;
+    if(!cancel && !m->actions.enter) {
+        if(m->actions.go_down||m->actions.go_up) { h->choice^=1; sound_play_effect(SFX_CURSOR); }
+        return HC_NONE;
+    }
+    bool ok=!cancel && h->choice;
+    h->confirm=0;
+    sound_play_effect(ok?SFX_ENTER:SFX_EXIT);
+    if(cmd==HC_PAL) {
+        if(ok) settings_save(&m->settings);
+        else { m->settings.pal60_enabled=h->pal_previous; pal60_apply(h->pal_previous); }
+        return HC_NONE;
+    }
+    if(!ok) return HC_NONE;
+    if(cmd==HC_RESET) {
+        settings_reset_to_defaults();
+        menu_show_error(m,UI("Restart the N64 to apply defaults.","Reinicia la N64 para aplicar los ajustes."));
+        return HC_CLOSE;
+    }
+    if(cmd==HC_HISTORY_CLEAR) {
+        bookkeeping_history_clear_all(&m->bookkeeping);
+        return HC_NONE;
+    }
+    if(cmd==HC_CLEAR) { bookkeeping_favorite_clear_all(&m->bookkeeping); h->favorite_count=0; }
+    return cmd;
+}
+
+hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) {
+    if(h->confirm) return confirm_input(h,m);
+    int p=h->page;
+    if(m->actions.back || m->actions.options) {
+        h->error[0]=0;
+        save_music(h,m);
         sound_play_effect(SFX_EXIT);
+        if(p<=H_SETTINGS || m->actions.options) return HC_CLOSE;
+        if(p==H_ART || p==H_LOCAL) release_art();
+        h->page=parent(p);
+        return HC_NONE;
+    }
+    int dir=m->actions.go_left?-1:m->actions.go_right?1:0;
+    if(p<=H_SETTINGS && (m->actions.tab_prev || m->actions.tab_next || dir)) {
+        int step=m->actions.tab_prev?-1:m->actions.tab_next?1:dir;
+        h->page=(p+step+3)%3;
+        if(h->page==H_COLLECTION) count_favorites(h,m);
+        h->error[0]=0;
+        sound_play_effect(SFX_CURSOR);
+        return HC_NONE;
+    }
+    if(!m->actions.go_up && !m->actions.go_down && !dir && !m->actions.enter &&
+       !(m->actions.settings && p==H_GAME && !h->from_sd)) return HC_NONE;
+    if(m->actions.settings && p==H_GAME && !h->from_sd) return HC_PLAY;
+    rows_t a;
+    rows_build(&a,h,m,ctx);
+    if(!a.count) return HC_NONE;
+    uint8_t *r=&h->row[p];
+    if(*r>=a.count) *r=a.count-1;
+    h->error[0]=0;
+    if(m->actions.go_up||m->actions.go_down) {
+        *r=(*r+a.count+(m->actions.go_down?1:-1))%a.count;
+        sound_play_effect(SFX_CURSOR);
+        return HC_NONE;
+    }
+    row_t q=a.items[*r];
+    if(!q.key && !m->actions.enter) return HC_NONE;
+    int cmd=q.cmd;
+    if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r;
+    if(q.page) {
+        h->page=q.page;
+        sound_play_effect(SFX_ENTER);
+        return HC_NONE;
+    }
+    if(cmd==HC_MORE) { h->page=H_OPTIONS; sound_play_effect(SFX_ENTER); return HC_NONE; }
+    if(cmd==HC_LOOK) {
+        if(!target) { sound_play_effect(SFX_ERROR); return HC_NONE; }
+        rom_config_get_art(target,h->art,&h->region);
+        h->page=H_LOCAL;
+        sound_play_effect(SFX_ENTER);
+        return HC_NONE;
+    }
+    if(q.key || cmd==HC_LOCAL) {
+        hub_cmd_t result=adjust(h,m,cmd==HC_LOCAL?K_DEFAULTS:q.key,dir?dir:1,target);
+        sound_play_effect(h->error[0]?SFX_ERROR:SFX_SETTING);
+        return result;
+    }
+    if(cmd==HC_CLEAR||cmd==HC_HISTORY_CLEAR||cmd==HC_RESET||cmd==HC_SORT||
+       cmd==HC_FOLDER_CLEAR||cmd==HC_DELETE||cmd==HC_LINKS||(cmd==HC_AUTO&&!m->settings.always_sort_az)||
+       (cmd==HC_FAV && h->fav)) {
+        if(cmd==HC_CLEAR) count_favorites(h,m);
+        ask(h,cmd);
+        sound_play_effect(SFX_ENTER);
+        return HC_NONE;
+    }
+    if(cmd==HC_EXTERNAL) {
+        static const menu_mode_t modes[]={MENU_MODE_CONTROLLER_PAKFS,MENU_MODE_RTC,MENU_MODE_FLASHCART,MENU_MODE_SYSTEM_INFO};
+        h->mode=p==H_HW ? modes[*r] : MENU_MODE_CREDITS;
+    }
+    return cmd;
+}
+
+
+/* Preview mode owns both decoder lanes only while the opaque panel is
+ * visible. No new heap, no copies of full-size sprites across frames.
+ * Each RGBA16 thumbnail is exactly 266 cache lines, aligned to 64 bytes. */
+enum { TW=112, TH=76, TS=TW*TH*2 };
+_Static_assert(TS*3 <= sizeof(cover_scratch_t) && !(TS%64),"thumbnail workspace");
+static surface_t thumb(int i) {
+    return surface_make_linear(view_grid_preview_work()->focus.bytes+TS*i,FMT_RGBA16,TW,TH);
+}
+static int preview_type(hub_t *h,settings_t *s,int i) {
+    return h->page==H_LOCAL && grid_image_valid(h->art[i]) ? h->art[i] : art_index(s,i);
+}
+static int preview_key(hub_t *h,settings_t *s,int i) {
+    int region=h->page==H_LOCAL && h->region?h->region:s->image_region_default;
+    return preview_type(h,s,i)+region*8;
+}
+void hub_prepare(hub_t *h,menu_t *m) {
+    if(h->page!=H_ART && h->page!=H_LOCAL) return;
+    if(!preview_active) {
+        rspq_wait();
+        ui_components_boxart_forget_focus();
+        memset(previews,0,sizeof(previews));
+        preview_active=true;
+    }
+    for(int n=0;n<3;n++) {
+        int i=(n+h->row[h->page])%3;
+        int key=preview_key(h,&m->settings,i)+1;
+        if(previews[i]==key || previews[i]==-key) continue;
+        if(!h->code[0] && (h->page==H_LOCAL || !h->from_sd)) {
+            previews[i]=-key;
+            continue;
+        }
+        if(!sound_before_art()) return;
+        rspq_wait();
+        char code[5]="NGEE";
+        if(h->code[0]) memcpy(code,h->code,4);
+        int v=preview_type(h,&m->settings,i);
+        int r=(key-1)/8;
+        char orig=code[3];
+        char region[]=" EPJ";
+        if(v==GRID_IMAGE_BOX_FRONT && r>0 && r<=3) code[3]=region[r];
+        file_image_type_t type=ui_components_boxart_view_to_type(v);
+        cover_scratch_t *slot=&view_grid_preview_work()->next;
+        surface_t src;
+        bool ok=false;
+        char order[]={code[3],orig,'E','P','J','U','A','X','F','D','I','S'};
+        for(int j=0;j<COUNT(order);j++) {
+            if(memchr(order,order[j],j)) continue;
+            code[3]=order[j];
+            if(ui_components_boxart_load_baked(code,type,slot,&src)) { ok=true; break; }
+        }
+        previews[i]=ok ? key : -key;
+        if(ok) {
+            surface_t dst=thumb(i);
+            data_cache_hit_writeback_invalidate(dst.buffer,TS);
+            cover_fit_t fit=cover_fit(src.width,src.height,TW,TH);
+            rdpq_attach_clear(&dst,NULL);
+            rdpq_mode_push();
+            rdpq_set_mode_standard();
+            rdpq_mode_filter(FILTER_BILINEAR);
+            rdpq_mode_alphacompare(1);
+            rdpq_tex_blit(&src,fit.x,fit.y,&(rdpq_blitparms_t){.scale_x=fit.scale,.scale_y=fit.scale});
+            rdpq_mode_pop();
+            rdpq_detach_wait();
+        }
         return;
     }
-
-    /* Up/Down/A drive the toggles (and the Reset settings item). */
-    ui_components_context_menu_process(menu, &options_context_menu);
-
-    /* Keep the popup open: a toggle action auto-closes the list one frame later;
-       reopen it at the same row. Don't reopen while a confirm popup is up. */
-    bool is_open = (options_context_menu.row_selected >= 0);
-    if (settings_was_open && !is_open && !pal60_confirm_active && !show_message_reset_settings) {
-        settings_action_fired = false;
-        ui_components_context_menu_show(&options_context_menu);
-        options_context_menu.row_selected = settings_saved_row;
-        is_open = true;
-    }
-    settings_was_open = is_open;
 }
 
-/* ---------- draw ---------- */
-
-static void draw(menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
-
-    /* Standard: draw over the grid. */
-    view_games_grid_draw_background(menu, d);
-
-    /* The editable settings popup (always open) — it IS the editor. The default
-       directory shows as the last row inside the box. */
-    ui_components_context_menu_draw(&options_context_menu);
-
-    if (show_message_reset_settings) {
-        ui_components_messagebox_draw(
-            UI(
-               "Reset ALL settings?\n"
-            "This cannot be undone.\n\n"
-            "A: Yes, B: Back",
-               "¿Restablecer TODOS los ajustes?\n"
-            "Esta acción es irreversible.\n\n"
-            "A: Sí, B: Volver")
-        );
+#define C(r,g,b) RGBA32(r,g,b,255)
+#define NAVY C(9,14,25)
+#define LINE C(44,63,92)
+#define GOLD C(255,222,72)
+#define BLUE C(23,66,142)
+static void box(int x,int y,int w,int ht,color_t c) {
+    ui_components_box_draw(x,y,x+w,y+ht,c);
+}
+static void txt(int x,int y,int w,int align,int style,const char *label) {
+    if(!label||!*label||w<=0) return;
+    rdpq_text_print(&(rdpq_textparms_t){.style_id=style,.width=w,.align=align,.wrap=WRAP_ELLIPSES},
+                    FNT_DEFAULT,x,y+5,label);
+}
+static void center(int x,int y,int w,int style,const char *label) {
+    txt(x,y,w,ALIGN_CENTER,style,label);
+}
+static void selection(int x,int y,int w,int height) {
+    box(x,y-height/2,w,height,BLUE);
+    box(x,y-height/2,w,2,C(63,164,255));
+    for(int i=0;i<4;i++) box(x+8+i*2,y-6+i*2,2,13-i*4,GOLD);
+}
+static void icon(int k,int x,int y) {
+    /* Tiny masks expanded as horizontal runs, no sprite sheets in RDRAM. */
+    static const uint8_t marks[][7]={
+        {0},{28,34,34,62,34,34,34},{119,85,119,0,119,85,119},
+        {15,9,15,9,59,107,48},{127,65,65,65,127,8,62},
+        {112,95,65,127,65,65,127},{28,54,99,107,99,54,28},
+        {8,28,127,62,62,54,34},{28,42,73,77,65,34,28},
+        {79,72,78,72,74,112,32},{0},{28,127,0,34,42,42,62}
+    };
+    if(k<=0 || k>=COUNT(marks)) return;
+    color_t colors[]={C(0,0,0),C(110,213,255),C(79,237,157),C(255,148,132),C(197,156,255),GOLD,C(173,197,245)};
+    color_t c=k==11 ? C(255,143,118):colors[1+(k-1)%6];
+    for(int a=0;a<7;a++) {
+        int mask=marks[k][a];
+        for(int b=0;b<7;) {
+            if(!(mask&(64>>b))) { ++b;continue; }
+            int start=b++;
+            while(b<7 && (mask&(64>>b))) ++b;
+            box(x+3*start,y-10+a*3,3*(b-start),3,c);
+        }
     }
-
-    if (show_message_clear_favorites) {
-        ui_components_messagebox_draw(
-            UI(
-               "Clear ALL favorites?\n"
-            "This cannot be undone.\n\n"
-            "A: Yes, B: Back",
-               "¿Borrar TODOS los favoritos?\n"
-            "Esta acción es irreversible.\n\n"
-            "A: Sí, B: Volver")
-        );
+}
+static void draw_tabs(hub_t *h, const hub_context_t *ctx,rows_t *a) {
+    if(h->page<=H_SETTINGS) {
+        const char *names[]={ctx?ctx->title:UI("Game","Juego"),UI("Collection","Colección"),UI("Settings","Ajustes")};
+        for(int i=0;i<3;i++) {
+            int x=74+i*166;
+            bool sel=h->page==i;
+            box(x,28,160,40,sel?C(221,235,255):LINE);
+            box(x+2,30,156,36,sel?C(49,67,99):C(21,30,48));
+            if(sel) box(x,64,160,4,GOLD);
+            center(x+2,48,156,STL_DEFAULT,names[i]);
+        }
+        for(int i=0;i<2;i++) {
+            int x=i?574:38;
+            box(x,35,28,26,C(200,218,237));
+            center(x,48,28,STL_KEY_INK,i?"R":"L");
+        }
+    } else {
+        txt(42,48,118,ALIGN_LEFT,STL_BLUE,a->section);
+        center(162,48,16,STL_GRAY,">");
+        txt(189,48,354,ALIGN_LEFT,STL_DEFAULT,a->title);
+        for(int i=0;i<4;i++) box(553+i*12,41,8,15,ui_components_rainbow_color(84-i*26,235));
     }
-
-    if (show_message_clear_history) {
-        ui_components_messagebox_draw(
-            UI(
-               "Clear ALL history?\n"
-            "This cannot be undone.\n\n"
-            "A: Yes, B: Back",
-               "¿Borrar TODO el historial?\n"
-            "Esta acción es irreversible.\n\n"
-            "A: Sí, B: Volver")
-        );
+}
+static void help(const char *msg) {
+    box(56,354,528,2,LINE);
+    center(56,378,23,STL_BLUE,"i");
+    txt(85,378,499,ALIGN_LEFT,STL_DEFAULT,msg);
+}
+static void show_confirm(hub_t *h,menu_t *m) {
+    (void)m;
+    const char *title="",*detail="",*accept=UI("Confirm","Confirmar");
+    char line[64];
+    switch(h->confirm) {
+    case HC_PAL: {
+        int32_t left=(int32_t)(h->deadline-(uint32_t)get_ticks_ms());
+        snprintf(line,sizeof(line),UI("Reverts in %d s","Se deshará en %d s"),left>0?(int)((left+999)/1000):0);
+        title=UI("Is the picture OK?","¿Ves bien la imagen?"); detail=line; accept=UI("Keep change","Mantener cambio"); break;
     }
-
-    if (pal60_confirm_active) {
-        uint32_t now = (uint32_t)get_ticks_ms();
-        int secs = (pal60_deadline_ms > now) ? (int)((pal60_deadline_ms - now + 999) / 1000) : 0;
-        ui_components_messagebox_draw(
-            UI(
-               "PAL60 Mode changed to %s\n"
-            "Is your display OK?\n\n"
-            "%s Keep setting\n"
-            "%s Revert setting\n\n"
-            "Auto-reverting in %d s...",
-               "Modo PAL60: %s\n"
-            "¿Ves bien la imagen?\n\n"
-            "%s Mantener el cambio\n"
-            "%s Deshacer el cambio\n\n"
-            "Se deshará en %d s..."),
-            menu->settings.pal60_enabled ? UI("ON", "SÍ") : UI("OFF", "NO"),
-            pal60_choice == 0 ? ">" : " ",
-            pal60_choice == 1 ? ">" : " ",
-            secs
-        );
+    case HC_CLEAR: {
+        int n=h->favorite_count;
+        snprintf(line,sizeof(line),UI("Clear all favorites (%d)?","¿Borrar todos los favoritos (%d)?"),n);
+        title=line; detail=UI("Games and saves stay on SD.","Los juegos y las partidas se conservan."); accept=UI("Clear favorites","Borrar favoritos"); break;
     }
-
-    rdpq_detach_show();
+    case HC_HISTORY_CLEAR:
+        title=UI("Clear history?","¿Borrar historial?"); detail=UI("This removes all recent entries.","Se vaciará la lista de juegos recientes."); break;
+    case HC_RESET:
+        title=UI("Reset settings?","¿Restablecer ajustes?"); detail=UI("Restart to restore the defaults.","Recuperarás los valores iniciales al reiniciar."); break;
+    case HC_SORT: case HC_AUTO:
+        title=h->confirm==HC_AUTO?UI("Always sort A-Z?","¿Ordenar siempre de A a Z?"):UI("Sort favorites A-Z?","¿Ordenar favoritos de A a Z?");
+        detail=UI("Replaces manual order. First scan may take time.","Sustituye el orden manual. Puede tardar un poco."); break;
+    case HC_FAV:
+        title=UI("Remove from favorites?","¿Quitar de favoritos?"); detail=h->title; break;
+    case HC_DELETE:
+        title=UI("Delete from SD permanently?","¿Eliminar de la SD definitivamente?"); detail=h->title; accept=UI("Delete","Eliminar"); break;
+    case HC_LINKS:
+        title=UI("Clear all disc links?","¿Borrar todos los enlaces de disco?"); detail=UI("Discs will need to be linked again.","Tendrás que volver a enlazar los discos."); break;
+    case HC_FOLDER_CLEAR:
+        title=UI("Remove folder from favorites?","¿Quitar la carpeta de favoritos?"); detail=UI("Files on SD will be kept.","Los archivos de la SD se conservan."); break;
+    }
+    center(60,125,520,STL_ORANGE,"!");
+    center(58,164,524,STL_YELLOW,title);
+    center(54,201,532,STL_DEFAULT,detail);
+    selection(125,261+h->choice*44,390,39);
+    center(148,261,344,STL_DEFAULT,UI("Cancel","Cancelar"));
+    center(148,305,344,STL_ORANGE,accept);
+    help(UI("Press B to leave without changes.","Pulsa B para salir sin cambiar nada."));
+    ui_components_actions_bar_buttons_draw(UI("A: Select","A: Elegir"),UI("B: Cancel","B: Cancelar"),NULL,NULL,NULL);
+}
+static void show_art(hub_t *h,settings_t *s) {
+    const char *label[]={UI("Gallery","Galería"),UI("Details","Ficha"),UI("Launch","Al jugar")};
+    for(int i=0;i<3;i++) {
+        int x=53+i*180;
+        bool sel=h->row[h->page]==i;
+        if(sel) { box(x,85,174,108,LINE);box(x,190,174,3,GOLD); }
+        int key=preview_key(h,s,i)+1;
+        if(preview_active && previews[i]==key) {
+            surface_t src=thumb(i);
+            rdpq_mode_push(); rdpq_set_mode_copy(false);
+            rdpq_tex_blit(&src,x+31,89,NULL);
+            rdpq_mode_pop();
+        } else center(x,124,174,STL_GRAY,preview_active && previews[i]==-key?UI("No art","Sin imagen"):"...");
+        center(x,174,174,sel?STL_YELLOW:STL_DEFAULT,label[i]);
+    }
+}
+void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *art) {
+    rows_t a;
+    if(h->page==H_COLLECTION && h->favorite_count<0) count_favorites(h,m);
+    rows_build(&a,h,m,ctx);
+    int p=h->page;
+    int row=h->row[p];
+    if(row>=a.count) h->row[p]=row=a.count?a.count-1:0;
+    box(0,0,640,480,C(0,0,0));
+    draw_tabs(h,ctx,&a);
+    ui_components_dialog_draw(560,324);
+    box(40,78,560,324,NAVY);
+    if(h->confirm) { show_confirm(h,m); return; }
+    if(!a.count) return;
+    bool images=p==H_ART || p==H_LOCAL;
+    bool game=p==H_GAME && !h->from_sd;
+    int top=85,left=52,bottom=349;
+    if(images) {
+        show_art(h,&m->settings);
+        top=197; bottom=397;
+    } else if(game) {
+        txt(62,111,370,ALIGN_LEFT,STL_YELLOW,h->title);
+        txt(438,111,139,ALIGN_RIGHT,h->fav?STL_YELLOW:STL_BLUE,h->fav?UI("* Favorite","* Favorito"):UI("Library","Biblioteca"));
+        box(60,134,520,2,LINE);
+        if(!ui_components_boxart_blit(art,58,146,197,160,true))
+            center(58,216,197,STL_GRAY,UI("No artwork","Sin imagen"));
+        center(55,326,204,STL_BLUE,h->caption);
+        left=267;top=143;
+    } else if(p==H_GAME) {
+        txt(65,110,510,ALIGN_LEFT,STL_YELLOW,h->title);
+        box(60,131,520,2,LINE);
+        top=138;
+    } else if(p==H_AUDIO) {
+        char label[80];
+        settings_t *s=&m->settings;
+        const char *song=bgm_playing();
+        hub_literal(label,sizeof(label),song?song:UI("Music off","Música apagada"));
+        icon(3,68,116);
+        txt(105,103,463,ALIGN_LEFT,STL_YELLOW,label);
+        txt(105,128,463,ALIGN_LEFT,STL_BLUE,
+            s->bgm_enabled && bgm_is_sd(s->bgm_source) ? BGM_FOLDER "/" :
+            s->bgm_enabled && s->bgm_source==BGM_NEON ? UI("Built-in loop  /  96 s","Tema integrado  /  96 s  /  En bucle"):
+            s->bgm_enabled ? UI("Built-in loop  /  30 s","Tema integrado  /  30 s  /  En bucle"):
+            UI("Effects and rumble are independent.","Los efectos y la vibración son independientes."));
+        box(60,147,520,2,LINE); top=151;
+    } else if(p==H_LANG) {
+        center(54,139,532,STL_YELLOW,UI("Choose your next adventure!","¡Elige tu próxima aventura!"));
+        top=162;
+    }
+    int pitch=(bottom-top)/a.count;
+    if(pitch>44) pitch=44;
+    int y=(bottom+top-(a.count-1)*pitch)/2;
+    for(int i=0;i<a.count;i++,y+=pitch) {
+        row_t *q=&a.items[i];
+        bool sel=i==row;
+        bool arrow=q->page || q->icon==10 || q->cmd==HC_EXTERNAL;
+        bool adj=q->key && q->key!=K_AUDIO_STATS;
+        if(sel) selection(left,y,588-left,pitch-2);
+        int x=left+25;
+        if(q->icon && q->icon!=10) { icon(q->icon,x,y); x+=36; }
+        int end=arrow?548:571;
+        int split=q->key==K_SONG ? 210 : q->key==K_VOLUME ? 327 : 385;
+        txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,q->icon==11?STL_ORANGE:STL_DEFAULT,q->name);
+        if(q->key==K_VOLUME) {
+            for(int j=0;j<10;j++) box(350+j*14,y-7,10,15,j<m->settings.bgm_volume?(sel?GOLD:C(103,201,247)):LINE);
+            split=494;
+        }
+        if(q->value) {
+            int x0=split, x1=end;
+            if(adj) {
+                if(sel) { center(split,y,15,STL_YELLOW,"<");center(end-12,y,15,STL_YELLOW,">"); }
+                x0+=18; x1-=18;
+            }
+            txt(x0,y,x1-x0,ALIGN_RIGHT,sel?STL_YELLOW:STL_BLUE,q->value);
+        }
+        if(arrow) center(554,y,20,sel?STL_YELLOW:STL_GRAY,">");
+    }
+    row_t q=a.items[row];
+    const char *hint=q.help;
+    if(p==H_AUDIO && m->settings.bgm_enabled && bgm_status()!=MUSIC_OK)
+        hint=bgm_status()==MUSIC_MEMORY ? UI("Low memory. Check the current song.","Poca memoria. Comprueba qué tema está sonando.") :
+          UI("Check the song or convert it to WAV64.","Revisa la pista o conviértela a WAV64.");
+    if(!images) help(h->error[0]?h->error:hint);
+    else if(h->error[0]) ui_components_messagebox_draw("%s",h->error);
+    const char *verb=q.key==K_AUDIO_STATS ? UI("A: Reset stats","A: Reiniciar datos") :
+        q.key?UI("A: Change","A: Cambiar"):UI("A: Select","A: Elegir");
+    ui_components_actions_bar_buttons_draw(verb,UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
 }
 
-
+/* Kept for callers of the legacy mode ID. Z uses the shared panel in place. */
+static hub_t standalone;
 void view_settings_init(menu_t *menu) {
-    update_settings_labels(menu);
-    settings_action_fired = false;
-    pal60_confirm_active  = false;
-    show_message_reset_settings = false;
-    ui_components_context_menu_init(&options_context_menu);
-    /* Open the settings list immediately — it IS the editor (no separate box). */
-    ui_components_context_menu_show(&options_context_menu);
-    settings_saved_row = 0;
-    settings_was_open  = true;
+    (void)menu;
+    hub_begin(&standalone,false,NULL,NULL,NULL);
+    standalone.page=H_SETTINGS;
 }
-
-void view_settings_display(menu_t *menu, surface_t *display) {
-    process(menu);
-    draw(menu, display);
+void view_settings_display(menu_t *menu,surface_t *display) {
+    hub_cmd_t command=hub_input(&standalone,menu,NULL,NULL);
+    if(command==HC_LAYOUT || command==HC_CLEAR) view_grid_invalidate_settings();
+    if(command==HC_CLOSE || standalone.page<H_SETTINGS) {
+        hub_leave(&standalone,menu);
+        menu->next_mode=menu->load.load_return_mode ? menu->load.load_return_mode : MENU_MODE_BROWSER;
+        menu->load.load_return_mode=0;
+        standalone.page=H_SETTINGS;
+    }
+    hub_prepare(&standalone,menu);
+    rdpq_attach(display,NULL);
+    hub_draw(&standalone,menu,NULL,NULL);
+    rdpq_detach_show();
 }

@@ -12,7 +12,7 @@ N64ever-LNR is a software fork under GNU AGPL-3.0. See [LICENSE.md](LICENSE.md),
 | SDK | [libdragon](https://github.com/DragonMinded/libdragon) | `5cb976aab11eb30622c33b112c120a1107eedb5e` |
 | Historical alpha baseline | [alpha.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/commit/df013f6f00b889c75f84b99160278418fc30ece4) | `df013f6f00b889c75f84b99160278418fc30ece4` |
 
-The v1.1.2 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
+The v1.2.0 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
 
 The project software license does not establish a separate redistribution license for third-party cover images, trademarks or logos. The artwork supplier's repository is publicly accessible and has the original software notice, but separate artwork-specific permissions have not been independently established. All marks and artwork remain subject to the rights of their respective owners. No endorsement or ownership is implied. Rights holders can contact the maintainers through the repository.
 
@@ -21,6 +21,19 @@ The project software license does not establish a separate redistribution licens
 Classic uses Firple Bold by negset. Atkinson uses an adaptation of Atkinson Hyperlegible Bold (Copyright 2020 Braille Institute of America, Inc.) with 59 additional glyphs from Firple, including menu symbols. The adapted font has the family name LNR Access. See the [Firple license](assets/fonts/Firple-LICENSE.txt), [Atkinson license](assets/fonts/Atkinson-LICENSE.txt) and [NOTICE](NOTICE). Both licenses are also included at the root of the SC64 ZIP.
 
 The source tree contains the original [Google Fonts Atkinson file](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) (Git blob `ca3f613847de62b8da83d2dab500ec391c8fe477`), the original Firple, the derived TTF and `assets/fonts/menu-latin.txt`. To regenerate the adaptation, use fontTools 4.61.1 and `python3 tools/build_menu_font.py`. Normal builds use the prepared TTF. The optional full Classic is the unmodified Firple-Bold.font64 asset from the v1.1.0 menu. The release checks its SHA-256 before packaging it as `Opcional/Classic-JP.font64`.
+
+## Reproduce v1.2.0
+
+Use [the named complete source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.2.0/N64ever-LNR-v1.2.0-source.tar.gz) with its pinned dependencies and DragonFS resources. Use a fresh Linux x86-64 environment with Bash, Python 3, GNU Make, dpkg, GCC/G++, libpng and zlib development headers. The [GCC 16.2.0 MIPS package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) must match `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. Upstream may replace the file. The build uses fixed symbol paths and stops if they already exist.
+
+~~~bash
+bash tests/reproduce_120b4.sh /path/to/toolchain.deb
+sha256sum /tmp/lnr-120b4/srcbase/output/sc64menu.n64
+~~~
+
+Expected SHA-256 is `193bffc66eaf8fec26cb64d7a9e3a256f7cbbe088fb07304e7feddbfd4e421ce`. The console build label is intentionally frozen at `v1.2.0-beta.4-FULL`. Both PCM masters are included. The script re-encodes both loops. To prepare a recursive Git checkout instead, extract the 2,759 PNGs and ART_SOURCE_NOTICE.txt from the [1.1.2 source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.2), then run `python3 tests/restore_120.py /path/to/1.1.2/sc64menu.n64` before the build. Copy the resulting build filesystem back from `/tmp/lnr-120b4/srcbase/filesystem/.` to `filesystem/` for host tests.
+
+Run the four test scripts with Bash in the source root, using FFmpeg with libmp3lame, GCC, C++17, ASan and UBSan. The scripts are `tests/run_120b3.sh`, `tests/run_music.sh`, `tests/run_converter.sh` and `tests/run_beta2.sh`. The historical filenames include current regressions. [LNR Music build](tools/lnr-music/BUILD.txt) documents the companion utility. The SHA-256 of the tested executable is `b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f`.
 
 ## Reproduce v1.1.2
 

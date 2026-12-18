@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "cover_cache.h"
 #include "media.inc"
+static void sound_checkpoint(void) {}
 typedef struct { settings_t settings; const char *storage_prefix; } menu_t;
 typedef struct { void *image; file_image_type_t type; bool loading; } component_boxart_t;
 static struct {char game_code[5];char destination_code;} fav_entry_cache[2]={{"NSME",'P'},{"NCZJ",'J'}};

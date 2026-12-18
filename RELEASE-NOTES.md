@@ -1,50 +1,36 @@
-# N64ever-LNR v1.1.2 · SummerCart64 FULL
-
-**Versión estable · 17 de diciembre de 2026 · Probada en Nintendo 64 con Jumper Pak y Expansion Pak**
-
-**[Descargar el menú para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-FULL-SC64.zip)** · [Guía](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.2/GUIA-1.1.2.md) · [Código fuente](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-source.tar.gz) · [SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/SHA256SUMS.txt) · [English](#english)
+**[Descargar FULL SC64 / Download menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.2.0/N64ever-LNR-v1.2.0-FULL-SC64.zip)** · [Conversor / Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.2.0/N64ever-LNR-v1.2.0-Conversor-Windows-x64.zip) · [Fuentes completas / Full source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.2.0/N64ever-LNR-v1.2.0-source.tar.gz) · [SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.2.0/SHA256SUMS.txt)
 
 ## Español
 
-¡Ahora sí que da gusto pararse a leer las fichas! 😄
+¡Ahora podéis ponerle vuestra propia banda sonora a la Nintendo 64 mientras elegís a qué jugar! En la galería pulsad **Z → L → Sonido y vibración → Música**. Desde Apagada, pulsad **A** una vez para escuchar **Andén de neón**, otra para pasar a **Órbita 64** y una tercera para darle paso a vuestra microSD. La cuarta apaga la música.
 
-Todo empezó al abrir *GoldenEye 007*. Ahí tenía el nombre del archivo, con su `(U) [!]` y todo, y justo debajo volvía a poner *GoldenEye 007*. Aprovechando que ya teníamos las carátulas a lo grande, tocaba darle un buen repaso al resto de la pantalla.
+- **Dos temas originales integrados** que se repiten en bucle sin ocupar espacio adicional en la carpeta de música. El volumen, los efectos y la vibración se ajustan por separado.
+- **LNR Music para Windows x64** convierte vuestros MP3 y WAV a WAV64. Arrastrad las canciones al programa y copiad los resultados a `/menu/n64ever/music/`. El conversor va en el ZIP FULL y también se puede descargar por separado.
+- **Nuevo panel con Z** en la galería y el explorador. Cambiad entre las acciones del juego o archivo, Colección y Ajustes. Ahora podéis comparar el arte de galería, ficha y lanzamiento antes de elegir.
+- **Bibliotecas y audio**. La primera visita lee carpetas por tandas. Al volver se reutiliza el catálogo de la sesión. La carga de imágenes cede tiempo al audio cuando hace falta.
+- **Galería JAP**. Pequeño + Cuadrado mantiene las 5 × 3 casillas en Favoritos y bibliotecas. Las cajas japonesas verticales en tamaño Pequeño también recuperan la tercera fila. Se conservan las 2.759 imágenes y las 445 fichas bilingües.
 
-**Y ya que estábamos, hemos adaptado al castellano las 445 sinopsis del catálogo.** Si tenéis el menú en español, os saldrán directamente en vuestro idioma. *Master Quest* y *Smash Remix* también tienen sus propios textos.
+**Instalación.** Con la consola apagada, guardad una copia de vuestro menú, la carpeta `menu` y las partidas. Sustituid únicamente **`sc64menu.n64` en la raíz de la microSD**. El conversor se queda en el PC. La música viene apagada en una instalación limpia.
 
-![Ficha de GoldenEye 007 en castellano con Classic, vista previa en PC](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.1.2/screenshots/v1.1.2/Classic-2-front.png)
-
-*Vista previa en PC con los gráficos y la fuente Classic del menú. [Ver con Atkinson](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.2/screenshots/v1.1.2/Atkinson-2-front.png).*
-
-### Probad a pulsar A
-
-- **La caja 3D se queda medio segundo y da paso a la portada.** Ahora ocurre con los dos Pak. Se respetan las imágenes que hayáis elegido para la galería y la ficha. El texto y los controles están disponibles desde el primer momento.
-- **Un único título**, centrado y hasta un 25 % más grande cuando cabe. El nombre del archivo sigue en la galería para distinguir versiones.
-- **Seis datos a la vista** con sus etiquetas. Quién lo desarrolló, género, región, tamaño de la ROM, fecha de lanzamiento y sistema de vídeo. Cambiar la región de la carátula conserva los datos de la ROM.
-- Con la **cruceta** podéis ir pasando de juego en juego sin repetir la espera. **C arriba y abajo** desplaza las sinopsis largas. Con **B** volvéis a la galería y con **A** jugáis.
-
-### ¿Y qué tal con los 4 MB de serie?
-
-La he probado en la Nintendo 64 con el **Jumper Pak** y con el **Expansion Pak** y funciona muy bien con los dos. ¡Y encima hemos recuperado otros **12.224 bytes de RAM estática** respecto a la v1.1.1! El buscador tiene los títulos a mano y el resto de la ficha se lee de la ROM en el idioma elegido. El archivo del menú crece **96 KiB**. Las **2.759 imágenes** siguen idénticas, sin recomprimirlas ni bajarles la resolución.
-
-[Mediciones y pruebas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.2/BUILD-VERSIONS.md#stable-112) · [Cómo personalizar la ficha](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.1.2/GUIA-1.1.2.md#personalizar-una-ficha)
-
-### Actualizar
-
-Con la consola apagada, guardad una copia del menú, la carpeta `menu/` y las partidas. Del ZIP FULL copiad **solo `sc64menu.n64`** a la raíz de la microSD. Si queréis ponerlo en castellano, entrad en **Z → Extra → Menu Settings → Language / Idioma**.
-
-Si ya tenéis **`v1.1.2-beta.1-FULL`**, ¡ya estáis al día! Es la misma compilación que he probado en la consola y por eso mantiene ese identificador en los créditos.
+He probado el menú en Nintendo 64 real con **Jumper Pak y Expansion Pak**, y también el conversor en Windows. Los dos archivos conservan sus identificadores originales porque son exactamente los que he probado. Si ya tenéis esa beta.4, la ROM es la misma.
 
 ## English
 
-**[Download the SummerCart64 FULL ZIP](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-FULL-SC64.zip)** · [Full source with artwork and dependencies](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.1.2/N64ever-LNR-v1.1.2-source.tar.gz)
+Open **Z → L → Sound and rumble → Music** in the gallery. From Off, press **A** to cycle through Andén de neón (96 s loop), Órbita 64 (30 s loop), SD music and Off. Both built-in tracks work without external files. Music volume, effects and rumble are independent.
 
-I tested this release on a Nintendo 64 with a SummerCart64 and both the Jumper Pak and Expansion Pak. Press **A** to see a single centered title, large cover, synopsis and labeled fields for developer, genre, region, ROM size, release date and video standard. All 445 catalog entries now have English and Spanish synopses, with separate text for *Master Quest* and *Smash Remix*.
+- Drop MP3 or WAV files into **LNR Music for Windows x64**. Put the resulting WAV64 files directly in `/menu/n64ever/music/`. The converter is bundled with FULL and available separately. Direct MP3 playback is supported.
+- The Z panel groups contextual actions, Collection and Settings. Preview gallery, details and launch artwork. Folder scans run incrementally and reuse the catalog on return. Cover loading yields to audio.
+- Small Square and small Japanese portrait boxes fit **5 × 3** across Favorites and libraries. All 2,759 gallery images and 445 bilingual records are retained.
 
-The gallery image stays visible for half a second before switching to your chosen detail image when ready. Controls respond immediately. The D-pad moves to another game without repeating the delay. Use **C up/down** to scroll longer descriptions, **A** to play and **B** to return.
+**Installation.** Power off and back up your previous menu, settings and saves. Replace only **`sc64menu.n64` at the microSD root**. Keep the existing menu folder. The converter runs on your PC. Music defaults to Off.
 
-Compared with v1.1.1 the linked program uses **12,224 fewer bytes of static RAM**. The menu file grows by **96 KiB**. All 2,759 artwork assets, both fonts and audio are byte-identical. The preview above was rendered on PC.
+PaPer-DJ tested the menu on real N64 hardware with both memory configurations and the converter on Windows. The displayed build labels below identify the exact tested binaries shipped in this stable release.
 
-Power off, back up your menu, settings and saves, then replace **only `sc64menu.n64`** in the root of your microSD. Menu Information still reads **`v1.1.2-beta.1-FULL`** because this release ships the exact build tested on hardware. If you already have that build, you're up to date.
+| Archivo / File | Identificador visible / Displayed build | SHA-256 |
+| --- | --- | --- |
+| `sc64menu.n64` | `v1.2.0-beta.4-FULL` | `193bffc66eaf8fec26cb64d7a9e3a256f7cbbe088fb07304e7feddbfd4e421ce` |
+| `LNR-Music.exe` | `1.2.0 beta 3` | `b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f` |
 
-PaPer-DJ / LaNaveRETRO
+[Guía / User guide](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.2.0/GUIA-1.2.0.md) · [Compilación / Build](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.2.0/ARTWORK.md#reproduce-v120) · [v1.1.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.2)
+
+Usad el archivo **-source.tar.gz** para compilar con las dependencias y las imágenes. / Use the named **-source.tar.gz** asset for dependencies and artwork.

@@ -50,7 +50,7 @@ static bool file_exists(const char *p){(void)p;return !missing;}
 void settings_save(settings_t *s){(void)s;settings_writes++;}
 void settings_toggle_language(settings_t *s){ui_spanish=!ui_spanish;settings_save(s);}
 bool ui_spanish;
-static void gm_gs_update_labels(menu_t *m){(void)m;}
+
 static void view_browser_open_popup(menu_t *m){(void)m;++opens;}
 static bool bookkeeping_favorites_unavailable(void){return locked;}
 static void gs_scan(menu_t *m){(void)m;gs_scanned=true;gs_total=10;gs_done=0;}

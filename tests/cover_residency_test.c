@@ -98,6 +98,7 @@ typedef struct {
     char game_code[5];
     int art_status;
 } entry_t;
+static int grid_tab;
 static bool ss_active, lib_scan_working, fav_meta_dirty, boxart_cache_attempted[COUNT];
 static bool grid_more_active, show_history, show_metadata, fav_working, show_inspect;
 static bool show_confirm_remove, show_confirm_sort, show_confirm_clear, show_confirm_autosort;
@@ -114,7 +115,8 @@ static menu_t m;
 
 #include "cover_rows.inc"
 
-static void bookkeeping_save_favorites(int *f) { (void)f; }
+static unsigned writes;
+static void bookkeeping_save_favorites(int *f) { (void)f; ++writes; }
 static cover_work_t *grid_decoder(void) { return compact ? &work : NULL; }
 static bool art_can_fit(void) { ++probes; return !deny_extra && used < capacity; }
 static void load_rom_info_into(entry_t *e, int fi, menu_t *menu) {
@@ -167,6 +169,8 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
     }
     if (images[i].buffer) memcpy(images[i].buffer, &i, sizeof(i));
 }
+static void sound_checkpoint(void) {}
+static bool sound_allow_prefetch(void) { return true; }
 #include "cover_schedule.inc"
 #undef free
 
@@ -486,5 +490,11 @@ int main(void) {
     }
     clear();
     assert(hits > 0 && failures > 0);
+    reset(true,5,3,35,65);
+    grid_tab=3; fav_meta_dirty=true;
+    run(300); assert(fav_meta_dirty && writes==0);
+    grid_tab=0; run(300); assert(!fav_meta_dirty && writes==1);
+    clear();
+    puts("A pending favorites write survives a library visit and runs once on return.");
     printf("Cover regression OK: 164 memory/layout configurations x 18 stops, %d settled/popup frames. Zero recurring reads, heap probes, waits or evictions.\n",settled_frames);
 }

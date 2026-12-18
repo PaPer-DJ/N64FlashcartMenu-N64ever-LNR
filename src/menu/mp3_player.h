@@ -28,6 +28,8 @@ typedef enum {
  * This function initializes the mixer for the MP3 player.
  */
 void mp3player_mixer_init(void);
+/** Top up one decoded frame while waiting for the next display buffer. */
+void mp3player_prefetch(void);
 
 /**
  * @brief Initialize the MP3 player.
