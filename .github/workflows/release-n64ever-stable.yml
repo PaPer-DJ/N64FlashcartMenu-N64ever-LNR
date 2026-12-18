@@ -84,6 +84,7 @@ jobs:
           bash tests/reproduce_120b4.sh "$RUNNER_TEMP/toolchain.deb"
           target=/tmp/lnr-120b4/srcbase
           echo "$ROM_SHA  $target/output/sc64menu.n64" | sha256sum -c -
+          export PATH="/tmp/lnr-120b4-sdk/sdk/opt/libdragon/bin:$PATH"
           (cd "$target" && python3 "$GITHUB_WORKSPACE/tests/verify_120b4.py") | tee "$RUNNER_TEMP/media-checks.txt"
           cp -r "$target/filesystem/." filesystem/
 
