@@ -7,14 +7,14 @@
 #include "screensaver_controls.h"
 #include "welcome.h"
 enum { MENU_MODE_STARTUP, MENU_MODE_ROM_BOOT, MENU_MODE_GAMES_GRID,
-       SFX_SETTING, SFX_CURSOR, FNT_DEFAULT, ALIGN_CENTER, WRAP_ELLIPSES,
+       SFX_SETTING, SFX_CURSOR, SFX_ENTER, FNT_DEFAULT, ALIGN_CENTER, WRAP_ELLIPSES,
        DISPLAY_CENTER_X=320, DISPLAY_CENTER_Y=240 };
 typedef int path_t;
 typedef int surface_t;
 typedef struct { int width,align,wrap; } rdpq_textparms_t;
 typedef struct {
     settings_t settings;
-    int next_mode;
+    int next_mode,error_return_mode;
     const char *storage_prefix;
     struct {path_t *rom_path;} load;
     struct {bool enter, settings, options;} actions;
@@ -51,6 +51,18 @@ void settings_save(settings_t *s){(void)s;settings_writes++;}
 void settings_toggle_language(settings_t *s){ui_spanish=!ui_spanish;settings_save(s);}
 bool ui_spanish;
 
+typedef struct { path_t *path;char name[32]; } library_t;
+static library_t lib={.path=&tmp,.name="Nintendo 64"};
+static bool grid_more_active,config_error;
+enum {H_GAME};
+static struct {char library[64];bool empty_library,missing_folder;int row[1];} grid_hub;
+static library_t *library_get(int index){return index==1?&lib:NULL;}
+static bool directory_exists(const char *p){return file_exists(p);}
+static void gm_close(void){grid_more_active=false;}
+#define hub_begin(...) memset(&grid_hub,0,sizeof(grid_hub))
+#define hub_literal(dst,n,src) snprintf(dst,n,"%s",src)
+bool settings_write_failed(void){return config_error;}
+static void menu_show_error(menu_t *m,const char *s){assert(strstr(s,"config-lnr.ini"));m->next_mode=-1;}
 static bool grid_is_placeholder(void){return grid_tab==1;}
 static void view_browser_open_tab(menu_t *m){(void)m;++opens;}
 static bool bookkeeping_favorites_unavailable(void){return locked;}
@@ -73,6 +85,15 @@ static void rdpq_detach_show(void){}
 #include "startup.inc"
 int main(void) {
     menu_t m={0};
+    config_error=true;view_startup_init(&m);
+    assert(m.next_mode==-1 && m.error_return_mode==MENU_MODE_GAMES_GRID);
+    config_error=false;grid_tab=2;
+    for(int i=0;i<2;++i) {
+        missing=i;m.actions.options=true;process_empty_grid(&m);
+        assert(grid_more_active && grid_hub.empty_library && grid_hub.missing_folder==i);
+        assert(!strcmp(grid_hub.library,lib.name) && grid_hub.row[H_GAME]==i && !opens);
+    }
+    missing=grid_more_active=false;grid_tab=0;
     for(int splash=0;splash<2;splash++)for(int has_logo=0;has_logo<2;has_logo++)
     for(int first=0;first<2;first++){
         m=(menu_t){.settings={.splash_enabled=splash,.first_run=first}};

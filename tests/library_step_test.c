@@ -55,7 +55,33 @@ static void run(int size_,int error,unsigned delay,int expected) {
     assert(!l.count && !l.items && !l.scanned);
     path_free(l.path);
 }
+#include <unistd.h>
+#include <sys/stat.h>
+bool file_exists(char *s) { return !access(s,F_OK); }
+static void test_pin_storage(void) {
+    const char *path="libraries.ini";
+    library_init(path);
+    for(int i=0;i<3;i++) {
+        char label[32];snprintf(label,sizeof(label),"sd:/Games %d",i);
+        path_t *folder=path_try_compact(label);
+        assert(folder && library_add(NULL,folder));
+        path_free(folder);
+    }
+    assert(!mkdir("libraries.tmp",0700));
+    assert(!library_remove(1) && library_count()==3 && !strcmp(library_get(1)->name,"Games 1"));
+    assert(!rmdir("libraries.tmp"));
+    assert(library_remove(1) && !library_remove(2));
+    library_load();
+    assert(library_count()==2 && !strcmp(path_get(library_get(1)->path),"sd:/Games 2"));
+    assert(!rename(path,"libraries.bak"));
+    library_load();assert(library_count()==2);
+    assert(library_remove(0) && library_remove(0));
+    library_load();assert(!library_count());
+    library_deinit();
+    puts("Pins: failed write, index compaction, interrupted rename and unpinning the last tab OK.");
+}
 int main(void) {
+    test_pin_storage();
     run(0,-1,0,1); run(24,-1,1,25); run(1023,-1,0,1024); run(1800,-1,0,1024);
     run(1100,-1,3,1024); run(1800,275,2,276);
     library_t l={.path=path_try_compact("sd:/")};

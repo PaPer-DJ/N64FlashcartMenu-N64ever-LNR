@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "ui_components/constants.h"
-int ui_margin_x=16,ui_margin_y=12;
+int ui_margin_x=16,ui_margin_y=12,ui_offset_x,ui_offset_y;
 static int scroll_row, fav_count, total_rows, grid_tab, pitch;
 static int row_of[2048],xof[2048],wof[2048],hof[2048],row_first[2048],row_h[2048];
 static bool grid_sq=true,grid_large,grid_caption_favs;
@@ -15,6 +15,10 @@ int main(void) {
     int margins[][2]={{16,12},{32,24},{8,6},{17,17},{31,20},{22,21}};
     for(unsigned m=0;m<sizeof(margins)/sizeof(margins[0]);m++){
     ui_margin_x=margins[m][0]; ui_margin_y=margins[m][1];
+    for(int corner=-1;corner<4;corner++){
+    ui_offset_x=corner<0?0:corner&1?ui_margin_x:-ui_margin_x;
+    ui_offset_y=corner<0?0:corner&2?ui_margin_y:-ui_margin_y;
+    assert(GRID_X0>=0 && GRID_X1<=640 && GRID_Y0>=0 && GRID_Y1<=480);
     for(int shape=0;shape<2;shape++) for(orientation=0;orientation<3;orientation++)
     for(grid_tab=0;grid_tab<=8;++grid_tab) for(int enabled=0;enabled<=1;++enabled) {
         grid_sq=shape; grid_caption_favs=enabled; fav_count=grid_tab?1024:2048;
@@ -40,8 +44,10 @@ int main(void) {
         }
     }
     }
+    }
+    ui_offset_x=ui_offset_y=0;
     ui_margin_x=32;ui_margin_y=24;grid_large=true; grid_sq=false; grid_caption_favs=false;
     orientation=1; fav_count=15;scroll_row=0;compute_flow();
     assert(wof[0]==104 && hof[0]==145 && visible_last_row()==1);
-    printf("Small square + box, JP, horizontal and mixed OK: %d scroll positions, 9 tabs, labels on/off, 14..22 px. 5x3 for every small shape, 6 CRT calibrations. Large JP unchanged.\n",tests);
+    printf("Small square + box, JP, horizontal and mixed OK: %d scroll positions, 9 tabs, labels on/off, 14..22 px. 5x3 for every small shape, 6 CRT sizes x 5 positions. Large JP unchanged.\n",tests);
 }

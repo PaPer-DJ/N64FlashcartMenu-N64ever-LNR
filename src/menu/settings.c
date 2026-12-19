@@ -5,10 +5,13 @@
 
 #include "settings.h"
 #include "utils/fs.h"
+#include "lnr_store.h"
 
 
 static char *settings_path = NULL;
 bool ui_spanish;
+static bool lnr_file, recovering, blocked, failed, reset_pending;
+bool settings_write_failed(void) { return failed; }
 
 
 static settings_t init = {
@@ -72,16 +75,61 @@ void settings_init (char *path) {
         free(settings_path);
     }
     settings_path = strdup(path);
+    const char *leaf=strrchr(path,'/');
+    lnr_file=!strcmp(leaf ? leaf+1 : path,"config-lnr.ini");
+    blocked=failed=reset_pending=recovering=false;
 }
 
-void settings_load (settings_t *settings) {
-    if (!file_exists(settings_path)) {
-        ui_spanish = false;
-        settings_save(&init);
+/* The last section is emitted only after writing every settings section.
+ * An interrupted primary must never cause a second legacy import. */
+static ini_t *load_complete(char *path) {
+    ini_t *ini=ini_load(path);
+    if (ini && ini_get_int(ini,"lnr","complete",0)==1 &&
+        ini_get_string(ini,"menu","language",NULL) &&
+        ini_get_string(ini,"menu","show_file_size",NULL) &&
+        ini_get_string(ini,"rom_boot","countdown_sec",NULL)) return ini;
+    ini_free(ini);
+    return NULL;
+}
+static ini_t *settings_source(bool *first) {
+    if (!settings_path) { blocked=true; return NULL; }
+    if (!lnr_file) {
+        if (!file_exists(settings_path)) { ui_spanish=false; settings_save(&init); }
+        return ini_try_load(settings_path);
     }
-
-    ini_t *ini = ini_try_load(settings_path);
-
+    char other[STORE_LIMIT];
+    if(!store_side(other,settings_path,".bak")) { blocked=true; return NULL; }
+    file_presence_t main_file=store_check(settings_path);
+    ini_t *ini=main_file==FILE_PRESENCE_PRESENT ? load_complete(settings_path) : NULL;
+    if(ini) return ini;
+    file_presence_t backup=store_check(other);
+    if(backup==FILE_PRESENCE_PRESENT && (ini=load_complete(other))) {
+        recovering=true;
+        return ini;
+    }
+    if(main_file!=FILE_PRESENCE_ABSENT || backup!=FILE_PRESENCE_ABSENT) {
+        blocked=true;
+        return NULL;
+    }
+    /* First installation, or interrupted first install before the last rename. */
+    store_side(other,settings_path,".tmp");
+    if(store_check(other)==FILE_PRESENCE_PRESENT && (ini=load_complete(other))) {
+        if(!store_move(other,settings_path)) blocked=true;
+        return ini;
+    }
+    char *leaf=strrchr(other,'/');
+    strcpy(leaf ? leaf+1 : other,"config.ini");
+    file_presence_t old=store_check(other);
+    if(old==FILE_PRESENCE_PRESENT) ini=ini_load(other);
+    if(old!=FILE_PRESENCE_ABSENT && !ini) { blocked=true; return NULL; }
+    *first=true;
+    return ini;
+}
+void settings_load (settings_t *settings) {
+    bool first=false;
+    blocked=failed=reset_pending=recovering=false;
+    ini_t *ini=settings_source(&first);
+    failed=blocked;
     ui_spanish = strcmp(ini_get_string(ini, "menu", "language", "en"), "es") == 0;
     settings->schema_revision = ini_get_int(ini, "menu", "schema_revision", init.schema_revision);
     settings->first_run = ini_get_bool(ini, "menu", "first_run", init.first_run);
@@ -139,7 +187,9 @@ void settings_load (settings_t *settings) {
     settings->show_hardware=ini_get_bool(ini,"menu","show_hardware",true);
     settings->show_audio=ini_get_bool(ini,"menu","show_audio",true);
     settings->show_fps=ini_get_bool(ini,"menu","show_fps",false);
-    settings->show_file_size    = ini_get_bool(ini, "menu", "show_file_size", init.show_file_size);
+    settings->offset_x=crt_limit(ini_get_int(ini,"menu","offset_x",0),-settings->margin_x,settings->margin_x,0);
+    settings->offset_y=crt_limit(ini_get_int(ini,"menu","offset_y",0),-settings->margin_y,settings->margin_y,0);
+    settings->show_file_size    = first || ini_get_bool(ini, "menu", "show_file_size", init.show_file_size);
     settings->screensaver_mode  = (screensaver_mode_t)ini_get_int(ini, "menu", "screensaver_mode", (int)init.screensaver_mode);
     settings->screensaver_favorites_only = ini_get_bool(ini, "menu", "screensaver_favorites_only", init.screensaver_favorites_only);
     settings->screensaver_timeout_sec    = ini_get_int(ini, "menu", "screensaver_timeout_sec", init.screensaver_timeout_sec);
@@ -163,10 +213,13 @@ void settings_load (settings_t *settings) {
     settings->rom_boot_countdown_sec = ini_get_int(ini, "rom_boot", "countdown_sec", init.rom_boot_countdown_sec);
 
     ini_free(ini);
+    if (first || recovering) settings_save(settings);
 }
 
 void settings_save (settings_t *settings) {
+    if (blocked || reset_pending || !settings_path) { failed=true; return; }
     ini_t *ini = ini_create();
+    if (!ini) { failed=true; return; }
 
     ini_set_string(ini, "menu", "language", UI("en", "es"));
     ini_set_int(ini, "menu", "schema_revision", settings->schema_revision);
@@ -209,6 +262,8 @@ void settings_save (settings_t *settings) {
     ini_set_int(ini,"menu","theme",settings->theme);
     ini_set_int(ini,"menu","margin_x",settings->margin_x);
     ini_set_int(ini,"menu","margin_y",settings->margin_y);
+    ini_set_int(ini,"menu","offset_x",settings->offset_x);
+    ini_set_int(ini,"menu","offset_y",settings->offset_y);
     ini_set_bool(ini,"menu","show_hardware",settings->show_hardware);
     ini_set_bool(ini,"menu","show_audio",settings->show_audio);
     ini_set_bool(ini,"menu","show_fps",settings->show_fps);
@@ -229,7 +284,11 @@ void settings_save (settings_t *settings) {
     // ini_set_bool(ini, "menu", "show_browser_file_extensions", settings->show_browser_file_extensions);
     // ini_set_bool(ini, "menu", "show_browser_rom_tags", settings->show_browser_rom_tags);
 
-    if (!ini_save(ini, settings_path)) {
+    if (lnr_file) ini_set_int(ini,"lnr","complete",1);
+    failed=lnr_file ? (ini_get_int(ini,"lnr","complete",0)!=1 ||
+            !store_commit(ini,settings_path,true,recovering)) : !ini_save(ini,settings_path);
+    if(!failed) recovering=false;
+    if (failed) {
         debugf("[SETTINGS] Failed to save settings to %s\n", settings_path);
     }
 
@@ -241,6 +300,15 @@ void settings_toggle_language(settings_t *settings) {
     settings_save(settings);
 }
 
-void settings_reset_to_defaults() {
-    remove(settings_path);
+bool settings_reset_to_defaults(void) {
+    if(!lnr_file) return settings_path && remove(settings_path)==0;
+    /* Recreate defaults explicitly. Deleting the INI would import the old fork again. */
+    bool spanish=ui_spanish;
+    ui_spanish=false;
+    blocked=reset_pending=false;
+    settings_save(&init);
+    ui_spanish=spanish;
+    reset_pending=!failed;
+    if(failed) blocked=true;
+    return !failed;
 }

@@ -30,6 +30,8 @@ typedef struct ini_s ini_t;
  * @return Parsed INI structure, or NULL on error
  */
 ini_t* ini_load(const char *path);
+/** Check every live key after a staged write. */
+bool ini_verify(ini_t *source, const char *path);
 
 
 /**

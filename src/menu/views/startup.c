@@ -6,6 +6,11 @@
 #include "../welcome.h"
 
 void view_startup_init (menu_t *menu) {
+    if(settings_write_failed()) {
+        menu->error_return_mode=MENU_MODE_GAMES_GRID;
+        menu_show_error(menu,UI("Check /menu/config-lnr.ini and the SD.\nB: Continue","Revisa /menu/config-lnr.ini y la SD.\nB: Continuar"));
+        return;
+    }
     /* ROM boot (userland power-on convenience). Hold START at power-on to DISABLE it -- the
        escape hatch should a chosen ROM ever boot-loop the console (the per-boot B: Cancel in
        the countdown view is the everyday escape; this one persists the disable). */

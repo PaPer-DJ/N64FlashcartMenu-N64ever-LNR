@@ -21,10 +21,13 @@ static const shelf_palette_t palettes[THEME_COUNT]={
     {C(9,8,12),C(20,18,21),C(33,30,31),C(104,78,41),C(65,49,26),C(255,212,129),C(255,179,65)},
     {C(10,4,34),C(22,9,47),C(45,18,77),C(103,46,142),C(91,21,110),ROSE,C(74,247,255)}
 };
+int ui_offset_x,ui_offset_y;
 int ui_margin_x=CRT_X_BASE,ui_margin_y=CRT_Y_BASE;
 const shelf_palette_t *shelf=palettes;
 static unsigned theme;
 void shelf_configure(const settings_t *s) {
+    ui_offset_x=s->offset_x;
+    ui_offset_y=s->offset_y;
     ui_margin_x=s->margin_x;
     ui_margin_y=s->margin_y;
     theme=s->theme<THEME_COUNT?s->theme:0;

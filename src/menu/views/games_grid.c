@@ -2311,7 +2311,7 @@ static void gm_invalidate_one_art(int fav_i, bool keep_info) {
 }
 
 static hub_context_t grid_actions(void) {
-    return (hub_context_t){
+    hub_context_t ctx={
         .title=UI("Game","Juego"), .count=5, .entries={
             {UI("Play","Jugar"),UI("You can also press START in the gallery.","También puedes pulsar START en la galería."),HC_PLAY,false},
             {UI("View details","Ver ficha"),UI("View artwork, release and synopsis.","Consulta la sinopsis y los datos del juego."),HC_INSPECT,false},
@@ -2321,6 +2321,18 @@ static hub_context_t grid_actions(void) {
             {UI("Game options","Opciones del juego"),UI("Save type, cheats and game data.","Guardado, trucos y datos de la ROM."),HC_MORE,true}
         }
     };
+    if(grid_hub.empty_library) {
+        ctx=(hub_context_t){.title=UI("Library","Biblioteca"),.count=2,.entries={
+            {UI("Open in Files","Abrir en Archivos"),grid_hub.missing_folder ?
+                UI("Folder missing. Rescan or unpin.","Falta la carpeta. Revisa o desfija.") :
+                UI("Open the pinned folder.","Abre la carpeta fijada."),grid_hub.missing_folder?HC_NONE:HC_OPEN_LIB,false},
+            {UI("Rescan library","Revisar biblioteca"),UI("Search this folder again.","Busca juegos de nuevo en esta carpeta."),HC_SCAN,false}
+        }};
+    }
+    if(grid_hub.library[0]) ctx.entries[ctx.count++]=(hub_action_t){
+        UI("Unpin library","Desfijar biblioteca"),
+        UI("Remove only this tab.","Quita solo la pestaña."),HC_UNPIN,true};
+    return ctx;
 }
 
 static void gm_close(void) {
@@ -2354,6 +2366,8 @@ static void gm_open(menu_t *menu, bool from_inspect) {
         if(meta.developer) snprintf(caption,sizeof(caption),"%.28s%s%.4s",meta.developer,date&&*date?" / ":"",date?date:"");
     }
     hub_begin(&grid_hub,false,meta.title&&*meta.title?meta.title:title,caption,e->game_code);
+    library_t *lib=library_get(grid_tab-1);
+    if(lib) hub_literal(grid_hub.library,sizeof(grid_hub.library),*lib->name ? lib->name : UI("Library","Biblioteca"));
     grid_hub.disk=it->bookkeeping_type==BOOKKEEPING_TYPE_DISK;
     grid_hub.fav=gm_target_fav_index(menu)>=0;
 }
@@ -3250,6 +3264,18 @@ static void process_empty_grid(menu_t *menu) {
             }
         }
     }
+    library_t *lib=library_get(grid_tab-1);
+    if (menu->actions.options && lib) {
+        gm_close();
+        hub_begin(&grid_hub,false,lib->name,NULL,NULL);
+        hub_literal(grid_hub.library,sizeof(grid_hub.library),*lib->name ? lib->name : UI("Library","Biblioteca"));
+        grid_hub.empty_library=true;
+        grid_hub.missing_folder=!directory_exists(path_get(lib->path));
+        if(grid_hub.missing_folder) grid_hub.row[H_GAME]=1;
+        grid_more_active=true;
+        sound_play_effect(SFX_ENTER);
+        return;
+    }
     if (menu->actions.options || (grid_is_placeholder() && menu->actions.enter)) {
         view_browser_open_tab(menu);
         sound_play_effect(SFX_CURSOR);
@@ -3287,6 +3313,38 @@ static void grid_panel_input(menu_t *menu) {
     case HC_NONE: return;
     case HC_CLOSE:
         hub_leave(&grid_hub,menu); gm_close(); return;
+    case HC_OPEN_LIB: {
+        library_t *lib=library_get(grid_tab-1);
+        if(!lib || !directory_exists(path_get(lib->path))) {
+            grid_hub.missing_folder=true;
+            return;
+        }
+        path_t *folder=path_clone(lib->path);
+        if(!folder) return;
+        hub_leave(&grid_hub,menu);
+        gm_close();
+        path_free(menu->browser.directory);
+        menu->browser.directory=folder;
+        menu->browser.reload=true;
+        view_browser_open_tab(menu);
+        return;
+    }
+    case HC_UNPIN: {
+        int index=grid_tab-1;
+        if(!library_get(index)) return;
+        hub_leave(&grid_hub,menu);
+        gm_close();
+        show_inspect=false;
+        inspect_cancel(&inspect_intro);
+        /* Detach the active grid and its caches before releasing library items. */
+        grid_switch_tab(menu,-grid_tab);
+        if(library_remove(index)) view_grid_pin_change(index,true);
+        else {
+            menu->error_return_mode=MENU_MODE_GAMES_GRID;
+            menu_show_error(menu,UI("Could not save library tabs.","No se pudieron guardar las bibliotecas."));
+        }
+        return;
+    }
     case HC_LOCAL: {
         int f=gm_target_fav_index(menu);
         if(f>=0 && menu->bookkeeping.favorite_items[f].presents_as!=grid_hub.region) {
@@ -3819,10 +3877,10 @@ static void draw_shelves(menu_t *menu) {
                                      UI(
                                         "\"%s\" has no ROMs.\n"
                                      "\n"
-                                     "Z: File Browser",
+                                     "Z: Library menu",
                                         "No hay ROM en \"%s\".\n"
                                      "\n"
-                                     "Z: Explorador"),
+                                     "Z: Menú de biblioteca"),
                                      safe_name);
         } else {
             /* The placeholder tab (no libraries pinned yet). */
@@ -3973,7 +4031,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_actions_bar_buttons_draw(
             editable ? WELCOME_LANGUAGE : grid_is_placeholder()?UI("A: Open","A: Abrir"):NULL, NULL,
             editable && gs_can_scan ? UI("S: Import", "S: Importar") : NULL,
-            NULL, UI("Z: Browse", "Z: Explorar"));
+            NULL, library_get(grid_tab-1)?UI("Z: Menu","Z: Menú"):UI("Z: Browse", "Z: Explorar"));
     } else {
         /* Only the currently available actions share the footer: A inspect, B move, S launch, C page, Z menu. In A-Z
            mode C does letter jumps ("C: A-Z") and manual Move is disabled (B hidden). */

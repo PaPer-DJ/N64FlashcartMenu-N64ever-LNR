@@ -13,14 +13,16 @@ typedef enum {
     HC_NONE, HC_CLOSE, HC_PLAY, HC_INSPECT, HC_FAV, HC_ROM, HC_META,
     HC_FAVORITES, HC_LIBRARY, HC_HISTORY, HC_BROWSER, HC_SORT, HC_AUTO,
     HC_SCAN, HC_CLEAR, HC_HISTORY_CLEAR, HC_RESET, HC_EXTERNAL,
-    HC_LAYOUT, HC_LOCAL, HC_UI, HC_BROWSER_ROW, HC_FOLDER_CLEAR, HC_PAL, HC_LOOK, HC_MORE, HC_DELETE, HC_LINKS, HC_SAVE, HC_TV, HC_CHEATS, HC_ADD_TAB
+    HC_LAYOUT, HC_LOCAL, HC_UI, HC_BROWSER_ROW, HC_FOLDER_CLEAR, HC_PAL, HC_LOOK, HC_MORE, HC_DELETE, HC_LINKS, HC_SAVE, HC_TV, HC_CHEATS, HC_ADD_TAB, HC_UNPIN, HC_OPEN_LIB
 } hub_cmd_t;
 typedef struct {
     uint8_t page, row[H_COUNT], confirm, browser_index, choice;
-    bool from_sd, fav, music_dirty, disk, pal_previous;
+    bool from_sd, fav, music_dirty, disk, pal_previous, empty_library, missing_folder, direct_files;
     int8_t art[3], region;
     uint32_t deadline;
     uint8_t crt_x, crt_y;
+    int8_t crt_dx, crt_dy;
+    char library[64];
     int16_t favorite_count;
     menu_mode_t mode;
     char title[88], caption[64], code[5], error[56];

@@ -1,40 +1,33 @@
-N64ever-LNR  ·  LaNaveRETRO / PaPer-DJ
-v1.3.0 FULL   •   19/12/2026   •   SummerCart64
-ESTABLE / STABLE  ·  Jumper Pak 4 MB + Expansion Pak 8 MB
-Identificador interno / Internal build  v1.3.0-beta.1-FULL
+N64ever-LNR  ·  PaPer-DJ / LaNaveRETRO  ·  SummerCart64
+v1.3.1-beta.1-FULL   ·   BETA PÚBLICA / PUBLIC PRE-RELEASE   ·   19/12/2026
 
 ES
-1. Con la consola apagada, guarda en el PC el sc64menu.n64 de la v1.2.0,
-   la carpeta menu completa y las partidas guardadas fuera de ella.
+Usa el mismo sc64menu.n64 con Jumper Pak (4 MB) y Expansion Pak (8 MB).
+Pendiente de pruebas en consola. La v1.3.0 sigue siendo la estable.
+
+1. Apaga la consola. Guarda el menú anterior, la carpeta menu y las partidas.
 2. Descomprime en el PC. Copia solo sc64menu.n64 a la raíz de la microSD.
-   Conserva tu configuración, juegos, favoritos, música y partidas.
-3. En Favoritos con juegos, Z → L → Pantalla y tema → Tema.
-   Si empiezas sin juegos, L abre Archivos. Pulsa Z y ve a Ajustes.
-   Cambia entre Modern, Classic, Premium y Retrowave con izquierda o derecha.
-4. En la galería pequeña, A abre la ficha y START juega. En Favoritos
-   pulsa B, mueve con la cruceta y coloca con A o B. Si usas A-Z automático
-   desactívalo antes de mover. En una biblioteca, B cambia la estrella.
-   En Archivos, B sube un nivel y manteniendo B en un juego cambias la estrella.
-5. Pantalla y tema permite ajustar márgenes CRT, iconos y FPS del menú.
-   Para volver a la versión anterior, apaga y restaura el menú guardado.
-   Consulta GUIA-1.3.0.md para ver todas las opciones y pantallas.
+3. LNR importa /menu/config.ini una vez y guarda en /menu/config-lnr.ini.
+   Conserva el original. Favoritos, historial y bibliotecas siguen compartidos.
+4. Pulsa Z en una biblioteca para desfijarla o en un TXT para gestionarlo.
+   Los tamaños aparecen de entrada. Puedes ocultarlos en Archivos y partidas.
+5. En Calibración CRT mueve con la cruceta y ajusta tamaño con C.
+   A guarda, B cancela y START recupera el centro y los márgenes de 16 x 12.
+6. Lanza una ROM y revisa la imagen, la fecha y los mandos con sus accesorios.
+7. Apaga antes de cambiar de Pak o de recuperar el menú anterior.
+
+Consulta GUIA-1.3.1-beta.1.md y la carpeta screenshots/v1.3.1-beta.1.
+El conversor para Windows se usa en el PC. Se incluye también por separado.
 
 EN
-1. Power off. Back up the stable sc64menu.n64, the entire menu folder and saves.
-2. Extract on a PC. Replace only sc64menu.n64 at the microSD root.
-3. With a game selected, use Z → L → Screen and theme → Theme.
-   If empty, press L to open Files, then Z and select Settings.
-4. A opens game details and START launches. In Favorites tap B, move with
-   the D-pad and place with A or B. Disable automatic A-Z to reorder.
-   In a library tap B to toggle the star. In Files tap B to go up or
-   hold B over a supported game to toggle the star.
-5. Use Screen and theme for CRT margins, status icons and menu FPS.
-   Power off before restoring your previous menu. See GUIA-1.3.0.md.
-
-El conversor para Windows es el de la v1.2.0 y se usa en el PC.
-Same Windows converter as v1.2.0. Use it on the PC.
-La identificación de la beta se conserva para mantener intacto el menú probado.
-The internal beta label preserves the exact hardware-tested binary.
+Public beta for both memory configurations. Console testing is pending.
+Power off. Back up the previous menu, the menu folder and all saves.
+Extract on a PC. Copy only sc64menu.n64 to the SD root.
+LNR imports /menu/config.ini once and stores its own /menu/config-lnr.ini.
+Favorites, history and libraries remain shared. Check Z actions, file sizes,
+CRT movement and size, settings after reboot and the new game launch view.
+Power off before changing Paks or restoring the previous menu.
+See GUIA-1.3.1-beta.1.md for the English guide and test checklist.
 
 sc64menu.n64  SHA-256
-78f729970b0d1ffdfe5a9955139dd1b8db0df9ed98abc3d91156112a358f3b8b
+1e1745c1c2cdf67f43d5f067408c8556c120c429f8d0230939d19089c908f0d5

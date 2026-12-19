@@ -1,8 +1,20 @@
 # Changelog — N64ever-LNR
 
+## v1.3.1-beta.1 · Beta pública / Public pre-release · 2026-12-19
+
+[Guía visual y pruebas por Pak / Illustrated test guide](GUIA-1.3.1-beta.1.md) · [Notas / Release notes](RELEASE-NOTES.md)
+
+- **Bibliotecas** — Z permite desfijar la pestaña activa. La confirmación identifica la biblioteca y empieza en Cancelar. Las pestañas vacías permiten revisar la carpeta y retirar el acceso.
+- **Archivos** — Tamaños visibles al estrenar la beta. Acciones directas en Z para ficheros normales. Se mantienen los menús de juegos y carpetas y la confirmación de borrado.
+- **CRT** — Desplazamiento horizontal y vertical con la cruceta o el stick. Los botones C ajustan dimensiones y START recupera 16 × 12 centrado.
+- **Carga de N64** — Imagen proporcional de hasta 224 × 196, reloj, información de P1 a P4 y progreso. La misma interfaz se usa desde Archivos y la galería.
+- **Ajustes** — Importación inicial desde `config.ini` a `config-lnr.ini`, guardado verificado y respaldo. Las listas de la colección continúan compartidas.
+
+English · Unpin from the active tab, including empty libraries. File sizes default to visible and regular files open their actions directly. Move and resize the CRT frame. Review larger artwork, the date and connected accessories on game launch. Preferences migrate once to a dedicated LNR file. The stable channel remains v1.3.0 pending hardware tests.
+
 ## v1.3.0 · Cuatro temas y Archivos / Four themes and Files · 2026-12-19
 
-**Estable · SummerCart64 FULL** · [Guía / Guide](GUIA-1.3.0.md) · [Novedades / Release notes](RELEASE-NOTES.md) · [Pruebas / Checks](BUILD-VERSIONS.md#stable-130)
+**Estable · SummerCart64 FULL** · [Guía / Guide](GUIA-1.3.0.md) · [Novedades / Release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0) · [Pruebas / Checks](BUILD-VERSIONS.md#stable-130)
 
 - Modern de serie, Classic, Premium y Retrowave en Favoritos, bibliotecas y Archivos. Galería de 5 × 3 en Pequeño con cualquier formato y títulos opcionales.
 - Pantalla y tema reúne los ajustes nuevos. Memoria 4M/8M, puertos y accesorios, música y efectos, FPS opcionales y calibración CRT con punto de partida 16 × 12.

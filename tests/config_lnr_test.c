@@ -1,0 +1,75 @@
+/* Exercise the production INI path and staged writes on a private host SD. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <assert.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "settings.h"
+enum { JOYPAD_ACCESSORY_TYPE_NONE, JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK,
+       JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK, JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK,
+       JOYPAD_ACCESSORY_TYPE_BIO_SENSOR, JOYPAD_ACCESSORY_TYPE_SNAP_STATION };
+#include "views/load_panel.h"
+bool file_exists(char *s) { return !access(s,F_OK); }
+static void put(const char *file,const char *data) {
+    FILE *f=fopen(file,"wb"); assert(f && fputs(data,f)>=0 && !fclose(f));
+}
+static void check(const char *file,const char *text) {
+    char buf[500]={0};
+    FILE *f=fopen(file,"rb");assert(f && fread(buf,1,sizeof(buf),f)==strlen(text) && !fclose(f));
+    assert(!strcmp(buf,text));
+}
+int main(void) {
+    settings_t s={0};
+    char legacy[]="[menu]\nlanguage=es\nfirst_run=false\nshow_file_size=false\ntheme=3\nmargin_x=22\nmargin_y=17\nbgm_enabled=true\n";
+    char other[]="[menu]\nlanguage=en\ntheme=1\n";
+    char name[]="config-lnr.ini",bak[]="config-lnr.bak",tmp[]="config-lnr.tmp";
+    put("config.ini",legacy);
+    settings_init(name); settings_load(&s);
+    assert(!settings_write_failed() && file_exists(name) && !file_exists(tmp));
+    assert(s.show_file_size && s.bgm_enabled && ui_spanish && s.theme==3 && !s.first_run && s.margin_x==22);
+    check("config.ini",legacy);
+    put("config.ini",other);
+    s.offset_x=-20; s.offset_y=17; s.show_file_size=false;
+    settings_save(&s); settings_load(&s);
+    assert(!settings_write_failed() && file_exists(bak) && s.offset_x==-20 && s.offset_y==17 && !s.show_file_size);
+    assert(s.theme==3 && ui_spanish);
+    s.offset_x=31;s.offset_y=-18;settings_save(&s);settings_load(&s);
+    assert(!s.offset_x && !s.offset_y);
+    put(name,"[menu]\nlanguage=en\n");
+    settings_load(&s);
+    assert(!settings_write_failed() && s.offset_x==-20 && s.offset_y==17 && ui_spanish);
+    assert(!remove(name));settings_load(&s);
+    assert(!settings_write_failed() && file_exists(name) && s.theme==3 && !s.show_file_size);
+    assert(!mkdir(tmp,0700));
+    s.theme=2;settings_save(&s);assert(settings_write_failed());
+    assert(!rmdir(tmp)); settings_load(&s); assert(s.theme==3);
+    assert(!remove(bak) && !rename(name,tmp)); settings_load(&s);
+    assert(!settings_write_failed() && file_exists(name) && s.theme==3);
+    assert(settings_reset_to_defaults());
+    settings_save(&s); settings_load(&s);
+    assert(!settings_write_failed() && s.show_file_size && !ui_spanish && !s.offset_x && !s.offset_y && s.margin_x==16 && s.margin_y==12);
+    check("config.ini",other);
+    put(name,"incomplete"); put(bak,"incomplete");
+    settings_load(&s); assert(settings_write_failed());
+    settings_save(&s);check(name,"incomplete");check("config.ini",other);
+    assert(!remove(name) && !remove(bak) && !remove("config.ini"));
+    settings_load(&s);
+    assert(!settings_write_failed() && file_exists(name) && !file_exists("config.ini") && s.show_file_size);
+    puts("config-lnr.ini: import once, independent writes, clean install, signed offsets, interrupted writes, backup, reset and blocked writes OK.");
+    struct tm t={.tm_year=126,.tm_mon=11,.tm_wday=6,.tm_mday=19};
+    load_panel_t panel={0};
+    launch_date(&panel,&t); assert(!strcmp(panel.date,"Saturday, December 19, 2026"));
+    ui_spanish=true;launch_date(&panel,&t);assert(!strcmp(panel.date,"Sábado, 19 de diciembre de 2026"));
+    t.tm_wday=7;launch_date(&panel,&t);assert(!*panel.date);
+    t.tm_year=70;t.tm_wday=1;launch_date(&panel,&t);assert(!*panel.date);
+    launch_date(&panel,NULL);assert(!*panel.date);
+    const char *names[]={"Sin accesorio","Rumble Pak","Controller Pak","Transfer Pak","Sensor BIO","Snap Station","Desconocido"};
+    for(int i=0;i<7;i++) {
+        assert(!strcmp(launch_accessory(true,i),names[i]));
+        assert(!strcmp(launch_accessory(false,i),"Sin conectar"));
+    }
+    puts("Launch: Spanish/English date, missing or invalid clock, disconnected, bare controller, five accessories and unknown OK.");
+    free(s.default_directory); free(s.disc_folder); free(s.rom_boot_path);free(s.rom_boot_filename);
+    return 0;
+}

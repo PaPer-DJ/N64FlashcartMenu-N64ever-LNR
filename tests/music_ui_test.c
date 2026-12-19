@@ -10,7 +10,7 @@
 bool ui_spanish;
 typedef struct {int type; char *name;} entry_t;
 enum { ENTRY_TYPE_DIR,ENTRY_TYPE_ROM,ENTRY_TYPE_DISK,ENTRY_TYPE_TEXT };
-typedef struct { bool back,go_down,go_up,go_left,go_right,enter,settings,options,tab_prev,tab_next; } buttons_t;
+typedef struct { bool back,go_fast,go_down,go_up,go_left,go_right,enter,settings,options,tab_prev,tab_next; } buttons_t;
 enum { MENU_MODE_CONTROLLER_PAKFS, MENU_MODE_RTC, MENU_MODE_FLASHCART, MENU_MODE_SYSTEM_INFO, MENU_MODE_CREDITS };
 typedef int menu_mode_t, component_boxart_t, cover_work_t, rom_info_t, rom_presents_as_t;
 typedef struct { int8_t art[3],region; } path_t;
@@ -51,14 +51,15 @@ static void vi_set_timing_preset(const bool *p){pal60=*p;}
 static unsigned get_ticks_ms(void){return ticks;}
 static void rspq_wait(void){}
 static void settings_erase(void){erased++;}
-void settings_reset_to_defaults(void){settings_erase();}
+bool settings_reset_to_defaults(void){settings_erase();return true;}
+bool settings_write_failed(void){return false;}
 #define bookkeeping_favorite_clear_all(p) settings_erase()
 #define bookkeeping_history_clear_all(p) settings_erase()
 #define menu_show_error(m,s) ((void)(s))
 static int rom_config_override_image_view(path_t *p,int i,int v){assert(i>=0&&i<3);p->art[i]=v;return ROM_OK;}
 static int rom_config_override_presents_as(path_t *p,rom_info_t *info,int v){(void)info;p->region=v;return ROM_OK;}
 static void rom_config_get_art(path_t *p,int8_t *art,int8_t *region){memcpy(art,p->art,3);*region=p->region;}
-struct {bool fav;} grid_hub;
+struct {bool fav,empty_library,missing_folder; char library[64];} grid_hub;
 #include "panel.inc"
 
 static hub_t sd_hub;
@@ -93,6 +94,7 @@ static int press(buttons_t b) {
     if(h.page!=H_CRT) count();
     return cmd;
 }
+#define CKEY(which) press((buttons_t){.go_fast=true,.which=true})
 #define HIT(which) press((buttons_t){.which=true})
 int main(void) {
     assert(sizeof previews==3);
@@ -151,15 +153,21 @@ int main(void) {
     HIT(go_down);HIT(enter);assert(m.settings.show_fps);
     HIT(go_down);HIT(enter);assert(h.page==H_CRT);
     before=saved;
-    for(int i=0;i<64;i++){ HIT(go_left); HIT(go_down); }
+    for(int i=0;i<64;i++){ CKEY(go_right); CKEY(go_down); }
     assert(h.crt_x==8 && h.crt_y==24);
-    HIT(back);assert(m.settings.margin_x==16 && m.settings.margin_y==12 && saved==before);
+    for(int i=0;i<64;i++){ HIT(go_left); HIT(go_down); }
+    assert(h.crt_dx==-8 && h.crt_dy==24);
+    CKEY(go_up);assert(h.crt_y==24);
+    HIT(back);assert(m.settings.margin_x==16 && m.settings.margin_y==12 && saved==before && !m.settings.offset_x);
     HIT(enter);
-    for(int i=0;i<64;i++){ HIT(go_right); HIT(go_up); }
+    for(int i=0;i<64;i++){ CKEY(go_left); CKEY(go_up); }
     assert(h.crt_x==32 && h.crt_y==6);
-    HIT(settings);assert(h.crt_x==16 && h.crt_y==12);
-    HIT(go_right);HIT(go_down);HIT(enter);
+    for(int i=0;i<64;i++){ HIT(go_right); HIT(go_up); }
+    assert(h.crt_dx==32 && h.crt_dy==-6);
+    HIT(settings);assert(h.crt_x==16 && h.crt_y==12 && !h.crt_dx && !h.crt_dy);
+    CKEY(go_left);CKEY(go_down);HIT(go_right);HIT(go_up);HIT(enter);
     assert(saved==before+1 && m.settings.margin_x==17 && m.settings.margin_y==13);
+    assert(m.settings.offset_x==1 && m.settings.offset_y==-1);
     puts("Theme wrapping, indicators, CRT bounds, accept / cancel / reset OK.");
     HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_SYSTEM);
     ticks=UINT32_MAX-400;
@@ -190,6 +198,20 @@ int main(void) {
             }
         }
     }
+    for(int empty=0;empty<2;empty++) {
+        hub_begin(&h,false,"N64",NULL,NULL);
+        strcpy(h.library,"N64");h.empty_library=empty;
+        grid_hub.empty_library=empty;strcpy(grid_hub.library,h.library);
+        assert(count()==(empty?3:6));
+        if(empty) {
+            assert(HIT(settings)==HC_NONE && grid_actions().entries[0].command==HC_OPEN_LIB);
+            grid_hub.missing_folder=true;
+            assert(HIT(enter)==HC_NONE && grid_actions().entries[0].command==HC_NONE);
+        }
+        HIT(go_up);HIT(enter);assert(h.confirm==HC_UNPIN && h.choice==0);
+        assert(HIT(enter)==HC_NONE && !h.confirm);
+        HIT(enter);HIT(go_down);assert(HIT(enter)==HC_UNPIN);
+    }
     hub_begin(&sd_hub,true,"TEST",NULL,NULL);
     m.settings.rom_boot_filename="Start.z64";m.settings.rom_boot_enabled=true;
     for(int file=-1;file<=ENTRY_TYPE_TEXT;file++) for(int archive=0;archive<2;archive++)
@@ -218,7 +240,13 @@ int main(void) {
                     assert(hub_input(&sd_hub,&m,&a.ctx,NULL)==HC_NONE && !sd_hub.confirm);
                 }
             }
-            assert(deletion==(!archive && file>=0 && pages[p]==H_MANAGE));
+            assert(deletion==(!archive && file>=0 && (pages[p]==H_MANAGE || (file==ENTRY_TYPE_TEXT && pages[p]==H_GAME))));
+            if(file==ENTRY_TYPE_TEXT && pages[p]==H_GAME) {
+                assert(a.fn[0]==show_properties);
+                assert(list.count==(archive?3:7+!!pending));
+                sd_hub.page=H_TOOLS;m.actions=(buttons_t){.back=true};
+                assert(hub_input(&sd_hub,&m,&a.ctx,NULL)==HC_NONE && sd_hub.page==H_GAME);
+            }
         }
     }
     puts("SD: 180 combinations with empty folders, folders, ROMs, 64DD, files, archive, clipboard and destructive action cancellation OK.");

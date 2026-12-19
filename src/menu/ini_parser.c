@@ -57,6 +57,7 @@ typedef struct {
 
 /** @brief INI structure */
 struct ini_s {
+    bool write_error;
     ini_section_t *sections;         /**< Heap-allocated array of sections */
     int            section_count;    /**< Current number of sections */
     int            section_capacity; /**< Allocated capacity of sections array */
@@ -187,6 +188,7 @@ static ini_pair_t* find_or_create_pair(ini_section_t *section, const char *key) 
 ini_t* ini_create(void) {
     ini_t *ini = malloc(sizeof(ini_t));
     if (ini) {
+        ini->write_error = false;
         ini->sections = NULL;
         ini->section_count = 0;
         ini->section_capacity = 0;
@@ -526,7 +528,8 @@ bool ini_get_bool(ini_t *ini, const char *section, const char *key, bool default
 
 
 void ini_set_string(ini_t *ini, const char *section, const char *key, const char *value) {
-    if (!ini || !section || !key || !value) return;
+    if (!ini) return;
+    if (!section || !key || !value) { ini->write_error=true; return; }
     // Clamp to parse-time limits for consistent round-trip behaviour
     char sec_buf[INI_MAX_NAME_LENGTH];
     snprintf(sec_buf, sizeof(sec_buf), "%s", section);
@@ -538,15 +541,17 @@ void ini_set_string(ini_t *ini, const char *section, const char *key, const char
     snprintf(val_buf, sizeof(val_buf), "%s", value);
 
     ini_section_t *sec = find_or_create_section(ini, sec_buf);
-    if (!sec) return;
+    if (!sec) { ini->write_error=true; return; }
     
     ini_pair_t *pair = find_or_create_pair(sec, key_buf);
+    if (!pair) { ini->write_error=true; return; }
     if (pair) {
         char *new_value = strdup(val_buf);
         if (new_value) {
             free(pair->value);
             pair->value = new_value;
         } else {
+            ini->write_error=true;
             debugf("[INI] failed to allocate pair value\n");
         }
     }
@@ -622,6 +627,24 @@ static bool value_needs_quoting(const char *value) {
     return false;
 }
 
+
+bool ini_verify(ini_t *source, const char *path) {
+    if (!source || source->write_error) return false;
+    ini_t *copy = ini_load(path);
+    if (!copy) return false;
+    bool ok = true;
+    for (int i = 0; i < source->section_count && ok; ++i) {
+        ini_section_t *section = &source->sections[i];
+        for (int j = 0; j < section->pair_count; ++j) {
+            ini_pair_t *p = &section->pairs[j];
+            if (!p->value) continue;
+            const char *v = ini_get_string(copy, section->name, p->key, NULL);
+            if (!v || strcmp(v, p->value)) { ok = false; break; }
+        }
+    }
+    ini_free(copy);
+    return ok;
+}
 
 bool ini_save(ini_t *ini, const char *path) {
     if (!ini || !path) return false;

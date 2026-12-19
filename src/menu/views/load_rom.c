@@ -9,6 +9,8 @@
 #include "utils/fs.h"
 #include "views.h"
 #include "hub.h"
+#include "../ui_components/shelf.h"
+#include "load_panel.h"
 #include "../rumble.h"
 #include <string.h>
 
@@ -18,7 +20,25 @@ static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static char *rom_filename = NULL;
 static component_boxart_t *load_boxart = NULL;
-static menu_t *load_menu_ptr = NULL; /* used by draw_progress to access from_grid flag */
+static load_panel_t panel;
+
+static void prepare_load_panel(menu_t *menu) {
+    const rom_info_t *info=&menu->load.rom_info;
+    char name[sizeof(info->title)+1]={0}, code[5]={0}, safe[8];
+    memcpy(name,info->title,sizeof(info->title));
+    for(int i=sizeof(info->title)-1;i>=0 && (!name[i] || name[i]==' ');--i) name[i]=0;
+    hub_literal(panel.title,sizeof(panel.title),*name ? name : path_last_get(menu->load.rom_path));
+    memcpy(code,info->game_code,4);
+    hub_literal(safe,sizeof(safe),code);
+    const char *region=shelf_region(info->destination_code);
+    snprintf(panel.caption,sizeof(panel.caption),"%s%s%s",safe,*region && *safe ? "  /  ":"",region);
+    launch_date(&panel,rtc_get_source()!=RTC_SOURCE_NONE && menu->current_time>=0 ?
+        gmtime(&menu->current_time) : NULL);
+    for(int i=0;i<4;i++) {
+        panel.connected[i]=joypad_get_style(i)!=JOYPAD_STYLE_NONE;
+        panel.accessory[i]=panel.connected[i]?joypad_get_accessory_type(i):JOYPAD_ACCESSORY_TYPE_NONE;
+    }
+}
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
@@ -430,18 +450,19 @@ static void process (menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
+    if (menu->load_pending.rom_file) {
+        prepare_load_panel(menu);
+        draw_load_content(0.0f);
+        rdpq_detach_show();
+        return;
+    }
+
     /* Use the grid backdrop when opened from the grid — and also on the exit frame
        (next_mode set to the grid), so closing doesn't flash a black background. */
     if (menu->load.from_grid || menu->next_mode == MENU_MODE_GAMES_GRID) {
         view_games_grid_draw_background(menu, d);
     } else {
         ui_components_background_draw();
-    }
-
-    if (menu->load_pending.rom_file) {
-        draw_load_content(0.0f);
-        rdpq_detach_show();
-        return;
     }
 
     ui_components_context_menu_draw(&game_settings_context_menu);
@@ -532,11 +553,6 @@ static void draw_progress (float progress) {
 
     if (d) {
         rdpq_attach(d, NULL);
-        if (load_menu_ptr && load_menu_ptr->load.from_grid) {
-            view_games_grid_draw_background(load_menu_ptr, d);
-        } else {
-            ui_components_background_draw();
-        }
         draw_load_content(progress);
         rdpq_detach_show();
     }
@@ -605,34 +621,48 @@ static void load (menu_t *menu) {
     }
 }
 
+/* Both gallery and Files reuse the decoded surface. No new framebuffer,
+ * gallery redraw, ROM metadata scan or controller poll in the progress callback. */
 static void draw_load_content (float progress) {
-    /* When launched from the grid, show a compact rainbow popup box;
-       otherwise use the full-screen layout. */
-    bool compact = load_menu_ptr && load_menu_ptr->load.from_grid;
-
-    int img_w = compact ? 120 : 160;
-    int img_h = compact ? 90  : 120;
-    int bar_w = img_w;
-    int bar_h = compact ? 14  : 18;
-    int gap   = 24;   /* breathing room between the cover and the progress bar */
-    int block_h = img_h + gap + bar_h;
-
-    int img_x0 = DISPLAY_CENTER_X - img_w / 2;
-    int img_y0 = DISPLAY_CENTER_Y - block_h / 2;
-    int img_x1 = img_x0 + img_w;
-    int img_y1 = img_y0 + img_h;
-
-    int bar_x0 = DISPLAY_CENTER_X - bar_w / 2;
-    int bar_y0 = img_y1 + gap;
-    int bar_x1 = bar_x0 + bar_w;
-    int bar_y1 = bar_y0 + bar_h;
-
-    if (compact) {
-        /* Rainbow popup box — drawn before the content so cart+bar sit on top */
-        int box_w = bar_w + MESSAGEBOX_MARGIN;
-        int box_h = block_h + MESSAGEBOX_MARGIN;
-        ui_components_dialog_draw(box_w, box_h);
+    const int x=DISPLAY_CENTER_X-320,y=DISPLAY_CENTER_Y-240;
+    const int img_x0=x+49,img_y0=y+143,img_w=224,img_h=196;
+    const int img_x1=img_x0+img_w,img_y1=img_y0+img_h;
+    const int bar_x0=x+60,bar_y0=y+398,bar_w=520,bar_x1=bar_x0+bar_w,bar_y1=bar_y0+12;
+    if(!(progress>=0.0f)) progress=0.0f;
+    if(progress>1.0f) progress=1.0f;
+    const color_t cyan=RGBA32(109,217,255,255),line=RGBA32(52,71,99,255);
+    const color_t dim=RGBA32(75,93,113,255),yellow=RGBA32(255,215,59,255);
+    ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
+    ui_components_dialog_draw(568,394);
+    ui_components_box_draw(x+36,y+43,x+604,y+437,RGBA32(10,16,27,255));
+    if(panel.date[0]) {
+        shelf_label(x+50,y+70,540,ALIGN_CENTER,STL_BLUE,panel.date);
+        ui_components_box_draw(x+58,y+93,x+582,y+95,line);
     }
+    shelf_label(x+50,y+(panel.date[0]?117:92),540,ALIGN_CENTER,STL_YELLOW,panel.title);
+    ui_components_box_draw(x+279,y+143,x+281,y+360,line);
+    shelf_label(img_x0,y+351,img_w,ALIGN_CENTER,STL_GRAY,panel.caption);
+    for(int i=0;i<4;i++) {
+        int cy=y+166+i*55;
+        bool on=panel.connected[i];
+        int type=panel.accessory[i];
+        bool rumble=on && type==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
+        bool memory=on && type==JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
+        const char *ports[]={"P1","P2","P3","P4"};
+        color_t bg=on?RGBA32(22,37,60,255):RGBA32(16,23,33,255);
+        ui_components_box_draw(x+295,cy-22,x+582,cy+22,bg);
+        ui_components_box_draw(x+295,cy-22,x+298,cy+22,on?cyan:dim);
+        shelf_icon(GL_PAD,x+307,cy-8,on?cyan:dim);
+        shelf_label(x+333,cy,34,ALIGN_LEFT,on?STL_DEFAULT:STL_GRAY,ports[i]);
+        if(rumble || memory) shelf_icon(rumble?GL_RUMBLE:GL_MEMORY,x+370,cy-8,rumble?yellow:cyan);
+        shelf_label(x+397,cy,181,ALIGN_LEFT,!on?STL_GRAY:rumble?STL_YELLOW:memory?STL_BLUE:STL_DEFAULT,
+            launch_accessory(on,type));
+    }
+    ui_components_box_draw(x+58,y+366,x+582,y+368,line);
+    char percent[12];
+    snprintf(percent,sizeof(percent),"%d %%",(int)(progress*100));
+    shelf_label(x+59,y+383,380,ALIGN_LEFT,STL_DEFAULT,UI("Loading game","Cargando juego"));
+    shelf_label(x+482,y+383,100,ALIGN_RIGHT,STL_YELLOW,percent);
 
     /* Image area: blit the real boxart when we have a sane surface; otherwise show
        the cart placeholder (same as the grid/inspect). The dimension guard rejects a
@@ -702,7 +732,6 @@ void view_load_rom_init (menu_t *menu) {
     hub_cmd_t shortcut=requested_option;
     requested_option=HC_NONE;
     direct_option=false;
-    load_menu_ptr = menu;
 
     /* Resolve the ROM path from whichever source the caller set. History / favorite / library /
        browser launches each replace any previous rom_path. A caller that pre-set rom_path with

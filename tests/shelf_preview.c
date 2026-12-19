@@ -5,6 +5,8 @@
 #undef main
 #undef ui_margin_x
 #undef ui_margin_y
+#undef ui_offset_x
+#undef ui_offset_y
 #undef RGBA32
 #include "settings.h"
 #define RGBA32(r,g,b,a) (((unsigned)(r)<<16)|((g)<<8)|(b))
@@ -111,7 +113,7 @@ static int entry_is_favoritable(int t){return t==ENTRY_TYPE_ROM;}
 #include "file_frame.inc"
 static void check(const char *folder,int t,int f) {
     for(int y=0;y<480;y++) for(int x=0;x<640;x++)
-        if(x<ui_margin_x||x>=640-ui_margin_x||y<ui_margin_y||y>=480-ui_margin_y)
+        if(x<VISIBLE_AREA_X0||x>=VISIBLE_AREA_X1||y<VISIBLE_AREA_Y0||y>=VISIBLE_AREA_Y1)
             assert(!(rgb[y][x][0]|rgb[y][x][1]|rgb[y][x][2]));
     if(folder) {
         char file[512];
@@ -153,7 +155,7 @@ static void capture(char **argv){
         shelf_header(&m,libs?pass:0);
         for(int k=0;k<15;k++) {
             int i=(k+7)%15;
-            int x=ui_margin_x+8+i%5*((VISIBLE_AREA_WIDTH-16-5*104)/4+104);
+            int x=VISIBLE_AREA_X0+8+i%5*((VISIBLE_AREA_WIDTH-16-5*104)/4+104);
             int y=(SHELF_TOP+SHELF_BOTTOM)/2+(i/5-1)*((SHELF_BOTTOM-SHELF_TOP+5)/3)-37;
             int grow=i==6?32:0;
             int w=104+grow*2,h=74+grow*2;

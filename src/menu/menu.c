@@ -31,7 +31,7 @@
 
 #define MENU_DIRECTORY              "/menu"
 #define MENU_N64EVER_DIRECTORY      "n64ever"   /**< User-data subfolder under /menu */
-#define MENU_SETTINGS_FILE          "config.ini"
+#define MENU_SETTINGS_FILE          "config-lnr.ini"
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_FAVORITES_FILE         "favorites.ini"
 #define MENU_HISTORY_FILE           "history.ini"

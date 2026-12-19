@@ -13,7 +13,7 @@
 
 typedef struct { settings_t settings; } menu_t;
 bool file_exists(char *path) { return !access(path, F_OK); }
-int ui_margin_x=16,ui_margin_y=12;
+int ui_margin_x=16,ui_margin_y=12,ui_offset_x,ui_offset_y;
 static int grid_tab;
 #define LIBRARY_ITEMS_MAX 1024
 static uint8_t library_mark[256];

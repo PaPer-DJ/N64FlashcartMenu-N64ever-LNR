@@ -627,7 +627,7 @@ void ui_components_main_text_draw (menu_font_type_t style, rdpq_align_t align, r
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-            .height = LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2),
+            .height = LAYOUT_ACTIONS_SEPARATOR_Y - VISIBLE_AREA_Y0 - (TEXT_MARGIN_VERTICAL * 2),
             .align = align,
             .valign = valign,
             .wrap = WRAP_WORD,
@@ -731,10 +731,11 @@ void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const 
     static key_bar_t bar;
     static const char *last[KEY_COUNT];
     const char *labels[KEY_COUNT] = {a, b, s, c, r};
-    static int last_margin;
-    if (last_margin != VISIBLE_AREA_X0 || bar.revision != fonts_revision() || memcmp(last, labels, sizeof(last))) {
+    static int last_margin,last_width;
+    if (last_margin != VISIBLE_AREA_X0 || last_width != VISIBLE_AREA_WIDTH || bar.revision != fonts_revision() || memcmp(last, labels, sizeof(last))) {
         memcpy(last, labels, sizeof(last));
         last_margin = VISIBLE_AREA_X0;
+        last_width = VISIBLE_AREA_WIDTH;
         key_bar_layout(&bar, labels, fonts_revision());
     }
     if (!bar.count) return;
@@ -785,7 +786,7 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
     float starting_x = VISIBLE_AREA_X0;
 
     float x = starting_x;
-    float y = OVERSCAN_HEIGHT;    
+    float y = VISIBLE_AREA_Y0;
     float height = TAB_HEIGHT;
 
     // first draw the tabs that are not selected

@@ -2,6 +2,29 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## v1.3.1-beta.1 · Public pre-release · 2026-12-19
+
+[Guía y validación de hardware](GUIA-1.3.1-beta.1.md) · [Compilación reproducible](ARTWORK.md#reproduce-v131-beta1) · [GitHub Actions](.github/workflows/release-n64ever-131-beta.yml)
+
+| SummerCart64 FULL | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.3.0 | 45,826,048 | 751,480 | 185,444 | 271,896 | 1,208,820 | 2,778 |
+| 1.3.1-beta.1 | 45,826,048 | 761,944 | 187,324 | 272,352 | 1,221,620 | 2,778 |
+| Change | 0 | +10,464 | +1,880 | +456 | +12,800 | 0 |
+
+El programa suma 12,5 KiB adicionales en las secciones fijas. El consumo dinámico y los FPS necesitan medición en consola. El panel de carga escala la superficie ya decodificada y toma una sola lectura de los mandos. El binario y la v1.3.0 tienen el mismo tamaño. Los 2.778 recursos se comparan byte a byte con los de la estable.
+
+**Validación en PC.** El registro `HOST-TESTS.txt` del ZIP reúne las comprobaciones del contenido y las seis suites. Incluyen 6.642.000 posiciones de desplazamiento en la galería pequeña, forma horizontal, vertical y mixta, con y sin rótulos, seis ajustes de tamaño y cinco posiciones. Se prueban la importación, la recuperación del INI, el aislamiento de ajustes, el fallo de escritura al quitar una biblioteca, el reloj, los accesorios y las acciones de Z.
+
+**Console testing pending.** Host checks cover both RAM models. The fixed section sum increases by 12,800 bytes. No new on-console FPS or free-heap measurements are claimed for this build. The v1.3.0 observations below belong to that earlier binary.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `sc64menu.n64` | `1e1745c1c2cdf67f43d5f067408c8556c120c429f8d0230939d19089c908f0d5` |
+| `N64FlashcartMenu.elf.stripped` | `d59852e0d1c7ab2c8f4f4a2e988db06c57ef64a447224a6b8cbeccccecaea208` |
+| `N64FlashcartMenu.elf.sym` | `0cd96b18e6ce010c0c04c5d3c9e977b8ccabe527f8ce5baa59491dac98676b6f` |
+| `N64FlashcartMenu.dfs` | `0aebf9aee49bd43345cd43c644fe6556baa79860584d461b3a242db6b410ed57` |
+
 ## Stable 1.3.0
 
 [SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0) · 2026-12-19 · [Reproduction](ARTWORK.md#reproduce-v130) · [Workflow](.github/workflows/release-n64ever-stable.yml)

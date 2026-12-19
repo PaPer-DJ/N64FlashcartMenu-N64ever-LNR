@@ -1,41 +1,35 @@
-## N64ever-LNR v1.3.0 · SummerCart64 FULL
+## N64ever-LNR · Beta pública para SummerCart64
 
-**[⬇ Descargar el menú FULL para la microSD](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip)** · [Conversor de música para Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-Conversor-Windows-x64.zip) · [Guía visual ES / EN](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.0/GUIA-1.3.0.md#vistas)
+**[⬇ Descargar FULL para Jumper Pak y Expansion Pak](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.1/N64ever-LNR-v1.3.1-beta.1-FULL-SC64.zip)** · [Guía visual y pruebas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.1-beta.1/GUIA-1.3.1-beta.1.md) · [Versión estable v1.3.0](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0)
 
-| Favoritos · Retrowave | Archivos · Premium |
-| :---: | :---: |
-| ![Galería Retrowave](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.3.0/screenshots/v1.3.0/retrowave-favoritos.png) | ![Archivos Premium](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.3.0/screenshots/v1.3.0/premium-archivos.png) |
+Esta beta está preparada para probarla en Nintendo 64 con 4 y 8 MB. La v1.3.0 sigue siendo la versión recomendada para uso habitual.
 
-*Vistas de referencia generadas en PC con el código del menú y datos de ejemplo. / PC renders using the menu code and sample data.*
+![Carga de una ROM con tres mandos y un puerto libre](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.3.1-beta.1/screenshots/v1.3.1-beta.1/carga.png)
 
-### ¿Qué ha cambiado desde la v1.2.0?
+*Vista generada en PC con los recursos del menú. El juego, la fecha, los mandos y el progreso son ejemplos.*
 
-- **Cuatro diseños.** Pulsad **Z → L → Pantalla y tema → Tema** sobre un juego. Elegid Modern, Classic, Premium o Retrowave. La galería en tamaño Pequeño conserva las quince cajas, también con portadas JAP.
-- **Archivos a una pulsación.** Desde Favoritos, **L** abre la última pestaña y **R** os trae de vuelta. Once filas, ruta y vista lateral de N64 que espera a que os detengáis. **+ Biblioteca** sigue disponible al fijar carpetas.
-- **Controles.** **A Ver** abre la ficha. **START** lanza el juego. Tocad **B** en Favoritos, moved la caja y pulsad **A** o **B** para colocarla. Con orden A-Z se desactiva el movimiento manual. En bibliotecas **B** cambia la estrella. En Archivos, mantened **B** para cambiarla.
-- **La tele y el mando.** Indicadores independientes de hardware y audio, puertos y accesorios, contador opcional de FPS y calibración CRT. Márgenes iniciales de 16 × 12. La cruceta ajusta, **START** restaura el valor inicial, **A** guarda y **B** cancela.
+### Qué cambia
 
-**Probado en Nintendo 64 con Jumper Pak y Expansion Pak.** En mis pruebas vi unos 30 FPS casi todo el tiempo en ambos casos y bajadas puntuales a unos 20 al recorrer muchas carátulas nuevas de golpe. El contador mide el menú y desaparece al lanzar un juego. Un refresco de 60 Hz admite, por ejemplo, 30 imágenes nuevas por segundo si cada una dura dos refrescos.
+- **Bibliotecas.** Pulsa **Z → Desfijar biblioteca** en la propia pestaña. Verás su nombre y «Cancelar» seleccionado. Confirmar te devuelve a Favoritos. Puedes hacerlo incluso si la carpeta ha desaparecido.
+- **Archivos.** Los tamaños se ven de entrada. Al pulsar **Z** sobre un fichero normal tienes directamente sus acciones. B vuelve a la lista y el borrado sigue pidiendo confirmación.
+- **CRT.** La cruceta o el stick mueven el menú. Los botones C ajustan el ancho y el alto. A guarda, B cancela y START recupera el centro con márgenes de 16 × 12.
+- **Carga de juegos N64.** Imagen ampliada a un área de 224 × 196, fecha si está disponible, estado de los cuatro puertos, accesorios y progreso real.
+- **Ajustes independientes.** La primera vez LNR lee los ajustes compatibles de `/menu/config.ini` y crea `/menu/config-lnr.ini`. Conserva el original. Favoritos, historial y bibliotecas siguen compartidos. Hay verificación de escritura y copia de respaldo.
 
-**Instalación.** Apagad la consola y guardad una copia de vuestro menú, de la carpeta `menu` y de las partidas. Extraed el ZIP FULL en el PC. Copiad únicamente **`sc64menu.n64` a la raíz de la microSD**. La descarga incluye LNR Music para usar en el PC. La identificación interna `v1.3.0-beta.1-FULL` se conserva para mantener intacto el menú probado. Quien tenga ya esa beta privada puede conservar su menú.
+### Instalación y prueba
+
+Con la N64 apagada, guarda una copia del menú, la carpeta `menu` y tus partidas. Descomprime en el PC y copia solo **sc64menu.n64** a la raíz de la microSD. Para volver a la v1.3.0 recupera su binario. Apaga la consola antes de cambiar de Pak.
+
+Las pruebas automatizadas de compilación y funcionamiento en PC se detallan en [BUILD-VERSIONS.md](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.1-beta.1/BUILD-VERSIONS.md). Falta la validación en consola. Nos interesa especialmente cómo se comportan el audio y la galería al bajar rápido con el Jumper Pak. Si encuentras un problema, indica qué Pak usas y los pasos para reproducirlo.
+
+[Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.1/N64ever-LNR-v1.3.1-beta.1-Conversor-Windows-x64.zip) · [Código completo con dependencias y recursos](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.1/N64ever-LNR-v1.3.1-beta.1-source.tar.gz) · [SHA-256 de las descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.1/SHA256SUMS.txt)
+
+SHA-256 de `sc64menu.n64`
+
+`1e1745c1c2cdf67f43d5f067408c8556c120c429f8d0230939d19089c908f0d5`
 
 ### English
 
-**Stable v1.3.0 for SummerCart64**, tested on Nintendo 64 with both Jumper Pak and Expansion Pak. The internal `v1.3.0-beta.1-FULL` label preserves the exact tested menu. If you already have this build, the ROM is identical.
+**Public beta, pending console tests with both Paks.** The stable download remains v1.3.0. Back up the menu, SD settings and saves. Power off and copy only `sc64menu.n64` from the FULL ZIP to the SD root. Restore the previous binary to roll back.
 
-- Choose **Modern, Classic, Premium or Retrowave** under **Z → L → Screen and theme**. The Small grid holds 5 × 3, including Japanese art. Set CRT margins from 16 × 12 and toggle controller, accessory, audio and menu FPS indicators.
-- Press **L** in Favorites to open Files. Its N64 preview waits until you pause. Use **R** to return. Tap **B** in manual Favorites, move and press **A** or **B** to place. Tap **B** in a library or hold **B** in Files to toggle a star.
-- The menu usually showed around 30 FPS on both configurations, briefly reaching about 20 when scrolling quickly through many new covers. This describes one hardware test. The meter stops at game launch.
-
-Power off. Back up the menu, settings and saves. Extract FULL on your PC and replace only **`sc64menu.n64` at the microSD root**. The Windows converter is included and available separately. [English controls and setup](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.0/GUIA-1.3.0.md#english).
-
-### Fuentes y verificación / Source and verification
-
-[Fuentes completas / Full source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-source.tar.gz) · [SHA-256 de las descargas / Archive checksums](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/SHA256SUMS.txt) · [Cómo compilar / Build instructions](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.0/ARTWORK.md#reproduce-v130)
-
-| Fichero extraído / Extracted file | SHA-256 |
-| --- | --- |
-| `sc64menu.n64` | `78f729970b0d1ffdfe5a9955139dd1b8db0df9ed98abc3d91156112a358f3b8b` |
-| `LNR-Music.exe` | `b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f` |
-
-**PaPer-DJ · LaNaveRETRO**
+Press Z to unpin a library from its tab or manage a regular file directly. Sizes default to visible. Move the CRT frame with the D-pad or stick, resize with C, save with A or cancel with B. The larger launch view shows controller accessories, date and real progress. LNR imports settings once into `/menu/config-lnr.ini` and keeps shared lists in place. [English guide and test checklist](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.1-beta.1/GUIA-1.3.1-beta.1.md#english).

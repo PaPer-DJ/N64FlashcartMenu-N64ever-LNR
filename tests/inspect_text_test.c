@@ -18,6 +18,8 @@ bool ui_spanish;
 /* Recheck the narrowest supported CRT geometry with the real fonts. */
 #define ui_margin_x 32
 #define ui_margin_y 24
+#define ui_offset_x 0
+#define ui_offset_y 0
 #include "geometry.inc"
 #include "cover_cache.h"
 typedef struct { int hslices; } sprite_t;

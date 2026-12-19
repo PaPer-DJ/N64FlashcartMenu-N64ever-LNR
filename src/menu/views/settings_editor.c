@@ -19,7 +19,7 @@
 typedef enum {
     K_NONE, K_LANGUAGE, K_FONT, K_GRID, K_INSPECT, K_LOAD, K_ZOOM, K_SHAPE, K_BIG,
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
-    K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_HIDDEN,
+    K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_PAL, K_FAST,
     K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_FPS
 } key_t_lnr;
@@ -30,7 +30,7 @@ typedef struct {
 typedef struct {
     const char *section, *title;
     int count;
-    row_t items[8];
+    row_t items[9];
     char scratch[3][64];
 } rows_t;
 
@@ -232,6 +232,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         break;
     case H_FILES:
         a->title=files;
+        OPT(K_SIZE,UI("File sizes","Mostrar tamaños"),on_off(s->show_file_size),UI("Display file sizes in Files.","Muestra el tamaño de cada archivo."));
         OPT(K_HIDDEN,UI("Show hidden items","Mostrar ocultos"),on_off(s->show_protected_entries),UI("Show hidden files and folders.","Incluye archivos y carpetas ocultos."));
         OPT(K_CUSTOM,UI("Use custom files","Usar archivos propios"),on_off(s->use_custom_files),UI("Use custom artwork and data on SD.","Busca tus imágenes y datos en la SD."));
         OPT(K_USE_FOLDER,UI("Use saves folder","Carpeta de partidas"),on_off(s->use_saves_folder),UI("Group saves in a separate folder.","Agrupa las partidas en una carpeta."));
@@ -408,6 +409,7 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
         s->screensaver_timeout_sec=delays[(i+COUNT(delays)+d)%COUNT(delays)]; break;
     }
     case K_CUSTOM: s->use_custom_files=!s->use_custom_files; result=HC_LAYOUT; break;
+    case K_SIZE: s->show_file_size=!s->show_file_size; break;
     case K_HIDDEN: s->show_protected_entries=!s->show_protected_entries; break;
     case K_USE_FOLDER: s->use_saves_folder=!s->use_saves_folder; break;
     case K_FOLDER: s->show_saves_folder=!s->show_saves_folder; break;
@@ -437,8 +439,10 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_AUDIO_STATS: sound_reset_stats(); return HC_NONE;
     default: return HC_NONE;
     }
-    if(h->page==H_FILES) m->browser.reload=true;
+    if(h->page==H_FILES && k!=K_SIZE) m->browser.reload=true;
     settings_save(s);
+    if(settings_write_failed()) hub_literal(h->error,sizeof(h->error),
+        UI("Cannot save config-lnr.ini","Error al guardar config-lnr.ini"));
     return result;
 failed:
     hub_literal(h->error,sizeof(h->error),UI("Could not save artwork settings","No se pudieron guardar las imágenes"));
@@ -509,7 +513,10 @@ static hub_cmd_t confirm_input(hub_t *h, menu_t *m) {
     }
     if(!ok) return HC_NONE;
     if(cmd==HC_RESET) {
-        settings_reset_to_defaults();
+        if(!settings_reset_to_defaults()) {
+            menu_show_error(m,UI("Cannot save config-lnr.ini.","No se pudo guardar config-lnr.ini."));
+            return HC_CLOSE;
+        }
         menu_show_error(m,UI("Restart the N64 to apply defaults.","Reinicia la N64 para aplicar los ajustes."));
         return HC_CLOSE;
     }
@@ -527,21 +534,43 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     if(p==H_CRT) {
         if(m->actions.enter || m->actions.back || m->actions.options) {
             if(m->actions.enter) {
+                int mx=m->settings.margin_x,my=m->settings.margin_y;
                 m->settings.margin_x=h->crt_x;
                 m->settings.margin_y=h->crt_y;
+                int ox=m->settings.offset_x,oy=m->settings.offset_y;
+                m->settings.offset_x=h->crt_dx;
+                m->settings.offset_y=h->crt_dy;
                 settings_save(&m->settings);
+                if(settings_write_failed()) {
+                    m->settings.margin_x=mx;
+                    m->settings.margin_y=my;
+                    m->settings.offset_x=ox;
+                    m->settings.offset_y=oy;
+                    hub_literal(h->error,sizeof(h->error),UI("Cannot save config-lnr.ini","Error al guardar config-lnr.ini"));
+                    sound_play_effect(SFX_ERROR);
+                    h->page=H_DISPLAY;
+                    return HC_NONE;
+                }
             }
             h->page=H_DISPLAY;
             sound_play_effect(m->actions.enter?SFX_ENTER:SFX_EXIT);
             return m->actions.options ? HC_CLOSE : HC_NONE;
         }
-        if(m->actions.settings) { h->crt_x=CRT_X_BASE; h->crt_y=CRT_Y_BASE; }
+        if(m->actions.settings) { h->crt_x=CRT_X_BASE; h->crt_y=CRT_Y_BASE; h->crt_dx=h->crt_dy=0; }
         else {
             int dx=m->actions.go_right-m->actions.go_left;
             int dy=m->actions.go_down-m->actions.go_up;
             if(!dx && !dy) return HC_NONE;
-            h->crt_x=crt_limit(h->crt_x+dx,CRT_X_MIN,CRT_X_MAX,h->crt_x);
-            h->crt_y=crt_limit(h->crt_y+dy,CRT_Y_MIN,CRT_Y_MAX,h->crt_y);
+            if(m->actions.go_fast) {
+                /* C-Right and C-Up enlarge. Keep the chosen centre inside the raster. */
+                int x=crt_limit(h->crt_x-dx,CRT_X_MIN,CRT_X_MAX,h->crt_x);
+                int y=crt_limit(h->crt_y+dy,CRT_Y_MIN,CRT_Y_MAX,h->crt_y);
+                if(h->crt_dx>=-x && h->crt_dx<=x) h->crt_x=x;
+                if(h->crt_dy>=-y && h->crt_dy<=y) h->crt_y=y;
+            } else {
+                h->crt_dx=crt_limit(h->crt_dx+dx,-h->crt_x,h->crt_x,h->crt_dx);
+                h->crt_dy=crt_limit(h->crt_dy+dy,-h->crt_y,h->crt_y,h->crt_dy);
+            }
         }
         sound_play_effect(SFX_CURSOR);
         return HC_NONE;
@@ -552,7 +581,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         sound_play_effect(SFX_EXIT);
         if(p<=H_SETTINGS || m->actions.options) return HC_CLOSE;
         if(p==H_ART || p==H_LOCAL) release_art();
-        h->page=parent(p);
+        h->page=(p==H_TOOLS && h->direct_files)?H_GAME:parent(p);
         return HC_NONE;
     }
     int dir=m->actions.go_left?-1:m->actions.go_right?1:0;
@@ -565,8 +594,8 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         return HC_NONE;
     }
     if(!m->actions.go_up && !m->actions.go_down && !dir && !m->actions.enter &&
-       !(m->actions.settings && p==H_GAME && !h->from_sd)) return HC_NONE;
-    if(m->actions.settings && p==H_GAME && !h->from_sd) return HC_PLAY;
+       !(m->actions.settings && p==H_GAME && !h->from_sd && !h->empty_library)) return HC_NONE;
+    if(m->actions.settings && p==H_GAME && !h->from_sd && !h->empty_library) return HC_PLAY;
     rows_t a;
     rows_build(&a,h,m,ctx);
     if(!a.count) return HC_NONE;
@@ -583,7 +612,10 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     int cmd=q.cmd;
     if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r;
     if(q.page) {
-        if(q.page==H_CRT) { h->crt_x=m->settings.margin_x; h->crt_y=m->settings.margin_y; }
+        if(q.page==H_CRT) {
+            h->crt_x=m->settings.margin_x; h->crt_y=m->settings.margin_y;
+            h->crt_dx=m->settings.offset_x; h->crt_dy=m->settings.offset_y;
+        }
         h->page=q.page;
         sound_play_effect(SFX_ENTER);
         return HC_NONE;
@@ -601,7 +633,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         sound_play_effect(h->error[0]?SFX_ERROR:SFX_SETTING);
         return result;
     }
-    if(cmd==HC_CLEAR||cmd==HC_HISTORY_CLEAR||cmd==HC_RESET||cmd==HC_SORT||
+    if(cmd==HC_UNPIN||cmd==HC_CLEAR||cmd==HC_HISTORY_CLEAR||cmd==HC_RESET||cmd==HC_SORT||
        cmd==HC_FOLDER_CLEAR||cmd==HC_DELETE||cmd==HC_LINKS||(cmd==HC_AUTO&&!m->settings.always_sort_az)||
        (cmd==HC_FAV && h->fav)) {
         if(cmd==HC_CLEAR) count_favorites(h,m);
@@ -691,12 +723,13 @@ void hub_prepare(hub_t *h,menu_t *m) {
 #define GOLD C(255,222,72)
 #define BLUE C(23,66,142)
 static void box(int x,int y,int w,int ht,color_t c) {
+    if(w!=640 || ht!=480) { x+=ui_offset_x; y+=ui_offset_y; }
     ui_components_box_draw(x,y,x+w,y+ht,c);
 }
 static void txt(int x,int y,int w,int align,int style,const char *label) {
     if(!label||!*label||w<=0) return;
     rdpq_text_print(&(rdpq_textparms_t){.style_id=style,.width=w,.align=align,.wrap=WRAP_ELLIPSES},
-                    FNT_DEFAULT,x,y+5,label);
+                    FNT_DEFAULT,x+ui_offset_x,y+5+ui_offset_y,label);
 }
 static void center(int x,int y,int w,int style,const char *label) {
     txt(x,y,w,ALIGN_CENTER,style,label);
@@ -766,6 +799,12 @@ static void show_confirm(hub_t *h,menu_t *m) {
         snprintf(line,sizeof(line),UI("Reverts in %d s","Se deshará en %d s"),left>0?(int)((left+999)/1000):0);
         title=UI("Is the picture OK?","¿Ves bien la imagen?"); detail=line; accept=UI("Keep change","Mantener cambio"); break;
     }
+    case HC_UNPIN:
+        snprintf(line,sizeof(line),UI("Unpin %.*s?","¿Desfijar %.*s?"),42,h->library);
+        title=line;
+        detail=UI("Only the tab will be removed.","Solo se quitará la pestaña.");
+        accept=UI("Unpin","Desfijar");
+        break;
     case HC_CLEAR: {
         int n=h->favorite_count;
         snprintf(line,sizeof(line),UI("Clear all favorites (%d)?","¿Borrar todos los favoritos (%d)?"),n);
@@ -790,6 +829,8 @@ static void show_confirm(hub_t *h,menu_t *m) {
     center(60,125,520,STL_ORANGE,"!");
     center(58,164,524,STL_YELLOW,title);
     center(54,201,532,STL_DEFAULT,detail);
+    if(h->confirm==HC_UNPIN)
+        center(54,226,532,STL_DEFAULT,UI("Your games and favorites will stay.","Se conservan los juegos y los favoritos."));
     selection(125,261+h->choice*44,390,39);
     center(148,261,344,STL_DEFAULT,UI("Cancel","Cancelar"));
     center(148,305,344,STL_ORANGE,accept);
@@ -806,7 +847,7 @@ static void show_art(hub_t *h,settings_t *s) {
         if(preview_active && previews[i]==key) {
             surface_t src=thumb(i);
             rdpq_mode_push(); rdpq_set_mode_copy(false);
-            rdpq_tex_blit(&src,x+31,89,NULL);
+            rdpq_tex_blit(&src,x+31+ui_offset_x,89+ui_offset_y,NULL);
             rdpq_mode_pop();
         } else center(x,124,174,STL_GRAY,preview_active && previews[i]==-key?UI("No art","Sin imagen"):"...");
         center(x,174,174,sel?STL_YELLOW:STL_DEFAULT,label[i]);
@@ -815,6 +856,8 @@ static void show_art(hub_t *h,settings_t *s) {
 void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *art) {
     if(h->page==H_CRT) {
         int x=h->crt_x,y=h->crt_y;
+        int ox=ui_offset_x,oy=ui_offset_y;
+        ui_offset_x=h->crt_dx; ui_offset_y=h->crt_dy;
         box(0,0,640,480,C(0,0,0));
         box(x,y,640-2*x,480-2*y,C(111,222,255));
         box(x+2,y+2,636-2*x,476-2*y,NAVY);
@@ -824,17 +867,19 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
             box(i?620-x:x,j?477-y:y,20,3,GOLD);
             box(i?637-x:x,j?460-y:y,3,20,GOLD);
         }
-        box(71,136,498,208,NAVY);
+        box(61,124,518,232,NAVY);
         char buf[64];
-        center(80,158,480,STL_YELLOW,UI("CRT calibration","Calibración CRT"));
-        center(80,190,480,STL_DEFAULT,UI("Keep all four corners visible.","Deja visibles las cuatro esquinas."));
-        snprintf(buf,sizeof(buf),"X  %d px        Y  %d px",x,y);
-        center(80,227,480,STL_BLUE,buf);
-        snprintf(buf,sizeof(buf),"%d x %d px",640-2*x,480-2*y);
-        center(80,253,480,STL_YELLOW,buf);
-        center(80,289,480,STL_DEFAULT,UI("Left / Right    Horizontal","Izq. / Der.    Horizontal"));
-        center(80,315,480,STL_DEFAULT,UI("Up / Down    Vertical","Arriba / Abajo    Vertical"));
+        center(70,148,500,STL_YELLOW,UI("CRT calibration","Calibración CRT"));
+        snprintf(buf,sizeof(buf),UI("Position    X %+d    Y %+d","Posición    X %+d    Y %+d"),h->crt_dx,h->crt_dy);
+        center(70,185,500,STL_BLUE,buf);
+        snprintf(buf,sizeof(buf),UI("Size    %d x %d   /   Margins %d x %d","Tamaño    %d x %d   /   Márgenes %d x %d"),640-2*x,480-2*y,x,y);
+        center(70,211,500,STL_YELLOW,buf);
+        center(70,250,500,STL_DEFAULT,UI("D-pad or stick    Move","Cruceta o stick    Mover"));
+        center(70,278,500,STL_DEFAULT,UI("C Left / Right    Width","C Izquierda / Derecha    Ancho"));
+        center(70,306,500,STL_DEFAULT,UI("C Down / Up    Height","C Abajo / Arriba    Alto"));
+        center(70,336,500,STL_GRAY,UI("Keep all four corners visible.","Deja visibles las cuatro esquinas."));
         center(60,395,520,STL_DEFAULT,UI("A Save     B Cancel     START Defaults","A Guardar     B Cancelar     START Restaurar"));
+        ui_offset_x=ox; ui_offset_y=oy;
         return;
     }
     rows_t a;
@@ -847,11 +892,11 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     draw_tabs(h,ctx,&a);
     ui_components_dialog_draw(560,324);
     box(40,78,560,324,NAVY);
-    if(m->settings.show_fps) shelf_rate(VISIBLE_AREA_X1-83,415);
+    if(m->settings.show_fps) shelf_rate(VISIBLE_AREA_X1-83,415+ui_offset_y);
     if(h->confirm) { show_confirm(h,m); return; }
     if(!a.count) return;
     bool images=p==H_ART || p==H_LOCAL;
-    bool game=p==H_GAME && !h->from_sd;
+    bool game=p==H_GAME && !h->from_sd && !h->empty_library;
     int top=85,left=52,bottom=349;
     if(images) {
         show_art(h,&m->settings);
@@ -860,7 +905,7 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
         txt(62,111,370,ALIGN_LEFT,STL_YELLOW,h->title);
         txt(438,111,139,ALIGN_RIGHT,h->fav?STL_YELLOW:STL_BLUE,h->fav?UI("* Favorite","* Favorito"):UI("Library","Biblioteca"));
         box(60,134,520,2,LINE);
-        if(!ui_components_boxart_blit(art,58,146,197,160,true))
+        if(!ui_components_boxart_blit(art,58+ui_offset_x,146+ui_offset_y,197,160,true))
             center(58,216,197,STL_GRAY,UI("No artwork","Sin imagen"));
         center(55,326,204,STL_BLUE,h->caption);
         left=267;top=143;
@@ -898,7 +943,8 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
         if(q->icon && q->icon!=10) { icon(q->icon,x,y); x+=36; }
         int end=arrow?548:571;
         int split=q->key==K_SONG ? 210 : q->key==K_VOLUME ? 327 : 385;
-        txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,q->icon==11?STL_ORANGE:STL_DEFAULT,q->name);
+        txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,(p==H_GAME && h->missing_folder && !i)?STL_GRAY:
+            q->icon==11?STL_ORANGE:STL_DEFAULT,q->name);
         if(q->key==K_VOLUME) {
             for(int j=0;j<10;j++) box(350+j*14,y-7,10,15,j<m->settings.bgm_volume?(sel?GOLD:C(103,201,247)):LINE);
             split=494;
@@ -918,6 +964,11 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     if(p==H_AUDIO && m->settings.bgm_enabled && bgm_status()!=MUSIC_OK)
         hint=bgm_status()==MUSIC_MEMORY ? UI("Low memory. Check the current song.","Poca memoria. Comprueba qué tema está sonando.") :
           UI("Check the song or convert it to WAV64.","Revisa la pista o conviértela a WAV64.");
+    char hint_buffer[96];
+    if(q.cmd==HC_UNPIN) {
+        snprintf(hint_buffer,sizeof(hint_buffer),"%.39s  /  %s",h->library,hint);
+        hint=hint_buffer;
+    }
     if(!images) help(h->error[0]?h->error:hint);
     else if(h->error[0]) ui_components_messagebox_draw("%s",h->error);
     const char *verb=q.key==K_AUDIO_STATS ? UI("A: Reset stats","A: Reiniciar datos") :

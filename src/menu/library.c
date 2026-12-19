@@ -12,6 +12,7 @@
 
 #include "fs_filter.h"
 #include "ini_parser.h"
+#include "lnr_store.h"
 #include "library.h"
 #include "utils/fs.h"
 
@@ -62,6 +63,10 @@ void library_load (void) {
     memset(libraries, 0, sizeof(libraries));
     libraries_count = 0;
 
+    char bak[STORE_LIMIT];
+    if (libraries_ini_path && store_check(libraries_ini_path)==FILE_PRESENCE_ABSENT &&
+        store_side(bak,libraries_ini_path,".bak") && store_check(bak)==FILE_PRESENCE_PRESENT)
+        store_move(bak,libraries_ini_path);
     if (!libraries_ini_path || !file_exists(libraries_ini_path)) {
         return;
     }
@@ -91,27 +96,27 @@ void library_load (void) {
     ini_free(ini);
 }
 
-void library_save (void) {
-    if (!libraries_ini_path) return;
-
-    ini_t *ini = ini_create();
-    if (!ini) {
-        debugf("[LIBRARY] Failed to create INI structure\n");
-        return;
+/* Persist compacted indices first. A failed SD write leaves the live list intact. */
+static bool library_write_except(int skip) {
+    if(!libraries_ini_path) return false;
+    ini_t *ini=ini_create();
+    if(!ini) return false;
+    bool ok=true;
+    int dst=0;
+    for(int i=0;i<libraries_count && ok;i++) {
+        if(i==skip) continue;
+        char key[24];
+        const char *path=path_get(libraries[i].path);
+        snprintf(key,sizeof(key),"%d_name",dst);
+        ini_set_string(ini,LIBRARIES_INI_SECTION,key,libraries[i].name);
+        ok=!strcmp(ini_get_string(ini,LIBRARIES_INI_SECTION,key,""),libraries[i].name);
+        snprintf(key,sizeof(key),"%d_path",dst++);
+        ini_set_string(ini,LIBRARIES_INI_SECTION,key,path);
+        ok=ok && !strcmp(ini_get_string(ini,LIBRARIES_INI_SECTION,key,""),path);
     }
-
-    char key[24];
-    for (int i = 0; i < libraries_count; i++) {
-        snprintf(key, sizeof(key), "%d_name", i);
-        ini_set_string(ini, LIBRARIES_INI_SECTION, key, libraries[i].name);
-        snprintf(key, sizeof(key), "%d_path", i);
-        ini_set_string(ini, LIBRARIES_INI_SECTION, key, path_get(libraries[i].path));
-    }
-
-    if (!ini_save(ini, libraries_ini_path)) {
-        debugf("[LIBRARY] Failed to save to %s\n", libraries_ini_path);
-    }
+    ok=ok && store_commit(ini,libraries_ini_path,false,false);
     ini_free(ini);
+    return ok;
 }
 
 int library_count (void) {
@@ -140,17 +145,23 @@ bool library_add (const char *name, path_t *folder) {
     strncpy(lib->name, label, sizeof(lib->name) - 1);
     lib->name[sizeof(lib->name) - 1] = '\0';
     lib->path    = path_clone(folder);
+    if (!lib->path) return false;
     lib->items   = NULL;
     lib->count   = 0;
     lib->scanned = false;
     libraries_count++;
 
-    library_save();
+    if (!library_write_except(-1)) {
+        libraries_count--;
+        path_free(lib->path);
+        memset(lib,0,sizeof(*lib));
+        return false;
+    }
     return true;
 }
 
-void library_remove (int i) {
-    if (i < 0 || i >= libraries_count) return;
+bool library_remove (int i) {
+    if (i < 0 || i >= libraries_count || !library_write_except(i)) return false;
 
     library_free_items(&libraries[i]);
     path_free(libraries[i].path);
@@ -161,7 +172,7 @@ void library_remove (int i) {
     memset(&libraries[libraries_count - 1], 0, sizeof(library_t));
     libraries_count--;
 
-    library_save();
+    return true;
 }
 
 /* A single depth-first iterator is shared across tabs. FatFs lets us

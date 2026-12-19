@@ -36,18 +36,19 @@
  * @def DISPLAY_CENTER_X
  * @brief Center X coordinate of the display.
  */
-#define DISPLAY_CENTER_X                (DISPLAY_WIDTH / 2)
+#define DISPLAY_CENTER_X                (DISPLAY_WIDTH / 2 + ui_offset_x)
 /**
  * @def DISPLAY_CENTER_Y
  * @brief Center Y coordinate of the display.
  */
-#define DISPLAY_CENTER_Y                (DISPLAY_HEIGHT / 2)
+#define DISPLAY_CENTER_Y                (DISPLAY_HEIGHT / 2 + ui_offset_y)
 
 /**
  * @def OVERSCAN_WIDTH
  * @brief Overscan margin on the X axis (pixels).
  */
 extern int ui_margin_x, ui_margin_y;
+extern int ui_offset_x, ui_offset_y;
 #define OVERSCAN_WIDTH                  (ui_margin_x)
 /**
  * @def OVERSCAN_HEIGHT
@@ -59,22 +60,22 @@ extern int ui_margin_x, ui_margin_y;
  * @def VISIBLE_AREA_X0
  * @brief Start X coordinate of the visible display area.
  */
-#define VISIBLE_AREA_X0                 (OVERSCAN_WIDTH)
+#define VISIBLE_AREA_X0                 (OVERSCAN_WIDTH + ui_offset_x)
 /**
  * @def VISIBLE_AREA_Y0
  * @brief Start Y coordinate of the visible display area.
  */
-#define VISIBLE_AREA_Y0                 (OVERSCAN_HEIGHT)
+#define VISIBLE_AREA_Y0                 (OVERSCAN_HEIGHT + ui_offset_y)
 /**
  * @def VISIBLE_AREA_X1
  * @brief End X coordinate of the visible display area.
  */
-#define VISIBLE_AREA_X1                 (DISPLAY_WIDTH - OVERSCAN_WIDTH)
+#define VISIBLE_AREA_X1                 (DISPLAY_WIDTH - OVERSCAN_WIDTH + ui_offset_x)
 /**
  * @def VISIBLE_AREA_Y1
  * @brief End Y coordinate of the visible display area.
  */
-#define VISIBLE_AREA_Y1                 (DISPLAY_HEIGHT - OVERSCAN_HEIGHT)
+#define VISIBLE_AREA_Y1                 (DISPLAY_HEIGHT - OVERSCAN_HEIGHT + ui_offset_y)
 
 /**
  * @def VISIBLE_AREA_WIDTH
@@ -91,8 +92,8 @@ extern int ui_margin_x, ui_margin_y;
  * @def LAYOUT_ACTIONS_SEPARATOR_Y
  * @brief Y coordinate for the layout actions separator.
  */
-#define LAYOUT_ACTIONS_SEPARATOR_Y      (400)
-#define SHELF_TOP (70 + OVERSCAN_HEIGHT/2)
+#define LAYOUT_ACTIONS_SEPARATOR_Y      (400 + ui_offset_y)
+#define SHELF_TOP (70 + OVERSCAN_HEIGHT/2 + ui_offset_y)
 #define SHELF_BOTTOM (VISIBLE_AREA_Y1 - 58)
 
 /**
@@ -243,7 +244,7 @@ extern int ui_margin_x, ui_margin_y;
  * @def LIST_SCROLLBAR_HEIGHT
  * @brief Height of the list scrollbar (pixels).
  */
-#define LIST_SCROLLBAR_HEIGHT           (LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - TAB_HEIGHT - BORDER_THICKNESS)
+#define LIST_SCROLLBAR_HEIGHT           (LAYOUT_ACTIONS_SEPARATOR_Y - VISIBLE_AREA_Y0 - TAB_HEIGHT - BORDER_THICKNESS)
 /**
  * @def LIST_SCROLLBAR_X
  * @brief X coordinate of the list scrollbar.

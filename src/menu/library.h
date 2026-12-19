@@ -34,9 +34,6 @@ void library_init(const char *ini_path);
 /** @brief Load the pinned-library list (name + path only -- items scan lazily). */
 void library_load(void);
 
-/** @brief Persist the pinned-library list (name + path only) to libraries.ini. */
-void library_save(void);
-
 /** @brief Free all libraries' scanned items and paths. Call from menu_deinit. */
 void library_deinit(void);
 
@@ -56,7 +53,7 @@ library_t *library_get(int i);
  *
  * @param name   Tab label (copied; truncated to fit)
  * @param folder Folder to pin (copied; caller retains ownership of `folder`)
- * @return false if already at LIBRARIES_MAX or the folder is already pinned
+ * @return false if full, already pinned, or saving failed
  */
 bool library_add(const char *name, path_t *folder);
 
@@ -64,8 +61,9 @@ bool library_add(const char *name, path_t *folder);
  * @brief Unpin (and free) the library at index i, compacting the list.
  *
  * @param i Index in [0, library_count())
+ * @return false on invalid index or SD error. The list is unchanged on failure.
  */
-void library_remove(int i);
+bool library_remove(int i);
 
 /**
  * @brief Find the index of a pinned library by its folder path, or -1 if not pinned.

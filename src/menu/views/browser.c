@@ -483,7 +483,11 @@ static void toggle_pin_folder(menu_t *menu, void *arg) {
     path_t *p = pin_target_folder(menu);
     int idx = library_find_by_path(p);
     if (idx >= 0) {
-        library_remove(idx);
+        if(!library_remove(idx)) {
+            path_free(p);
+            menu_show_error(menu,UI("Could not save library tabs.","No se pudieron guardar las bibliotecas."));
+            return;
+        }
         view_grid_pin_change(idx,true);
         sound_play_effect(SFX_EXIT);
         path_free(p);
@@ -493,7 +497,7 @@ static void toggle_pin_folder(menu_t *menu, void *arg) {
         path_free(p);
     } else {
         path_free(p);
-        menu_show_error(menu, UI("Can't pin: already at the library limit,\nor this folder is already pinned.", "Ya has alcanzado el límite de bibliotecas\no esta carpeta ya está fijada."));
+        menu_show_error(menu, UI("Cannot pin. Check library limit and SD.", "No se pudo fijar. Revisa el límite y la SD."));
     }
     update_pin_label(menu);
 }
@@ -1619,8 +1623,9 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
     a->ctx.title=dir?UI("Folder","Carpeta"):game?UI("Game","Juego"):UI("File","Archivo");
 #define DO(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,false,f)
 #define NEXT(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,true,f)
-    if(sd_hub.page==H_MANAGE) {
-        if(e) NEXT(UI("Properties","Ver propiedades"),sd_hub.title,show_properties);
+    sd_hub.direct_files=!dir && !game;
+    if(sd_hub.page==H_MANAGE || (sd_hub.page==H_GAME && sd_hub.direct_files)) {
+        if(e) NEXT(UI("Properties","Ver propiedades"),UI("Size, date and path.","Tamaño, fecha y ruta."),show_properties);
         if(arc) {
             if(e) DO(UI("Extract","Extraer"),sd_hub.title,extract_entry);
         } else {
@@ -2044,7 +2049,8 @@ void view_browser_init (menu_t *menu) {
     if(fm_requested) {
         fm_requested=false;
         sd_begin(menu);
-        sd_hub.page=H_MANAGE;
+        entry_t *e=menu->browser.entry;
+        if(!e || e->type==ENTRY_TYPE_DIR || entry_is_favoritable(e->type)) sd_hub.page=H_MANAGE;
     }
 
 }

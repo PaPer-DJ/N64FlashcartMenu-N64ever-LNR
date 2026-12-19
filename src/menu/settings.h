@@ -173,6 +173,7 @@ typedef struct {
 
     /* Independent of the selected typeface and grid zoom. */
     uint8_t theme, margin_x, margin_y;
+    int8_t offset_x, offset_y;
     bool show_hardware, show_audio, show_fps;
 
     /** @brief Idle screensaver mode on the games grid (Off / Drift / Spotlight). */
@@ -238,6 +239,7 @@ void settings_load (settings_t *settings);
 void settings_save (settings_t *settings);
 void settings_toggle_language(settings_t *settings);
 /** @brief Reset settings to defaults */
-void settings_reset_to_defaults();
+bool settings_reset_to_defaults(void);
+bool settings_write_failed(void);
 
 #endif
