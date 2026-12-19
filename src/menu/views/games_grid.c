@@ -320,6 +320,7 @@ static bool ss_index_unavailable = false;
 
 
 static bool    move_mode     = false;
+static int     move_origin, move_scroll;   /* position and viewport at pickup */
 
 static uint8_t move_tick     = 0;
 static int     move_r_held   = 0;    /* R-hold frames while in move mode (unfavorite) */
@@ -1218,10 +1219,24 @@ static void maybe_background_load(menu_t *menu) {
 
     /* A library owns its cached IDs in RAM. Writing favorites here would
        rewrite an unrelated file for every newly identified shelf. */
-    if (fav_meta_dirty && grid_tab == 0) {
+    if (fav_meta_dirty && grid_tab == 0 && !move_mode) {
         bookkeeping_save_favorites(&menu->bookkeeping);
         fav_meta_dirty = false;
     }
+}
+
+/* A drag only permutes visible indices. Paths, cached covers and the order
+   read by background saves remain attached to their original slots. Moving
+   the same index back undoes any number of steps, even across mixed rows. */
+static void preview_move(int to) {
+    int from = sel_fav;
+    int slot = fav_indices[from];
+    if (to < from)
+        memmove(fav_indices + to + 1, fav_indices + to, (from - to) * sizeof(*fav_indices));
+    else if (to > from)
+        memmove(fav_indices + from, fav_indices + from + 1, (to - from) * sizeof(*fav_indices));
+    fav_indices[to] = slot;
+    sel_fav = to;
 }
 
 /* Swap two entries by their global index in fav_indices[].
@@ -1389,6 +1404,26 @@ static void grid_note_signature(menu_t *menu) {
         ? grid_favorites_signature(menu)
         : grid_cache_signature(menu, grid_items, grid_items_cap);
     grid_sig_valid = true;
+}
+
+/* Restore the slot map before applying the move to the real list. If the
+   atomic write fails, keep the preview available for retry or cancellation. */
+static bool place_move(menu_t *menu) {
+    int to = sel_fav;
+    if (to == move_origin) return true;
+    preview_move(move_origin);
+    move_to(menu, to);
+    if (!bookkeeping_save_favorites(&menu->bookkeeping)) {
+        move_to(menu, move_origin);
+        preview_move(to);
+        return false;
+    }
+    fav_meta_dirty = false;
+    /* A slot can now refer to another game, even at the same list size. */
+    inspect_fav_i_cached = inspect_logo_fav = -1;
+    az_letter_ready = false;
+    grid_note_signature(menu);
+    return true;
 }
 
 /* Real libraries use different slot indices, so a change of actual owner
@@ -3663,8 +3698,21 @@ static void process(menu_t *menu) {
         return;
     }
 
-    /* -------- MOVE MODE: D-pad reorders, A/B/START confirms -------- */
+    /* -------- MOVE MODE: B cancels, A or START places -------- */
     if (move_mode) {
+        if (menu->actions.back) {
+            preview_move(move_origin);
+            scroll_row = move_scroll;
+            compute_flow();
+            ensure_visible();
+            prev_sel_fav = sel_fav;
+            sel_enter_t = 1.0f;
+            move_mode = false;
+            move_r_held = 0;
+            sound_play_effect(SFX_GRID_BACK);
+            return;
+        }
+
         /* Hold R to remove the selected favorite (smartphone-style delete). */
         joypad_buttons_t mh = {0};
         JOYPAD_PORT_FOREACH(port) { mh = joypad_get_buttons_held(port); if (mh.raw) break; }
@@ -3676,14 +3724,11 @@ static void process(menu_t *menu) {
                 bookkeeping_favorite_remove(&menu->bookkeeping, fav_i);
                 rumble_favorite();
                 refresh_grid(menu);
-                compute_flow();
-                if (fav_count == 0) {
-                    bookkeeping_save(&menu->bookkeeping);
-                    move_mode = false;
-                } else {
-                    if (sel_fav >= fav_count) sel_fav = fav_count - 1;
-                    ensure_visible();
-                }
+                grid_note_signature(menu);
+                /* R removed the lifted item. The next one has its own origin. */
+                move_mode = fav_count > 0;
+                move_origin = sel_fav;
+                move_scroll = scroll_row;
                 sound_play_effect(SFX_SETTING);
             }
             return;
@@ -3692,25 +3737,24 @@ static void process(menu_t *menu) {
         }
 
         int cx = xof[sel_fav] + wof[sel_fav] / 2;
-        if (menu->actions.enter || menu->actions.back || menu->actions.settings) {
-            if(!bookkeeping_save_favorites(&menu->bookkeeping)) {
+        if (menu->actions.enter || menu->actions.settings) {
+            if (!place_move(menu)) {
                 sound_play_effect(SFX_ERROR);
                 menu_show_error(menu,UI("Order not saved. Check SD card.","Orden sin guardar. Comprueba la SD."));
                 return;
             }
-            grid_note_signature(menu);
             move_mode = false;
             sound_play_effect(SFX_ENTER);
         } else if (menu->actions.go_right) {
-            if (sel_fav + 1 < fav_count) { move_to(menu, sel_fav + 1); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
+            if (sel_fav + 1 < fav_count) { preview_move(sel_fav + 1); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
         } else if (menu->actions.go_left) {
-            if (sel_fav > 0) { move_to(menu, sel_fav - 1); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
+            if (sel_fav > 0) { preview_move(sel_fav - 1); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
         } else if (menu->actions.go_down) {
             int t = nearest_in_row(row_of[sel_fav] + 1, cx);
-            if (t >= 0) { move_to(menu, t); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
+            if (t >= 0) { preview_move(t); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
         } else if (menu->actions.go_up) {
             int t = nearest_in_row(row_of[sel_fav] - 1, cx);
-            if (t >= 0) { move_to(menu, t); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
+            if (t >= 0) { preview_move(t); compute_flow(); ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
         }
         return;
     }
@@ -3720,6 +3764,8 @@ static void process(menu_t *menu) {
     if(menu->actions.back) {
         if(!grid_tab && !menu->settings.always_sort_az) {
             move_mode=true;
+            move_origin=sel_fav;
+            move_scroll=scroll_row;
             move_tick=move_r_held=0;
             sel_enter_t=1.0f;
             prev_sel_fav=sel_fav;
@@ -4025,7 +4071,7 @@ static void draw(menu_t *menu, surface_t *d) {
             draw_confirm_remove(menu);
         }
     } else if (move_mode) {
-        ui_components_actions_bar_buttons_draw(UI("A: Place", "A: Colocar"), UI("B: Place", "B: Colocar"), UI("S: Place", "S: Colocar"), NULL, UI("R: Unfav (hold)", "R: Quitar (mant.)"));
+        ui_components_actions_bar_buttons_draw(UI("A: Place", "A: Colocar"), UI("B: Cancel", "B: Cancelar"), UI("S: Place", "S: Colocar"), NULL, UI("R: Unfav (hold)", "R: Quitar (mant.)"));
     } else if (fav_count == 0) {
         bool editable = grid_tab == 0 && !bookkeeping_favorites_unavailable();
         ui_components_actions_bar_buttons_draw(

@@ -2,9 +2,32 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## v1.3.1-beta.3 · Public pre-release · 2026-12-19
+
+[Guía y capturas](GUIA-1.3.1-beta.3.md) · [Reproducción](ARTWORK.md#reproduce-v131-beta3) · [GitHub Actions](.github/workflows/release-n64ever-131-beta.yml)
+
+PaPer-DJ ha probado el mismo `sc64menu.n64` en una Nintendo 64 con Jumper Pak y Expansion Pak. La etiqueta pública es `v1.3.1-beta.3`. Se mantienen la identificación interna `v1.3.1-b2-move.1-FULL` y la marca de compilación `2026-12-19 15:24:00 +01:00`. La versión estable sigue siendo v1.3.0.
+
+| SummerCart64 FULL | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.3.1-beta.2 | 45,842,432 | 765,240 | 188,972 | 272,352 | 1,226,564 | 2,778 |
+| 1.3.1-beta.3 | 45,842,432 | 765,592 | 188,940 | 272,360 | 1,226,892 | 2,778 |
+| Change | 0 | +352 | −32 | +8 | +328 | 0 |
+
+**Favoritos.** El arrastre utiliza la tabla de índices existente y conserva la posición y la fila de partida. Las secciones fijas del programa (`size --format=gnu`) suman 328 bytes adicionales. Las pruebas incluyen 2.000 secuencias de 40 movimientos, listas con huecos y 2.048 posiciones ocupadas, B sin desplazamiento, cambio de página, recuperación de la selección y las carátulas, A y START, fallo al renombrar el archivo, reintento y cancelación. El ZIP FULL incluye el registro `HOST-TESTS.txt`.
+
+**English.** This public beta reproduces the exact binary tested on a Nintendo 64 with both Paks. A preview rotates the existing slot indices and leaves the saved list intact. Tests cover 80,000 preview moves, cancellation, cached artwork, saving, retry, and library behavior. The ROM size and all 2,778 DragonFS entries are unchanged from beta.2.
+
+| Build artifact | SHA-256 |
+| --- | --- |
+| `sc64menu.n64` | `6c38056a0dbb79a5026f81e8032472330b7ea8fb295439eb07d5549c94c3b3ae` |
+| `N64FlashcartMenu.elf.stripped` | `f4f421885cecc543b1959ef6899e3dbaa44437243f0c1c4f02e1bb797dd790fc` |
+| `N64FlashcartMenu.elf.sym` | `4be1aa7d89449917d1bbeab3e8eddbadce1249f32d0c3a8f2587f867874f31a8` |
+| `N64FlashcartMenu.dfs` | `0aebf9aee49bd43345cd43c644fe6556baa79860584d461b3a242db6b410ed57` |
+
 ## v1.3.1-beta.2 · Public pre-release · 2026-12-19
 
-[Guía de pruebas](GUIA-1.3.1-beta.2.md) · [Compilación reproducible](ARTWORK.md#reproduce-v131-beta2) · [GitHub Actions](.github/workflows/release-n64ever-131-beta.yml)
+[Guía de pruebas](GUIA-1.3.1-beta.2.md) · [Compilación reproducible](ARTWORK.md#reproduce-v131-beta2) · [GitHub Actions](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.1-beta.2/.github/workflows/release-n64ever-131-beta.yml)
 
 | SummerCart64 FULL | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

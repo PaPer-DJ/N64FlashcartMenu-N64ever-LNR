@@ -22,6 +22,21 @@ Classic uses Firple Bold by negset. Atkinson uses an adaptation of Atkinson Hype
 
 The source tree contains the original [Google Fonts Atkinson file](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) (Git blob `ca3f613847de62b8da83d2dab500ec391c8fe477`), the original Firple, the derived TTF and `assets/fonts/menu-latin.txt`. To regenerate the adaptation, use fontTools 4.61.1 and `python3 tools/build_menu_font.py`. Normal builds use the prepared TTF. The optional full Classic is the unmodified Firple-Bold.font64 asset from the v1.1.0 menu. The release checks its SHA-256 before packaging it as `Opcional/Classic-JP.font64`.
 
+## Reproduce v1.3.1-beta.3
+
+Extract [the complete source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.3/N64ever-LNR-v1.3.1-beta.3-source.tar.gz) on Linux x86-64. It includes the submodules, frozen artwork and DragonFS inputs. Install Bash, Python 3, GNU Make, dpkg, GCC/G++, libpng and zlib development headers. Use [the GCC 16.2.0 MIPS package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) with SHA-256 `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. The upstream URL may change. The script verifies the digest.
+
+The exact console-tested binary retains the build name `v1.3.1-b2-move.1-FULL`, a fixed build timestamp and two fixed symbol paths. Start with unused `/tmp/lnr-131b2move` and `/tmp/lnr-131b2move-sdk` directories. The optional second argument is the menu extracted from [stable v1.3.0 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip). It enables comparison of all 2,778 DragonFS entries.
+
+```bash
+bash tests/reproduce_131b3.sh /path/to/toolchain.deb /path/to/v1.3.0/sc64menu.n64
+sha256sum /tmp/lnr-131b2move/srcbase/output/sc64menu.n64
+bash tests/run_131b3.sh
+bash tests/run_130b1.sh
+```
+
+Expected menu SHA-256 is `6c38056a0dbb79a5026f81e8032472330b7ea8fb295439eb07d5549c94c3b3ae`. For a recursive checkout, follow the [pre-release workflow](.github/workflows/release-n64ever-131-beta.yml) to restore `assets/images/boxart`, `ART_SOURCE_NOTICE.txt` and `filesystem` from the pinned v1.3.0 source. The [guide](GUIA-1.3.1-beta.3.md) shows the action bar rendered on PC using the project fonts.
+
 ## Reproduce v1.3.1-beta.2
 
 Extract [the complete source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.2/N64ever-LNR-v1.3.1-beta.2-source.tar.gz) on a fresh Linux x86-64 system. It contains the submodules, frozen artwork and DragonFS inputs. Install Bash, Python 3, GNU Make, dpkg, GCC/G++, libpng and zlib development headers. Use [the GCC 16.2.0 MIPS package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) matching SHA-256 `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. The upstream link may change. The script checks the digest and needs unused `/tmp/lnr-131b2` and `/tmp/lnr-131b2-sdk` paths.
@@ -33,7 +48,7 @@ sha256sum /tmp/lnr-131b2/srcbase/output/sc64menu.n64
 
 The optional second argument is the menu from the [stable FULL ZIP](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip). It enables a comparison of all 2,778 resources against the stable ROM. The expected digest of the new menu is `1396574bba16e6f747287c1a5ef677cb6c783797f76b2fc91d25de1beb5f8ce9`. Its internal build label is `v1.3.1-beta.2-FULL`.
 
-For a recursive Git checkout, restore `assets/images/boxart`, `ART_SOURCE_NOTICE.txt` and `filesystem` from the named v1.3.0 complete source archive. See the [pre-release workflow](.github/workflows/release-n64ever-131-beta.yml) for verified input hashes, host checks, packaging and public release checks. The converter, fonts, artwork, translations of game data and music assets are unchanged. The new [guide](GUIA-1.3.1-beta.2.md) uses PC reference images, with simulated inputs. The raw images precede the hardware VI filter. For panel and gallery frames in both fonts, set SHELF_DIR to an absolute output directory and run the host suites listed in the workflow.
+For a recursive Git checkout, restore `assets/images/boxart`, `ART_SOURCE_NOTICE.txt` and `filesystem` from the named v1.3.0 complete source archive. See the [pre-release workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.1-beta.2/.github/workflows/release-n64ever-131-beta.yml) for verified input hashes, host checks, packaging and public release checks. The converter, fonts, artwork, translations of game data and music assets are unchanged. The new [guide](GUIA-1.3.1-beta.2.md) uses PC reference images, with simulated inputs. The raw images precede the hardware VI filter. For panel and gallery frames in both fonts, set SHELF_DIR to an absolute output directory and run the host suites listed in the workflow.
 
 ## Reproduce v1.3.1-beta.1
 

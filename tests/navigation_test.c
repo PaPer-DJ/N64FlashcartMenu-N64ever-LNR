@@ -16,21 +16,37 @@ static grid_entry_t fav_entry_cache[FAVORITES_COUNT];
 static component_boxart_t *boxart_cache[FAVORITES_COUNT];
 static bool boxart_cache_attempted[FAVORITES_COUNT];
 static int grid_tab,sel_fav,prev_sel_fav,move_tick,move_r_held,fav_count,errors,pulses,signatures;
-static int xof[FAVORITES_COUNT],wof[FAVORITES_COUNT],row_of[FAVORITES_COUNT],fav_indices[FAVORITES_COUNT];
+static int xof[FAVORITES_COUNT],wof[FAVORITES_COUNT],row_of[FAVORITES_COUNT];
+static int16_t fav_indices[FAVORITES_COUNT];
 static float sel_enter_t;
-static bool move_mode;
+static bool move_mode, fav_meta_dirty, az_letter_ready;
+static int inspect_fav_i_cached, inspect_logo_fav;
+static int move_origin, move_scroll, scroll_row, total_rows, grid_items_cap;
+static component_boxart_t covers[FAVORITES_COUNT];
+static int visible_last_row(void) {return scroll_row+2;}
+static void refresh_grid(menu_t *menu);
 static bookkeeping_item_t *grid_items;
 #define ui_components_boxart_free(box) ((void)(box))
 #define sound_play_effect(s) ((void)0)
 #define sound_checkpoint() ((void)0)
 #define rumble_favorite() (++pulses)
-#define refresh_grid(m) (--fav_count)
 #define grid_note_signature(m) (++signatures)
 #define compute_flow() ((void)0)
-#define ensure_visible() ((void)0)
 #define menu_show_error(m,s) (++errors)
 static int nearest_in_row(int r,int x){int i=r*5+x;return i>=0 && i<fav_count?i:-1;}
 #include "nav.inc"
+static void refresh_grid(menu_t *menu) {
+    rebuild_fav_list(menu);
+    total_rows=(fav_count+4)/5;
+    ensure_visible();
+}
+static void check_slot(int slot,int id) {
+    char name[32];
+    snprintf(name,sizeof(name),"game %04d",id);
+    assert(strstr(path_get(grid_items[slot].primary_path),name));
+    assert(fav_entry_cache[slot].special==id && boxart_cache[slot]==&covers[id]);
+    assert(boxart_cache_attempted[slot]==(id%2!=0));
+}
 static menu_t m;
 static bookkeeping_item_t lib[LIBRARY_ITEMS_MAX];
 #define KEY(k) do { m.actions=(keys_t){.k=true}; process_navigation(&m); m.actions=(keys_t){0}; } while(0)
@@ -43,38 +59,84 @@ int main(void) {
         }
     }
     bookkeeping_init(fav,hist,NULL);
-    fixture(fav,"favorite",12);
+    fixture(fav,"favorite",27);
     bookkeeping_load(&m.bookkeeping);
     grid_items=m.bookkeeping.favorite_items;
-    fav_count=12;
+    grid_items_cap=FAVORITES_COUNT;
+    refresh_grid(&m);
     for(int i=0;i<fav_count;i++){
-        fav_indices[i]=i; xof[i]=i%5; row_of[i]=i/5;
+        xof[i]=i%5; row_of[i]=i/5;
         fav_entry_cache[i].special=i;
+        boxart_cache[i]=&covers[i];
+        boxart_cache_attempted[i]=i%2;
     }
+    /* Leave a failing rename armed to catch even a redundant write. */
+    fail_rename=1;
     KEY(back);assert(move_mode && sel_enter_t==1 && !sel_fav);
     for(int i=0;i<55;i++) process_navigation(&m);
     assert(move_mode && signatures==0);
-    KEY(go_right);KEY(go_down);assert(sel_fav==6);
-    KEY(back);assert(!move_mode && signatures==1 && !fav_entry_cache[6].special);
+    KEY(back);assert(!move_mode && !sel_fav);
+    KEY(back);KEY(enter);KEY(back);KEY(settings);
+    assert(!move_mode && !errors && fail_rename==1 && !signatures);
+
+    /* Move across pages in both directions. The original slot order and
+       cached identities stay untouched throughout the preview. */
+    sel_fav=11;scroll_row=1;
+    KEY(back);KEY(go_up);KEY(go_up);KEY(go_right);
+    assert(!scroll_row && sel_fav==2 && fav_indices[2]==11);
+    KEY(go_down);KEY(go_down);KEY(go_down);KEY(go_down);KEY(go_left);
+    assert(scroll_row==2 && sel_fav==21 && fav_indices[21]==11);
+    for(int i=0;i<fav_count;i++) check_slot(i,i);
+    KEY(back);
+    assert(!move_mode && sel_fav==11 && prev_sel_fav==11 && scroll_row==1);
+    assert(!signatures && fail_rename==1 && !errors);
+    fail_rename=0;
     bookkeeping_load(&m.bookkeeping);
-    assert(strstr(path_get(grid_items[6].primary_path),"game 0000"));
-    KEY(back);KEY(go_up);KEY(go_left);KEY(enter);assert(!move_mode && !sel_fav && signatures==2);
+    for(int i=0;i<fav_count;i++) { assert(fav_indices[i]==i); check_slot(i,i); }
+
+    sel_fav=scroll_row=0;
+    KEY(back);KEY(go_right);KEY(go_down);assert(sel_fav==6);
+    inspect_fav_i_cached=inspect_logo_fav=6;
+    az_letter_ready=true;
+    KEY(enter);assert(!move_mode && signatures==1 && sel_fav==6);
+    assert(inspect_fav_i_cached==-1 && inspect_logo_fav==-1 && !az_letter_ready);
+    bookkeeping_load(&m.bookkeeping);
+    for(int i=0;i<fav_count;i++) {
+        assert(fav_indices[i]==i);
+        check_slot(i,i==6 ? 0 : i<6 ? i+1 : i);
+    }
+    KEY(back);KEY(go_up);KEY(go_left);KEY(settings);
+    assert(!move_mode && !sel_fav && signatures==2);
+    bookkeeping_load(&m.bookkeeping);
+    for(int i=0;i<fav_count;i++) check_slot(i,i);
+
+    /* Cancel an unsuccessful write, then retry a second failure. */
     KEY(back);KEY(go_right);fail_rename=2;KEY(settings);
-    assert(move_mode && errors==1 && signatures==2);
+    assert(move_mode && errors==1 && signatures==2 && fav_indices[1]==0);
+    check_slot(0,0);check_slot(1,1);
+    KEY(back);assert(!move_mode && !sel_fav && signatures==2);
+    bookkeeping_load(&m.bookkeeping);
+    check_slot(0,0);check_slot(1,1);
+    KEY(back);KEY(go_right);fail_rename=1;KEY(enter);
+    assert(move_mode && errors==2 && signatures==2);
     KEY(settings);assert(!move_mode && signatures==3);
+    errors=0;
     m.settings.always_sort_az=true;KEY(back);assert(!move_mode);
     m.settings.always_sort_az=false;
-    KEY(back);held.r=1;
+    KEY(back);KEY(go_down);held.r=1;
     for(int i=0;i<UNFAV_HOLD_FRAMES+4;i++)process_navigation(&m);
-    assert(fav_count==11 && pulses==1);
-    held.r=0;KEY(back);assert(!move_mode);
+    assert(fav_count==26 && pulses==1 && sel_fav==6);
+    held.r=0;KEY(go_down);KEY(back);
+    assert(!move_mode && sel_fav==6 && signatures==4);
+    bookkeeping_load(&m.bookkeeping);
+    for(int i=0;i<fav_count;i++) check_slot(i,i+1);
     grid_items=lib;grid_tab=1;sel_fav=0;fav_count=1;fav_indices[0]=1023;
     bookkeeping_item_t *item=lib+1023;
     item->primary_path=path_create("sd:/Juegos/Prueba $^ Japón.ndd");
     item->secondary_path=path_create("sd:/Juegos/Prueba.z64");
     item->bookkeeping_type=BOOKKEEPING_TYPE_DISK;
     assert(!library_star(&m,1023) && !library_star(&m,-1) && !library_star(&m,1024));
-    fail_rename=2;KEY(back);assert(!library_star(&m,1023) && errors==2 && pulses==1);
+    fail_rename=2;KEY(back);assert(!library_star(&m,1023) && errors==1 && pulses==1);
     assert(favorite_slot(&m,item->primary_path)<0);
     KEY(back);assert(library_star(&m,1023) && pulses==2);
     for(int i=0;i<55;i++) process_navigation(&m);
@@ -82,19 +144,19 @@ int main(void) {
     bookkeeping_load(&m.bookkeeping);
     assert(favorite_slot(&m,item->primary_path)==0);
     assert(path_are_match(item->secondary_path,m.bookkeeping.favorite_items[0].secondary_path));
-    fail_rename=1;KEY(back);assert(errors==3 && library_star(&m,1023) && favorite_slot(&m,item->primary_path)==0 && pulses==2);
+    fail_rename=1;KEY(back);assert(errors==2 && library_star(&m,1023) && favorite_slot(&m,item->primary_path)==0 && pulses==2);
     KEY(back);assert(!library_star(&m,1023) && pulses==3);
     bookkeeping_load(&m.bookkeeping);
     assert(favorite_slot(&m,item->primary_path)<0);
     fail_after=0;KEY(back);fail_after=-1;
-    assert(errors==4 && !library_star(&m,1023));
+    assert(errors==3 && !library_star(&m,1023));
     fixture(fav,"favorite",FAVORITES_COUNT);
     bookkeeping_load(&m.bookkeeping);
-    KEY(back);assert(errors==5 && !library_star(&m,1023));
+    KEY(back);assert(errors==4 && !library_star(&m,1023));
     assert(strstr(path_get(m.bookkeeping.favorite_items[FAVORITES_COUNT-1].primary_path),"game 2047"));
     favorites_write_blocked=true;
-    KEY(back);assert(errors==6 && pulses==3);
+    KEY(back);assert(errors==5 && pulses==3);
     path_free(item->primary_path);path_free(item->secondary_path);
-    puts("Navigation OK. 0..8 pinned libraries, wrap, B tap and held, A/B/START place, A-Z lock, R hold, saved order, disk pairs, add/remove, allocation, full list, protected list and failed SD rename.");
+    puts("Navigation OK. 0..8 pinned libraries, wrap, B tap and held, B cancel, viewport and caches, A/START place, rollback and retry, A-Z lock, R hold, saved order, disk pairs, add/remove, allocation, full list, protected list and failed SD rename.");
     return 0;
 }

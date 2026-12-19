@@ -5,7 +5,18 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 g=src/menu/views/games_grid.c
 {
-  sed -n '/^static int favorite_slot(/,/^}/p; /^static bool library_star(/,/^}/p; /^static int tab_destination(/,/^}/p; /^static void swap_global_favs(/,/^}/p; /^static void move_to(/,/^}/p; /^static void cache_compact_after_remove(/,/^}/p' "$g"
+  sed -n '
+    /^static int favorite_slot(/,/^}/p
+    /^static bool library_star(/,/^}/p
+    /^static int tab_destination(/,/^}/p
+    /^static void preview_move(/,/^}/p
+    /^static void swap_global_favs(/,/^}/p
+    /^static void move_to(/,/^}/p
+    /^static bool place_move(/,/^}/p
+    /^static void cache_compact_after_remove(/,/^}/p
+    /^static void ensure_visible(/,/^}/p
+    /^static void rebuild_fav_list(/,/^}/p
+  ' "$g"
   echo 'static void process_navigation(menu_t *menu) {'
   sed -n '/^    \/\* -------- MOVE MODE:/,/^    \/\* -------- NORMAL NAVIGATION/p' "$g"
   echo '}'

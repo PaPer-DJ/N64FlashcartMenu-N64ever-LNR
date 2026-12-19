@@ -493,8 +493,9 @@ int main(void) {
     reset(true,5,3,35,65);
     grid_tab=3; fav_meta_dirty=true;
     run(300); assert(fav_meta_dirty && writes==0);
-    grid_tab=0; run(300); assert(!fav_meta_dirty && writes==1);
+    grid_tab=0; move_mode=true; run(300); assert(fav_meta_dirty && writes==0);
+    move_mode=false; run(300); assert(!fav_meta_dirty && writes==1);
     clear();
-    puts("A pending favorites write survives a library visit and runs once on return.");
+    puts("A pending favorites write waits for library and drag mode to finish, then runs once.");
     printf("Cover regression OK: 164 memory/layout configurations x 18 stops, %d settled/popup frames. Zero recurring reads, heap probes, waits or evictions.\n",settled_frames);
 }

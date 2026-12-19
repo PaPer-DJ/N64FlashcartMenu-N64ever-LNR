@@ -1,8 +1,19 @@
 # Changelog — N64ever-LNR
 
+## v1.3.1-beta.3 · Beta pública / Public pre-release · 2026-12-19
+
+[Guía y capturas / Visual guide](GUIA-1.3.1-beta.3.md) · [Notas / Release notes](RELEASE-NOTES.md)
+
+- En Favoritos con orden manual, **B** recoge la carátula. Otra pulsación de **B** cancela y restaura el orden, la selección y la fila visible. **A** o **START** colocan y guardan.
+- Durante la vista previa solo se desplazan índices. Se aplaza el guardado de metadatos de carátulas. Si falla la escritura, el menú conserva el orden anterior y permite reintentar o cancelar.
+- Mantener R para quitar, B para cambiar la estrella en una biblioteca y el bloqueo de A-Z conservan su comportamiento.
+- PaPer-DJ ha validado la ROM con ambos Paks. La beta conserva su identificador de prueba `v1.3.1-b2-move.1-FULL` y los ajustes de vídeo existentes.
+
+**English** · In Favorites, B picks up a game and B again cancels, restoring the original selection and scroll. A or START places the cover. Failed writes can be retried or cancelled. PaPer-DJ tested this exact menu with both Paks. The public pre-release retains its internal build label.
+
 ## v1.3.1-beta.2 · Beta pública / Public pre-release · 2026-12-19
 
-[Guía y capturas / Visual guide](GUIA-1.3.1-beta.2.md) · [Notas / Release notes](RELEASE-NOTES.md)
+[Guía y capturas / Visual guide](GUIA-1.3.1-beta.2.md) · [Notas / Release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.1-beta.2)
 
 - **Vídeo del menú**. Ajustes → Pantalla y tema → Salida de vídeo permite probar entrelazado original, entrelazado suavizado y progresivo. NTSC y PAL-M usan 480i o 240p. PAL ofrece 576i o 288p a 50 Hz y 480i o 240p con Forzar PAL60, ahora en esa misma pantalla.
 - **Confirmación**. A inicia la prueba. START guarda en `config-lnr.ini` durante cinco segundos. B, Z, el fin de la cuenta atrás o un error de escritura restauran el modo anterior. Los juegos y emuladores gestionan su propia señal.

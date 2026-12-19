@@ -4,9 +4,9 @@
 
 # N64ever-LNR · LaNaveRETRO para SummerCart64
 
-> **Rama de pruebas · [v1.3.1-beta.2 para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.1-beta.2)**
-> [Descarga FULL de la beta](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.2/N64ever-LNR-v1.3.1-beta.2-FULL-SC64.zip) · [Guía visual, controles y pruebas en 4 y 8 MB](GUIA-1.3.1-beta.2.md) · [English](GUIA-1.3.1-beta.2.md#english)
-> Para probar el entrelazado suavizado y el modo progresivo, entra en **Ajustes → Pantalla y tema → Salida de vídeo**. Pulsa **START** en cinco segundos para guardar. Los nuevos iconos L/R funcionan con ambas fuentes. Se mantienen las [mejoras de la beta.1](GUIA-1.3.1-beta.1.md). El recorrido que sigue corresponde a la estable v1.3.0.
+> **[Beta pública v1.3.1-beta.3 para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.1-beta.3)** · [Descargar FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.3/N64ever-LNR-v1.3.1-beta.3-FULL-SC64.zip) · [Guía visual](GUIA-1.3.1-beta.3.md) · [English](GUIA-1.3.1-beta.3.md#english)
+>
+> En Favoritos, **B** recoge la caja y otra pulsación de **B** cancela. **A** o **START** guardan la nueva posición. La ROM probada con los dos Paks conserva el identificador `v1.3.1-b2-move.1-FULL`. Se mantienen los [ajustes de vídeo](GUIA-1.3.1-beta.2.md) y las [mejoras de bibliotecas y archivos](GUIA-1.3.1-beta.1.md). El recorrido general también muestra la estable v1.3.0.
 
 **[⬇ Descargar FULL v1.3.0 estable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-Conversor-Windows-x64.zip) · [Guía de uso](GUIA-1.3.0.md) · [Novedades](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0) · [English](#english)
 
@@ -105,11 +105,11 @@ Al principio tenéis tres pestañas. **Favoritos → + Biblioteca → Archivos**
 
 Para fijar una carpeta entera, colocaos encima en Archivos y pulsad **Z → Fijar como biblioteca**. Su pestaña queda a la derecha de Favoritos. Cuando os apetezca pasar un juego a vuestra selección personal, pulsad **B** sobre su caja. Si ya tiene estrella, otra pulsación la quita.
 
-| Biblioteca · B cambia la estrella | Favoritos · Colocar en otro hueco |
+| Biblioteca · B cambia la estrella | Favoritos · Cancelar o colocar en la beta.3 |
 | :---: | :---: |
-| [![Biblioteca · B cambia la estrella](screenshots/v1.3.0/biblioteca.png)](screenshots/v1.3.0/biblioteca.png) | [![Favoritos · Colocar en otro hueco](screenshots/v1.3.0/mover.png)](screenshots/v1.3.0/mover.png) |
+| [![Biblioteca · B cambia la estrella](screenshots/v1.3.0/biblioteca.png)](screenshots/v1.3.0/biblioteca.png) | [![Favoritos · Cancelar o colocar en la beta.3](screenshots/v1.3.1-beta.3/Mover-classic.png)](screenshots/v1.3.1-beta.3/Mover-classic.png) |
 
-En **Favoritos** con orden manual, tocad **B** una vez y moved la caja con la cruceta. **A**, **B** o **START** la dejan en su sitio. Mantener **R** mientras la movéis la quita de Favoritos y conserva la ROM. En orden A-Z el menú coloca las cajas y los botones C saltan por letras.
+En **Favoritos** con orden manual, tocad **B** una vez y moved la caja con la cruceta. En la **beta.3**, **B** cancela y vuelve al punto de partida. **A** o **START** guardan la nueva posición. En la estable v1.3.0, **B** también sirve para colocar. Mantener **R** mientras la movéis la quita de Favoritos y conserva la ROM. En orden A-Z el menú coloca las cajas y los botones C saltan por letras.
 
 <a name="temas"></a>
 
@@ -314,7 +314,7 @@ Solo para ordenar alfabéticamente los favoritos se reservaba espacio para **una
 
 ## English
 
-> [Public beta v1.3.1-beta.2 and hardware checklist](GUIA-1.3.1-beta.2.md#english). Test smoothing or progressive video in **Settings → Screen and theme → Video output**. Press **START within five seconds** to save. Both fonts use the same L/R icons. The walkthrough below describes stable v1.3.0.
+> [Public beta v1.3.1-beta.3](GUIA-1.3.1-beta.3.md#english) · [Download FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.3/N64ever-LNR-v1.3.1-beta.3-FULL-SC64.zip). B cancels a move and A or START saves. The ROM tested with both Paks retains its `v1.3.1-b2-move.1-FULL` label. See also [video output](GUIA-1.3.1-beta.2.md#english). The walkthrough includes stable v1.3.0.
 
 **[Download the FULL menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip)** · [Windows x64 music converter](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-Conversor-Windows-x64.zip) · [Installation and controls](GUIA-1.3.0.md#english) · [Latest release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0)
 
@@ -323,7 +323,7 @@ I wanted choosing a game on my Nintendo 64 to feel like browsing a shelf of game
 - **One SummerCart64 FULL build for both memory configurations.** I tested it on a real N64 with the Jumper Pak and Expansion Pak. The stable release keeps the exact tested menu, including its internal `v1.3.0-beta.1-FULL` label. The 4 MB configuration caches up to 40 display-sized covers and uses native art for zoom. With 8 MB it can keep up to 56 original images. The [fixed program footprint](BUILD-VERSIONS.md) is down 30.6% from the LNR v0.1.1-beta.2 baseline.
 - **Browse by cover.** Enjoy 2,759 built-in images, 445 English and Spanish game entries, adjustable zoom, separate gallery, detail and launch artwork, a moving screensaver, Classic and Atkinson fonts and optional rumble. Small square tiles and small Japanese portrait boxes fit five across and three down.
 - **Start playing.** Power off, back up your menu, settings and saves, then replace only `sc64menu.n64` at the microSD root. From the welcome screen press Z to browse, hold B on a game to add it to Favorites and press START to return. In the gallery, A opens the game card and START launches directly.
-- **Switch views.** [Modern, Classic, Premium and Retrowave](#temas) share the same 5 × 3 small grid. Tap B to move a favorite and A or B to place it. Tap B in a library to toggle its star. Press L from Favorites for Files. Pause on an N64 game to preview its built-in artwork.
+- **Switch views.** [Modern, Classic, Premium and Retrowave](#temas) share the same 5 × 3 small grid. In beta.3, tap B to move a favorite. B cancels, A or START saves. Stable v1.3.0 also uses B to place. Tap B in a library to toggle its star. Press L from Favorites for Files. Pause on an N64 game to preview its built-in artwork.
 - **[Screen and theme](screenshots/v1.3.0/tema-en.png).** Toggle hardware, sound indicators and menu FPS independently. [Calibrate the CRT](screenshots/v1.3.0/crt-en.png) with the D-pad and save with A. I observed about 30 FPS on both Paks with brief dips toward 20 during rapid scrolling. These readings describe the menu only. [Bilingual screen index](GUIA-1.3.0.md#vistas).
 - **Make it yours.** Press Z and then L for [Settings](screenshots/v1.3.0/ajustes-en.png). [Sound and rumble](screenshots/v1.3.0/musica-en.png) cycles through two built-in loops, SD music and Off. Place MP3 or converted WAV64 tracks in `/menu/n64ever/music/`. The tested Windows converter is included in FULL and available separately.
 

@@ -1,37 +1,42 @@
 N64ever-LNR  ·  PaPer-DJ / LaNaveRETRO  ·  SummerCart64
-v1.3.1-beta.2-FULL   ·   BETA PÚBLICA / PUBLIC PRE-RELEASE   ·   19/12/2026
+v1.3.1-beta.3 PUBLIC PRE-RELEASE / BETA PÚBLICA  ·  19/12/2026
+v1.3.1-b2-move.1-FULL  ·  Identificación interna / Internal label
 
 ES
-El mismo sc64menu.n64 sirve para Jumper Pak (4 MB) y Expansion Pak (8 MB).
-Pendiente de pruebas en consola. La v1.3.0 sigue siendo la estable.
+El mismo sc64menu.n64 está probado en consola con Jumper Pak (4 MB) y
+Expansion Pak (8 MB). Si ya tienes la prueba v1.3.1-b2-move.1-FULL, el
+menú es idéntico. La última versión estable sigue siendo la v1.3.0.
 
-1. Apaga la N64. Guarda el menú anterior, la carpeta menu y las partidas.
+1. Apaga la consola. Guarda el menú anterior, la carpeta menu y las partidas.
 2. Descomprime en el PC. Copia solo sc64menu.n64 a la raíz de la microSD.
-3. Pulsa Z en un juego. Usa L/R para ir a Ajustes, Pantalla y tema, Salida de vídeo.
-4. Prueba otro modo con A. Pulsa START una vez antes de que pasen 5 segundos
-   para guardarlo. B o Z cancelan. Si no ves nada, espera sin pulsar botones.
-5. Compara original, suavizado y progresivo. PAL60 solo aparece en consolas PAL.
-   Juegos y emuladores eligen su propia salida. Prueba L/R con ambas fuentes.
-6. Si una nueva pantalla no admite el modo guardado, apaga la consola y guarda
-   una copia de /menu/config-lnr.ini. En [menu] pon force_progressive_scan,
-   smooth_interlaced y pal60 a false. Conserva todos los demás ajustes.
-7. Apaga la consola antes de cambiar de Pak o de restaurar el menú anterior.
+3. En Favoritos con orden manual, pulsa B una vez para mover una carátula.
+   Desplázala con la cruceta. B cancela y recupera el orden y la fila original.
+   A o START colocan y guardan. La S roja del menú representa START.
+4. Si falla la escritura, puedes reintentar o cancelar. Mantener R sigue
+   quitando el juego de Favoritos. B no deshace esa acción.
+5. Con orden automático A-Z no se pueden mover las cajas. En una biblioteca,
+   pulsa B para añadir o quitar la estrella.
+6. Conserva /menu/config-lnr.ini. En Ajustes > Pantalla y tema > Salida de
+   vídeo, confirma con START en 5 segundos para guardar el cambio de señal.
+7. Para volver atrás, apaga la consola y restaura el menú anterior. El orden
+   guardado se comparte. La lista está en /menu/n64ever/favorites.ini.
 
 EN
-Public hardware test for both Paks. Stable v1.3.0 remains available.
-Power off and back up your menu, menu folder and saves. Copy only sc64menu.n64
-to the SD root. Press Z on a game and use L/R to open Settings, Screen and
-theme, Video output. Test with A and press START once within 5 seconds to save.
-B, Z or timeout restores the previous signal. If the screen goes blank, wait.
-Check original, smoothed and progressive video, PAL60 on PAL only and both
-fonts. Games control their own video. If a previously saved mode fails, power
-off, back up /menu/config-lnr.ini and set force_progressive_scan,
-smooth_interlaced and pal60 to false in [menu]. Power off before swapping Paks.
+PaPer-DJ tested this exact ROM on a Nintendo 64 with both Paks. It retains
+its internal build label. If you have that build, you can skip reinstalling.
+Power off, back up your previous menu, menu folder and saves, and copy only
+sc64menu.n64 to the microSD root. Keep /menu/config-lnr.ini.
 
-Guía con capturas / Illustrated guide       GUIA-1.3.1-beta.2.md
-Bibliotecas, carga y CRT / Previous work    GUIA-1.3.1-beta.1.md
-Configuración / Settings                   /menu/config-lnr.ini
-Conversor opcional / Optional converter    Conversor-Windows/LNR-Music.exe
+With manual sorting in Favorites, press B to pick up a cover and use the D-pad
+to move it. Press B to cancel and return to the original position, or A or
+START to place and save. If writing fails, retry or cancel. Holding R removes
+a favorite. B still toggles the star in a library. Auto A-Z locks manual moves.
+Restore your old menu with power off. Confirmed order changes are shared.
+
+Favoritos / Favorites                    GUIA-1.3.1-beta.3.md
+Vídeo y botones / Video output and L/R   GUIA-1.3.1-beta.2.md
+Bibliotecas, carga y CRT / Previous work GUIA-1.3.1-beta.1.md
+Conversor opcional / Optional converter  Conversor-Windows/LNR-Music.exe
 
 sc64menu.n64  SHA-256
-1396574bba16e6f747287c1a5ef677cb6c783797f76b2fc91d25de1beb5f8ce9
+6c38056a0dbb79a5026f81e8032472330b7ea8fb295439eb07d5549c94c3b3ae

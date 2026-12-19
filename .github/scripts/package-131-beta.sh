@@ -18,6 +18,8 @@ tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./buil
     -czf "$release/$name-source.tar.gz" .
 tar -tzf "$release/$name-source.tar.gz" > "$RUNNER_TEMP/files.txt"
 for path in src/menu/ui_components/shelf.c src/menu/ui_components/shelf.h src/menu/ui_components/brand.inc \
+    tests/reproduce_131b3.sh tests/verify_131b3.py tests/move_stress_test.c tests/run_131b3.sh \
+    GUIA-1.3.1-beta.3.md screenshots/v1.3.1-beta.3/Mover-classic.png screenshots/v1.3.1-beta.3/Mover-atkinson.png \
     src/menu/video_output.h tests/host/video_mock.h tests/reproduce_131b2.sh tests/verify_131b2.py \
     tests/video/frames.sh tests/video/panel.c tests/video/raster.c GUIA-1.3.1-beta.2.md \
     screenshots/v1.3.1-beta.2/prueba.png screenshots/v1.3.1-beta.2/prueba-en.png \
@@ -70,7 +72,7 @@ zip -qr "$conv/Fuentes-LNR-Music.zip" LICENSE.md tools/lnr-music/{build.sh,engin
 )
 cp "$rom" "$dist/sc64menu.n64"
 cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md BUILD-VERSIONS.md \
-   LEEME.txt GUIA-1.2.0.md GUIA-1.3.0.md GUIA-1.3.1-beta.1.md GUIA-1.3.1-beta.2.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
+   LEEME.txt GUIA-1.2.0.md GUIA-1.3.0.md GUIA-1.3.1-beta.1.md GUIA-1.3.1-beta.2.md GUIA-1.3.1-beta.3.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
    assets/fonts/Atkinson-LICENSE.txt assets/fonts/Firple-LICENSE.txt "$dist/"
 mkdir "$dist/Opcional"
 cp "$RUNNER_TEMP/Classic-JP.font64" "$dist/Opcional/"
@@ -81,7 +83,7 @@ cp assets/fonts/*-LICENSE.txt "$dist/assets/fonts/"
 cp -R screenshots "$dist/"
 cp BUILD-SOURCE.txt "$dist/SOURCE_COMMIT.txt"
 cp "$RUNNER_TEMP/host-tests.txt" "$dist/HOST-TESTS.txt"
-printf 'N64ever-LNR %s public pre-release FULL SC64\nInternal version: v1.3.1-beta.2-FULL\nSource: %s\n' \
+printf 'N64ever-LNR %s public pre-release FULL SC64\nInternal version: v1.3.1-b2-move.1-FULL\nSource: %s\n' \
     "$LNR_VERSION" "$GITHUB_SHA" > "$dist/VERSION.txt"
 (
     cd "$dist"
@@ -98,6 +100,10 @@ cp RELEASE-NOTES.md "$release/"
         exit 1
     fi
     test "$(unzip -p "$name-FULL-SC64.zip" sc64menu.n64 | sha256sum | cut -d' ' -f1)" = "$ROM_SHA"
+    cmp "$dist/GUIA-1.3.1-beta.3.md" <(unzip -p "$name-FULL-SC64.zip" GUIA-1.3.1-beta.3.md)
+    for pic in screenshots/v1.3.1-beta.3/Mover-{classic,atkinson}.png; do
+        cmp "$dist/$pic" <(unzip -p "$name-FULL-SC64.zip" "$pic")
+    done
     cmp RELEASE-NOTES.md <(unzip -p "$name-FULL-SC64.zip" RELEASE-NOTES.md)
     cmp RELEASE-NOTES.md <(tar -xOzf "$name-source.tar.gz" ./RELEASE-NOTES.md)
     unzip -tq "$music"
