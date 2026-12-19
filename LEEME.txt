@@ -1,26 +1,40 @@
-N64ever-LNR v1.2.0 FULL · LaNaveRETRO · 18/12/2026
-SummerCart64 · Jumper Pak y Expansion Pak
+N64ever-LNR  ·  LaNaveRETRO / PaPer-DJ
+v1.3.0 FULL   •   19/12/2026   •   SummerCart64
+ESTABLE / STABLE  ·  Jumper Pak 4 MB + Expansion Pak 8 MB
+Identificador interno / Internal build  v1.3.0-beta.1-FULL
 
-1. Apaga la consola. Guarda el antiguo sc64menu.n64, la carpeta menu y las partidas.
-2. Copia únicamente sc64menu.n64 a la raíz de la microSD. Conserva la carpeta menu.
-3. Pulsa un botón para salir del inicio. Si no hay juegos, A cambia el idioma.
-   Z abre el explorador. Mantén B sobre un juego y vuelve con START.
-4. En la galería abre Z → L → Sonido y vibración → Música. Desde Apagada, A
-   recorre Andén de neón, Órbita 64, Música de la SD y Apagada.
-5. Arrastra MP3 o WAV a Conversor-Windows/LNR-Music.exe en el PC. Copia los
-   WAV64 resultantes en /menu/n64ever/music/ sin subcarpetas.
+ES
+1. Con la consola apagada, guarda en el PC el sc64menu.n64 de la v1.2.0,
+   la carpeta menu completa y las partidas guardadas fuera de ella.
+2. Descomprime en el PC. Copia solo sc64menu.n64 a la raíz de la microSD.
+   Conserva tu configuración, juegos, favoritos, música y partidas.
+3. En Favoritos con juegos, Z → L → Pantalla y tema → Tema.
+   Si empiezas sin juegos, L abre Archivos. Pulsa Z y ve a Ajustes.
+   Cambia entre Modern, Classic, Premium y Retrowave con izquierda o derecha.
+4. En la galería pequeña, A abre la ficha y START juega. En Favoritos
+   pulsa B, mueve con la cruceta y coloca con A o B. Si usas A-Z automático
+   desactívalo antes de mover. En una biblioteca, B cambia la estrella.
+   En Archivos, B sube un nivel y manteniendo B en un juego cambias la estrella.
+5. Pantalla y tema permite ajustar márgenes CRT, iconos y FPS del menú.
+   Para volver a la versión anterior, apaga y restaura el menú guardado.
+   Consulta GUIA-1.3.0.md para ver todas las opciones y pantallas.
 
-GUIA-1.2.0.md contiene las instrucciones completas. Para volver a la versión
-anterior, apaga la consola y recupera el archivo del menú guardado.
+EN
+1. Power off. Back up the stable sc64menu.n64, the entire menu folder and saves.
+2. Extract on a PC. Replace only sc64menu.n64 at the microSD root.
+3. With a game selected, use Z → L → Screen and theme → Theme.
+   If empty, press L to open Files, then Z and select Settings.
+4. A opens game details and START launches. In Favorites tap B, move with
+   the D-pad and place with A or B. Disable automatic A-Z to reorder.
+   In a library tap B to toggle the star. In Files tap B to go up or
+   hold B over a supported game to toggle the star.
+5. Use Screen and theme for CRT margins, status icons and menu FPS.
+   Power off before restoring your previous menu. See GUIA-1.3.0.md.
 
-Power off, back up your previous menu, settings and saves. Replace only
-sc64menu.n64 at the microSD root. From the gallery press Z then L and open
-Sound and rumble → Music. Drop MP3 or WAV files onto the Windows converter
-and copy the converted tracks to /menu/n64ever/music/. See GUIA-1.2.0.md.
+El conversor para Windows es el de la v1.2.0 y se usa en el PC.
+Same Windows converter as v1.2.0. Use it on the PC.
+La identificación de la beta se conserva para mantener intacto el menú probado.
+The internal beta label preserves the exact hardware-tested binary.
 
-La estable conserva ambos archivos probados con sus nombres internos.
-The original build labels identify the tested stable binaries.
-v1.2.0-beta.4-FULL · sc64menu.n64
-193bffc66eaf8fec26cb64d7a9e3a256f7cbbe088fb07304e7feddbfd4e421ce
-1.2.0 beta 3 · LNR-Music.exe
-b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f
+sc64menu.n64  SHA-256
+78f729970b0d1ffdfe5a9955139dd1b8db0df9ed98abc3d91156112a358f3b8b

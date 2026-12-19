@@ -47,12 +47,13 @@
  * @def OVERSCAN_WIDTH
  * @brief Overscan margin on the X axis (pixels).
  */
-#define OVERSCAN_WIDTH                  (32)
+extern int ui_margin_x, ui_margin_y;
+#define OVERSCAN_WIDTH                  (ui_margin_x)
 /**
  * @def OVERSCAN_HEIGHT
  * @brief Overscan margin on the Y axis (pixels).
  */
-#define OVERSCAN_HEIGHT                 (24)
+#define OVERSCAN_HEIGHT                 (ui_margin_y)
 
 /**
  * @def VISIBLE_AREA_X0
@@ -91,6 +92,8 @@
  * @brief Y coordinate for the layout actions separator.
  */
 #define LAYOUT_ACTIONS_SEPARATOR_Y      (400)
+#define SHELF_TOP (70 + OVERSCAN_HEIGHT/2)
+#define SHELF_BOTTOM (VISIBLE_AREA_Y1 - 58)
 
 /**
  * @def SEEKBAR_HEIGHT

@@ -1,0 +1,214 @@
+/* Dashboard shared by Files and the grid. All dimensions are in framebuffer
+ * pixels. The icons are immutable 16x16 I4 masks. No per-frame Pak probes. */
+#include "shelf.h"
+#include "../library.h"
+#include "../bgm.h"
+#include "../views/hub.h"
+#include <stdio.h>
+#include <string.h>
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC optimize ("Os")
+#endif
+#define C(r,g,b) RGBA32(r,g,b,255)
+#define INK C(0,0,0)
+#define GREY C(84,94,117)
+#define CYAN C(98,204,255)
+#define GOLD C(255,215,58)
+#define ROSE C(255,103,206)
+static const shelf_palette_t palettes[THEME_COUNT]={
+    {C(3,6,16),C(12,21,37),C(21,32,54),C(50,72,103),C(46,68,106),GOLD,CYAN},
+    {INK,INK,C(33,36,43),C(81,88,98),C(76,80,89),GOLD,C(73,228,255)},
+    {C(9,8,12),C(20,18,21),C(33,30,31),C(104,78,41),C(65,49,26),C(255,212,129),C(255,179,65)},
+    {C(10,4,34),C(22,9,47),C(45,18,77),C(103,46,142),C(91,21,110),ROSE,C(74,247,255)}
+};
+int ui_margin_x=CRT_X_BASE,ui_margin_y=CRT_Y_BASE;
+const shelf_palette_t *shelf=palettes;
+static unsigned theme;
+void shelf_configure(const settings_t *s) {
+    ui_margin_x=s->margin_x;
+    ui_margin_y=s->margin_y;
+    theme=s->theme<THEME_COUNT?s->theme:0;
+    shelf=palettes+theme;
+}
+static const uint16_t logo[] __attribute__((aligned(8)))={
+#include "brand.inc"
+};
+/* Expand each 8-pixel pattern at build time. */
+#define BIT(b,k) ((0u-(((unsigned)(b)>>(k))&1u))&255u)
+#define LINE(b) ((BIT(b,7)<<24)|(BIT(b,6)<<16)|(BIT(b,5)<<8)|BIT(b,4)),((BIT(b,3)<<24)|(BIT(b,2)<<16)|(BIT(b,1)<<8)|BIT(b,0))
+#define TWO(b) LINE(b),LINE(b)
+#define ICON(a,b,c,d,e,f,g,h) { TWO(a),TWO(b),TWO(c),TWO(d),TWO(e),TWO(f),TWO(g),TWO(h) }
+static const uint32_t glyph[][32] __attribute__((aligned(8)))={
+    ICON(0x18,0x18,0xff,0x7e,0x3c,0x7e,0x66,0x42),
+    ICON(0xe0,0xf0,0xff,0x81,0xff,0x81,0x81,0xff),
+    ICON(0x7e,0xff,0xc3,0xc3,0xff,0xff,0x7e,0x00),
+    ICON(0xf8,0x8c,0x8e,0x82,0xba,0x82,0xba,0xfe),
+    ICON(0x0f,0x3f,0x31,0x21,0x21,0x27,0xe7,0xe0),
+    ICON(0x10,0x32,0x71,0xf5,0xf5,0x71,0x32,0x10),
+    ICON(0x00,0x66,0xff,0xbd,0x15,0xbf,0xc3,0x81),
+    ICON(0x18,0x3c,0xa5,0xbd,0xbd,0xa5,0x3c,0x18),
+    ICON(0x3c,0x6a,0x7e,0x42,0x5a,0x5a,0x7e,0x3c),
+    ICON(0x7e,0xff,0xaa,0xaa,0xaa,0xff,0x7e,0x42),
+    ICON(0xfe,0xaa,0xaa,0xfe,0x82,0xba,0x82,0xfe),
+    ICON(0x7e,0x42,0x42,0x7e,0x5a,0x6e,0x7c,0x78),
+    ICON(0xff,0x81,0xa1,0x85,0x8f,0xb7,0xff,0x00),
+    ICON(0xff,0x91,0x89,0x91,0x89,0x99,0x81,0xff)
+};
+static void box(int x,int y,int w,int h,color_t c) {
+    ui_components_box_draw(x,y,x+w,y+h,c);
+}
+void shelf_icon(int g,int x,int y,color_t color) {
+    surface_t icon=surface_make_linear((void *)glyph[g],FMT_I4,16,16);
+    rdpq_mode_push();
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER1((0,0,0,PRIM),(0,0,0,TEX0)));
+    rdpq_mode_alphacompare(1);
+    rdpq_set_prim_color(color);
+    rdpq_tex_upload(TILE0,&icon,NULL);
+    rdpq_texture_rectangle(TILE0,x,y,x+16,y+16,0,0);
+    rdpq_mode_pop();
+}
+void shelf_label(int x,int y,int w,int align,int style,const char *label) {
+    if(!label||!*label||w<=0) return;
+    rdpq_text_print(&(rdpq_textparms_t){.style_id=style,.width=w,.align=align,.wrap=WRAP_ELLIPSES},
+                    FNT_DEFAULT,x,y+5,label);
+}
+const char *shelf_region(char c) {
+    switch(c) {
+        case 'J': return "JAP";
+        case 'E': return "USA";
+        case 'P': case 'X': case 'Y': case 'D': case 'F': case 'I': case 'S': return "EUR";
+        case 'U': return "AUS";
+        case 'K': return "KOR";
+        case 'A': return "ALL";
+        default: return "";
+    }
+}
+void shelf_rate(int x,int y) {
+    static char text[14];
+    static uint32_t last;
+    uint32_t now=get_ticks_ms();
+    if(!text[0] || now-last>=500) {
+        last=now;
+        float rate=display_get_fps();
+        snprintf(text,sizeof(text),"%d FPS",rate>0 && rate<1000 ? (int)(rate+0.5f) : 0);
+    }
+    shelf_label(x,y,78,ALIGN_RIGHT,STL_GREEN,text);
+}
+static void status(menu_t *m) {
+    int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1,y=VISIBLE_AREA_Y0+13;
+    settings_t *s=&m->settings;
+    surface_t brand=surface_make_linear((void *)logo,FMT_RGBA16,72,22);
+    rdpq_mode_push();
+    rdpq_set_mode_standard();
+    rdpq_tex_blit(&brand,l,y-11,NULL);
+    rdpq_mode_pop();
+    if(s->show_hardware) {
+        bool exp=get_memory_size()>=(8<<20);
+        box(l+80,y-9,1,18,shelf->edge);
+        shelf_icon(GL_RAM,l+91,y-8,exp?C(255,62,68):C(172,182,199));
+        shelf_label(l+112,y,36,ALIGN_LEFT,exp?STL_RED:STL_GRAY,exp?"8M":"4M");
+        /* The left edge stays put. Each accessory extends just its own port. */
+        int x=DISPLAY_CENTER_X-108;
+        shelf_icon(GL_PAD,x,y-8,C(206,221,240)); x+=26;
+        JOYPAD_PORT_FOREACH(port) {
+            bool live=joypad_is_connected(port);
+            joypad_accessory_type_t pak=live?joypad_get_accessory_type(port):JOYPAD_ACCESSORY_TYPE_NONE;
+            bool rum=pak==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
+            bool mem=pak==JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
+            int w=22+((rum||mem)?20:0);
+            if(live) {
+                box(x-2,y-12,w+4,24,C(14,56,109));
+                box(x-1,y-11,w+2,22,CYAN);
+            }
+            box(x,y-10,w,20,live?C(22,64,126):C(23,28,40));
+            const char *numbers[]={"1","2","3","4"};
+            shelf_label(x,y,22,ALIGN_CENTER,live?STL_DEFAULT:STL_GRAY,numbers[port]);
+            if(rum||mem) shelf_icon(rum?GL_RUMBLE:GL_MEMORY,x+23,y-8,rum?GOLD:CYAN);
+            x+=w+10;
+        }
+    }
+    if(s->show_fps) { shelf_rate(r-78,y); r-=84; }
+    if(s->show_audio) {
+        shelf_icon(GL_NOTE,r-48,y-8,bgm_playing()?ROSE:GREY);
+        shelf_icon(GL_SOUND,r-18,y-8,s->soundfx_enabled?C(104,245,189):GREY);
+    }
+}
+static void tab(int i,int current,int x,int y,int w,int h) {
+    bool active=i==current;
+    int n=library_count();
+    const char *label;
+    int g=-1;
+    char safe[48];
+    if(!i) { label=UI("Favorites","Favoritos"); g=GL_STAR; }
+    else if(i==n+1) label=UI("+ Library","+ Biblioteca");
+    else if(i==n+2) { label=UI("Files","Archivos"); g=GL_FOLDER; }
+    else {
+        hub_literal(safe,sizeof(safe),library_get(i-1)->name);
+        label=safe;
+    }
+    color_t fill=active?shelf->active:shelf->tab;
+    if(theme==THEME_RETROWAVE) {
+        for(int j=0;j<h;j+=4) box(x+6-j/4,y+j,w-6,h-j>=4?4:h-j,fill);
+    } else if(theme==THEME_PREMIUM) {
+        box(x,y,w,h,active?fill:shelf->base);
+        box(x,y+h-2,w,1,shelf->edge);
+    } else {
+        box(x,y,w,h,active?C(213,234,255):shelf->edge);
+        box(x+2,y+2,w-4,h-4,fill);
+    }
+    if(active) box(x,y+h-3,w-3,3,shelf->accent);
+    bool icon=g>=0 && w>=148;
+    if(icon) shelf_icon(g,x+14,y+h/2-9,active?shelf->accent:C(178,195,220));
+    shelf_label(x+(icon?25:5),y+h/2-1,w-(icon?35:10),ALIGN_CENTER,active?STL_DEFAULT:STL_GRAY,label);
+}
+void shelf_header(menu_t *m,int selected) {
+    int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1;
+    int y=VISIBLE_AREA_Y0+28,h=SHELF_TOP-y-3;
+    box(l,VISIBLE_AREA_Y0,r-l,SHELF_TOP-VISIBLE_AREA_Y0,shelf->base);
+    status(m);
+    for(int i=0;i<2;i++) {
+        int x=i?r-24:l;
+        box(x,y+1,24,h-2,C(205,219,237));
+        shelf_label(x,y+h/2,24,ALIGN_CENTER,STL_KEY_INK,i?"R":"L");
+    }
+    int total=library_count()+3,shown=total<4?total:4;
+    int first=selected-1;
+    if(first>total-shown) first=total-shown;
+    if(first<0) first=0;
+    int span=r-l-56;
+    for(int j=0;j<shown;j++)
+        tab(first+j,selected,l+30+j*span/shown,y,(j+1)*span/shown-j*span/shown-4,h);
+    int top=SHELF_TOP,ht=SHELF_BOTTOM-top;
+    box(l,top,r-l,ht,shelf->base);
+    if(theme==THEME_RETROWAVE) {
+        for(int j=0;j<8;j++) box(l,top+ht*j/8,r-l,ht*(j+1)/8-ht*j/8,C(12+4*j,5,39+6*j));
+        for(int j=0;j<6;j++) box(l,SHELF_BOTTOM-4-3*j*j,r-l,1,shelf->edge);
+    }
+}
+void shelf_tile(int x,int y,int w,int h,bool focus,bool moving) {
+    if(focus) {
+        box(x-3,y-3,w+6,h+6,moving?GOLD:shelf->focus);
+        box(x-1,y-1,w+2,h+2,shelf->active);
+        if(theme!=THEME_CLASSIC) for(int i=0;i<2;i++) for(int j=0;j<2;j++)
+            box(i?x+w-11:x-3,j?y+h:y-3,14,3,shelf->accent);
+    } else if(theme==THEME_MODERN) box(x-1,y-1,w+2,h+2,shelf->edge);
+    else if(theme==THEME_PREMIUM) {
+        box(x-5,y+h-2,w+10,4,shelf->edge);
+        box(x-5,y+h,w+10,1,shelf->accent);
+    } else if(theme==THEME_RETROWAVE) {
+        box(x-1,y-1,w+2,1,shelf->edge);
+        box(x-1,y+h,w+2,1,shelf->accent);
+    }
+    box(x,y,w,h,shelf->panel);
+}
+void shelf_footer(const char *title,const char *region,int current,int total) {
+    char buf[32];
+    int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1,y=SHELF_BOTTOM;
+    box(l,y,r-l,28,shelf->tab);
+    box(l,y,3,28,shelf->focus);
+    shelf_label(l+9,y+14,60,ALIGN_LEFT,STL_BLUE,region);
+    shelf_label(l+85,y+14,r-l-188,ALIGN_CENTER,STL_YELLOW,title);
+    snprintf(buf,sizeof(buf),"%d/%d",current,total);
+    shelf_label(r-109,y+14,102,ALIGN_RIGHT,STL_GRAY,buf);
+}

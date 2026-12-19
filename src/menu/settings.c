@@ -50,7 +50,9 @@ static settings_t init = {
     .use_custom_files = false,
     .always_sort_az = false,
     .use_legacy_font = true,
-    .show_file_size    = false,
+    .show_file_size    = true,
+    .theme=THEME_MODERN, .margin_x=CRT_X_BASE, .margin_y=CRT_Y_BASE,
+    .show_hardware=true, .show_audio=true, .show_fps=false,
     .screensaver_mode  = SCREENSAVER_ON,
     .screensaver_favorites_only = false,
     .screensaver_timeout_sec    = 60,
@@ -131,6 +133,12 @@ void settings_load (settings_t *settings) {
     settings->use_custom_files = ini_get_bool(ini, "menu", "use_custom_files", init.use_custom_files);
     settings->always_sort_az = ini_get_bool(ini, "menu", "always_sort_az", init.always_sort_az);
     settings->use_legacy_font = ini_get_bool(ini, "menu", "use_legacy_font", init.use_legacy_font);
+    settings->theme=crt_limit(ini_get_int(ini,"menu","theme",init.theme),0,THEME_COUNT-1,THEME_MODERN);
+    settings->margin_x=crt_limit(ini_get_int(ini,"menu","margin_x",init.margin_x),CRT_X_MIN,CRT_X_MAX,CRT_X_BASE);
+    settings->margin_y=crt_limit(ini_get_int(ini,"menu","margin_y",init.margin_y),CRT_Y_MIN,CRT_Y_MAX,CRT_Y_BASE);
+    settings->show_hardware=ini_get_bool(ini,"menu","show_hardware",true);
+    settings->show_audio=ini_get_bool(ini,"menu","show_audio",true);
+    settings->show_fps=ini_get_bool(ini,"menu","show_fps",false);
     settings->show_file_size    = ini_get_bool(ini, "menu", "show_file_size", init.show_file_size);
     settings->screensaver_mode  = (screensaver_mode_t)ini_get_int(ini, "menu", "screensaver_mode", (int)init.screensaver_mode);
     settings->screensaver_favorites_only = ini_get_bool(ini, "menu", "screensaver_favorites_only", init.screensaver_favorites_only);
@@ -198,6 +206,12 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "use_custom_files", settings->use_custom_files);
     ini_set_bool(ini, "menu", "always_sort_az", settings->always_sort_az);
     ini_set_bool(ini, "menu", "use_legacy_font", settings->use_legacy_font);
+    ini_set_int(ini,"menu","theme",settings->theme);
+    ini_set_int(ini,"menu","margin_x",settings->margin_x);
+    ini_set_int(ini,"menu","margin_y",settings->margin_y);
+    ini_set_bool(ini,"menu","show_hardware",settings->show_hardware);
+    ini_set_bool(ini,"menu","show_audio",settings->show_audio);
+    ini_set_bool(ini,"menu","show_fps",settings->show_fps);
     ini_set_bool(ini, "menu", "show_file_size",      settings->show_file_size);
     ini_set_int(ini,  "menu", "screensaver_mode",    (int)settings->screensaver_mode);
     ini_set_bool(ini, "menu", "screensaver_favorites_only", settings->screensaver_favorites_only);

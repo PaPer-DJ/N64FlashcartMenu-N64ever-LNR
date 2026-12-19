@@ -18,6 +18,7 @@
 #include "utils/fs.h"
 #include "views.h"
 #include "hub.h"
+#include "../ui_components/shelf.h"
 #include "../rumble.h"
 #include "../sound.h"
 #include "../disclink.h"
@@ -101,7 +102,9 @@ static int compare_entry (const void *pa, const void *pb) {
     return strcasecmp((const char *) (a->name), (const char *) (b->name));
 }
 
+static void preview_reset(void);
 static void browser_list_free (menu_t *menu) {
+    preview_reset();
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
     }
@@ -129,8 +132,9 @@ static bool load_archive (menu_t *menu) {
 
     menu->browser.archive = true;
     menu->browser.entries = (int32_t)mz_zip_reader_get_num_files(&menu->browser.zip);
-    menu->browser.list = malloc(menu->browser.entries * sizeof(entry_t));
+    menu->browser.list = calloc(menu->browser.entries,sizeof(entry_t));
     if (!menu->browser.list) {
+        menu->browser.entries=0;
         browser_list_free(menu);
         return true;
     }
@@ -167,16 +171,18 @@ static bool load_archive (menu_t *menu) {
 }
 
 static bool load_directory (menu_t *menu) {
-    int result;
+    int result, capacity=0, serviced=0;
     dir_t info;
 
     browser_list_free(menu);
 
     path_t *path = path_clone(menu->browser.directory);
+    if(!path) return true;
 
     result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
+        if((++serviced & 15)==0) sound_checkpoint();
         bool hide = false;
 
         if (!menu->settings.show_protected_entries) {
@@ -213,7 +219,16 @@ static bool load_directory (menu_t *menu) {
         }
 
         if (!hide) {
-            menu->browser.list = realloc(menu->browser.list, (menu->browser.entries + 1) * sizeof(entry_t));
+            if(menu->browser.entries==capacity) {
+                capacity+=16;
+                entry_t *grown=realloc(menu->browser.list,(size_t)capacity*sizeof(entry_t));
+                if(!grown) {
+                    path_free(path);
+                    browser_list_free(menu);
+                    return true;
+                }
+                menu->browser.list=grown;
+            }
 
             entry_t *entry = &menu->browser.list[menu->browser.entries++];
 
@@ -252,6 +267,7 @@ static bool load_directory (menu_t *menu) {
                 entry->type = ENTRY_TYPE_OTHER;
             }
 
+            entry->presents_region=0;
             entry->size = info.d_size;
             entry->index = menu->browser.entries - 1;
         }
@@ -273,41 +289,8 @@ static bool load_directory (menu_t *menu) {
 
     qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
 
-    /* Populate presents_region for each entry (0 by default, letter if custom ini overrides it) */
-    for (int i = 0; i < menu->browser.entries; i++) {
-        menu->browser.list[i].presents_region = 0;
-    }
-    {
-        char custom_dir[128];
-        snprintf(custom_dir, sizeof(custom_dir), "%s/menu/n64ever", menu->storage_prefix);
-        if (directory_exists(custom_dir)) {
-            for (int i = 0; i < menu->browser.entries; i++) {
-                entry_t *entry = &menu->browser.list[i];
-                if (entry->type != ENTRY_TYPE_ROM) continue;
-                char stem[256];
-                strncpy(stem, entry->name, sizeof(stem) - 1); stem[sizeof(stem) - 1] = '\0';
-                char *dot = strrchr(stem, '.'); if (dot) *dot = '\0';
-                char ini_path[400];
-                snprintf(ini_path, sizeof(ini_path), "%s/menu/n64ever/gameconfigs/%s.ini", menu->storage_prefix, stem);
-                ini_t *ini = ini_load(ini_path);
-                if (!ini) {
-                    snprintf(ini_path, sizeof(ini_path), "%s/menu/custom/gameconfigs/%s.ini", menu->storage_prefix, stem);
-                    ini = ini_load(ini_path);
-                }
-                if (ini) {
-                    int pa = ini_get_int(ini, "", "presents_as", 0);
-                    ini_free(ini);
-                    switch (pa) {
-                        case ROM_PRESENTS_AS_NTSC:   entry->presents_region = 'U'; break;
-                        case ROM_PRESENTS_AS_PAL:    entry->presents_region = 'E'; break;
-                        case ROM_PRESENTS_AS_NTSC_J: entry->presents_region = 'J'; break;
-                        default:                      entry->presents_region = 0;   break;
-                    }
-                }
-            }
-        }
-    }
-
+    /* The old popup never consumed these overrides but opened up to two
+       INIs for every ROM. Resolve the selected file after the dwell only. */
     return false;
 }
 
@@ -501,9 +484,11 @@ static void toggle_pin_folder(menu_t *menu, void *arg) {
     int idx = library_find_by_path(p);
     if (idx >= 0) {
         library_remove(idx);
+        view_grid_pin_change(idx,true);
         sound_play_effect(SFX_EXIT);
         path_free(p);
     } else if (library_add(NULL, p)) {
+        view_grid_pin_change(library_count()-1,false);
         sound_play_effect(SFX_SETTING);
         path_free(p);
     } else {
@@ -1350,13 +1335,8 @@ static bool browser_at_root(menu_t *menu) {
     return (rest == NULL) || (*rest == '\0');
 }
 
-/* ---- SD file list over the grid. ---- */
-#define POPUP_W         (DISPLAY_WIDTH * 2 / 3)   /* ~2/3 of the screen width */
-#define POPUP_LINE_H     22
-#define POPUP_MAX_VIS    12   /* fixed visible rows → constant box height */
-#define POPUP_PAD_X      16
-#define POPUP_PAD_Y      12
-#define POPUP_HDR_H      28   /* path breadcrumb header inside the box */
+/* Files uses its own full-height page, even on an empty card. */
+#define POPUP_MAX_VIS 11
 
 /* Is this entry a ROM currently in the favorites (grid) list? */
 static bool popup_entry_is_fav(menu_t *menu, entry_t *e) {
@@ -1381,168 +1361,232 @@ static void fmt_size_compact(int64_t b, char *out, size_t n) {
     else                            snprintf(out, n, "%lldB", (long long)b);
 }
 
+/* One preview in the gallery's dormant focus lane. Never retain a list
+   pointer, never decode while the cursor is travelling, and never retry
+   a missing image on every frame. */
+static struct {
+    int index,step,variant;
+    uint32_t since;
+    char code[5],title[21];
+    surface_t image;
+    file_image_type_t type;
+} preview;
+static struct { int key; bool marked; } file_marks[POPUP_MAX_VIS];
+static void preview_reset(void) {
+    if(preview.image.buffer) rspq_wait();
+    memset(&preview,0,sizeof(preview));
+    preview.index=-1;
+    memset(file_marks,0,sizeof(file_marks));
+}
+static bool file_star(menu_t *m,int index) {
+    entry_t *e=&m->browser.list[index];
+    if(!entry_is_favoritable(e->type)) return false;
+    if(pop_multi && index>=pop_multi_lo && index<=pop_multi_hi) return pop_multi_add;
+    int i=index%POPUP_MAX_VIS;
+    if(file_marks[i].key!=index+1) {
+        file_marks[i].marked=popup_entry_is_fav(m,e);
+        file_marks[i].key=index+1;
+    }
+    return file_marks[i].marked;
+}
+static void preview_step(menu_t *m) {
+    entry_t *e=m->browser.entry;
+    if(preview.index!=m->browser.selected) {
+        preview.index=m->browser.selected;
+        preview.step=preview.variant=0;
+        preview.since=get_ticks_ms();
+        preview.code[0]=preview.code[3]=preview.title[0]=0;
+        preview.image=(surface_t){0};
+    }
+    if(!e || e->type!=ENTRY_TYPE_ROM || preview.step<0 || b_hold || pop_multi ||
+       (uint32_t)(get_ticks_ms()-preview.since)<240 || !sound_before_art()) return;
+    if(!preview.step) {
+        path_t *p=path_clone_push(m->browser.directory,e->name);
+        rom_info_t info={0};
+        preview.step=-1;
+        if(p && rom_info_load_quick(p,&info)==ROM_OK) {
+            memcpy(preview.code,info.game_code,4);
+            preview.title[20]=0;
+            memcpy(preview.title,info.title,20);
+            for(int i=0;i<20;i++) {
+                unsigned char c=preview.title[i];
+                if(c<32 || c>126 || c=='$' || c=='^') preview.title[i]=' ';
+            }
+            preview.step=1;
+            for(int i=0;i<4;i++) {
+                char c=preview.code[i];
+                if(!(c>='0'&&c<='9') && !(c>='A'&&c<='Z')) preview.step=-1;
+            }
+        }
+        rom_info_free_meta(&info);
+        if(p) path_free(p);
+    } else if(preview.step==1) {
+        path_t *p=path_clone_push(m->browser.directory,e->name);
+        int8_t views[3]={-1,-1,-1},region=0;
+        if(p) { rom_config_get_art(p,views,&region); path_free(p); }
+        int v=grid_image_valid(views[0])?views[0]:m->settings.image_view_grid;
+        preview.type=ui_components_boxart_view_to_type(v);
+        int r=region?region:m->settings.image_region_default;
+        preview.variant=(v==GRID_IMAGE_BOX_FRONT && r>0 && r<=3) ? " EPJ"[r] : preview.code[3];
+        preview.step++;
+    } else {
+        const char order[]={preview.variant,preview.code[3],'E','P','J','U','A'};
+        int i=preview.step-2;
+        while(i<(int)sizeof(order) && memchr(order,order[i],i)) i++;
+        if(i==(int)sizeof(order)) { preview.step=-1; return; }
+        char code[5]; memcpy(code,preview.code,5); code[3]=order[i];
+        rspq_wait();
+        ui_components_boxart_forget_focus();
+        surface_t image={0};
+        if(ui_components_boxart_load_baked(code,preview.type,&view_grid_preview_work()->focus,&image)) {
+            preview.image=image;
+            preview.step=-1;
+        } else preview.step=i+3;
+    }
+    sound_checkpoint();
+}
+static int file_glyph(entry_type_t type) {
+    switch(type) {
+        case ENTRY_TYPE_DIR:return GL_FOLDER;
+        case ENTRY_TYPE_ROM:return GL_GAME;
+        case ENTRY_TYPE_EMULATOR:return GL_HANDHELD;
+        case ENTRY_TYPE_SAVE:case ENTRY_TYPE_DISK:return GL_DISK;
+        case ENTRY_TYPE_ARCHIVE:case ENTRY_TYPE_ARCHIVED:return GL_ARCHIVE;
+        case ENTRY_TYPE_MUSIC:return GL_NOTE;
+        case ENTRY_TYPE_IMAGE:return GL_PHOTO;
+        default:return GL_DOC;
+    }
+}
+static const char *file_kind(entry_t *e) {
+    switch(e->type) {
+        case ENTRY_TYPE_DIR:return UI("Folder","Carpeta");
+        case ENTRY_TYPE_ROM:return "Nintendo 64";
+        case ENTRY_TYPE_DISK:return "64DD";
+        case ENTRY_TYPE_MUSIC:return "MP3";
+        case ENTRY_TYPE_ARCHIVE:return "ZIP";
+        case ENTRY_TYPE_SAVE:return UI("Save data","Partida");
+        case ENTRY_TYPE_IMAGE:return UI("Image","Imagen");
+        case ENTRY_TYPE_EMULATOR: {
+            char *ext=strrchr(e->name,'.');
+            if(ext) {
+                if(!strcasecmp(ext,".nes")) return "NES";
+                if(!strcasecmp(ext,".gb")) return "Game Boy";
+                if(!strcasecmp(ext,".gbc")) return "Game Boy Color";
+                if(!strcasecmp(ext,".sfc")||!strcasecmp(ext,".smc")) return "Super Nintendo";
+                if(!strcasecmp(ext,".sms")) return "Master System";
+                if(!strcasecmp(ext,".gg")) return "Game Gear";
+            }
+            return UI("Emulator","Emulador");
+        }
+        default:return UI("File","Archivo");
+    }
+}
+static void preview_draw(menu_t *m,int x,int y,int w,int h) {
+    entry_t *e=m->browser.entry;
+    if(!e) return;
+    bool fav=file_star(m,m->browser.selected);
+    shelf_label(x,y+17,w,ALIGN_CENTER,STL_BLUE,file_kind(e));
+    if(preview.image.buffer && preview.index==m->browser.selected) {
+        surface_t *src=&preview.image;
+        cover_fit_t fit=cover_fit(src->width,src->height,w-14,h-128);
+        rdpq_mode_push();
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_mode_alphacompare(1);
+        rdpq_tex_blit(src,x+7+fit.x,y+32+fit.y,&(rdpq_blitparms_t){.scale_x=fit.scale,.scale_y=fit.scale});
+        rdpq_mode_pop();
+    } else shelf_icon(file_glyph(e->type),x+w/2-8,y+h/2-39,shelf->accent);
+    char name[96],size[20]="",info[64];
+    hub_literal(name,sizeof(name),preview.title[0]?preview.title:e->name);
+    shelf_label(x+3,y+h-78,w-6,ALIGN_CENTER,STL_YELLOW,name);
+    if(e->type!=ENTRY_TYPE_DIR && m->settings.show_file_size) fmt_size_compact(e->size,size,sizeof(size));
+    const char *region=shelf_region(preview.code[3]);
+    snprintf(info,sizeof(info),"%s%s%s",region,*region && *size?" / ":"",size);
+    shelf_label(x,y+h-53,w,ALIGN_CENTER,STL_GRAY,info);
+    ui_components_box_draw(x+12,y+h-37,x+w-12,y+h-36,shelf->edge);
+    if(fav) {
+        shelf_icon(GL_STAR,x+20,y+h-27,RGBA32(255,215,58,255));
+        shelf_label(x+44,y+h-18,w-46,ALIGN_LEFT,STL_DEFAULT,UI("Favorite","Favorito"));
+    } else if(entry_is_favoritable(e->type)) {
+        shelf_label(x,y+h-18,w,ALIGN_CENTER,STL_GRAY,UI("Hold B to add","Mantén B para añadir"));
+    }
+}
 static void draw_file_popup(menu_t *menu) {
-    int n = menu->browser.entries;
+    int n=menu->browser.entries,sel=menu->browser.selected;
+    if(sel!=popup_hscroll_sel) { popup_hscroll=0; popup_hscroll_sel=sel; }
+    if(popup_scroll>sel) popup_scroll=sel;
+    if(popup_scroll<sel-POPUP_MAX_VIS+1) popup_scroll=sel-POPUP_MAX_VIS+1;
+    if(popup_scroll>n-POPUP_MAX_VIS) popup_scroll=n-POPUP_MAX_VIS;
+    if(popup_scroll<0) popup_scroll=0;
 
-    /* Reset the horizontal name-scroll whenever the selection moves to a new file. */
-    if (menu->browser.selected != popup_hscroll_sel) {
-        popup_hscroll = 0;
-        popup_hscroll_sel = menu->browser.selected;
-    }
-
-    /* Clamp scroll so selected entry is always visible */
-    if (popup_scroll > menu->browser.selected)
-        popup_scroll = menu->browser.selected;
-    if (popup_scroll < menu->browser.selected - POPUP_MAX_VIS + 1)
-        popup_scroll = menu->browser.selected - POPUP_MAX_VIS + 1;
-    /* ...and never let the window run PAST the end of the list, or the rows below the last entry
-       render blank -- the "only the selected row shows after backing out of a directory" bug:
-       popup_scroll was stale-high from the child dir and the "scroll <= selected" clamp above
-       pinned the window TOP to the selected row, so a folder near the end showed alone at the top.
-       This MUST be unconditional: for a SHORT list (n <= POPUP_MAX_VIS) it goes <= 0 and the floor
-       below pins it to 0 (every entry from the top). The earlier `n > POPUP_MAX_VIS` guard is
-       exactly what left short lists / the last entry broken -- floor goes LAST. */
-    if (popup_scroll > n - POPUP_MAX_VIS)
-        popup_scroll = n - POPUP_MAX_VIS;
-    if (popup_scroll < 0) popup_scroll = 0;
-
-    /* Fixed box height (constant POPUP_MAX_VIS rows) so the popup never shrinks to
-       a tiny box that collides with the grid art behind it. */
-    int box_h = POPUP_MAX_VIS * POPUP_LINE_H + POPUP_HDR_H + POPUP_PAD_Y * 2;
-
-    ui_components_dialog_draw(POPUP_W, box_h);
-
-    int x0 = DISPLAY_CENTER_X - POPUP_W / 2;
-    int y0 = DISPLAY_CENTER_Y - box_h / 2;
-    int rx = x0 + POPUP_PAD_X;
-    int rw = POPUP_W - POPUP_PAD_X * 2;
-
-    /* Path breadcrumb header inside the box (trimmed from the left when long), with a
-       favourites counter "X/128 *" right-aligned on the same row. */
-    {
-        int hy = y0 + POPUP_PAD_Y + 14;
-        if (link_pick_active) {
-            /* Link-pick banner replaces the breadcrumb: what we're pairing + which type to pick. */
-            char banner[96];
-            snprintf(banner, sizeof banner, UI("LINK %s -> pick its %s", "VINCULAR %s -> elige su %s"),
-                     link_pick_name, link_pick_src_is_disc ? UI("base ROM", "ROM base") : UI("disc", "disco"));
-            rdpq_text_print(
-                &(rdpq_textparms_t){ .style_id = STL_YELLOW, .width = rw, .align = ALIGN_LEFT, .wrap = WRAP_ELLIPSES },
-                FNT_DEFAULT, rx, hy, banner);
-        } else {
-            char buf[128], disp[64];
-            char *rest = strip_fs_prefix(path_get(menu->browser.directory));
-            int plen = snprintf(buf, sizeof(buf), "SD:%s", (rest && rest[0]) ? rest : "/");
-            if (plen > 52) snprintf(disp, sizeof(disp), "...%s", buf + plen - 49);
-            else           memcpy(disp, buf, (size_t)plen + 1);
-            rdpq_text_print(
-                &(rdpq_textparms_t){ .style_id = STL_GRAY, .width = rw - 90, .align = ALIGN_LEFT, .wrap = WRAP_ELLIPSES },
-                FNT_DEFAULT, rx, hy, disp);
-            int favn = 0;
-            for (int k = 0; k < FAVORITES_COUNT; k++)
-                if (menu->bookkeeping.favorite_items[k].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) favn++;
-            rdpq_text_printf(
-                &(rdpq_textparms_t){ .style_id = STL_YELLOW, .width = rw, .align = ALIGN_RIGHT },
-                FNT_DEFAULT, rx, hy, "%d/%d *", favn, FAVORITES_COUNT);
-        }
-        ui_components_box_draw(rx, y0 + POPUP_PAD_Y + POPUP_HDR_H - 6,
-                               x0 + POPUP_W - POPUP_PAD_X, y0 + POPUP_PAD_Y + POPUP_HDR_H - 5,
-                               RGBA32(0x44, 0x44, 0x44, 0xFF));
-    }
-
-    int list_top = y0 + POPUP_PAD_Y + POPUP_HDR_H;
-
-    if (n <= 0) {
-        rdpq_text_print(
-            &(rdpq_textparms_t){ .style_id = STL_GRAY, .width = rw, .align = ALIGN_LEFT },
-            FNT_DEFAULT, rx, list_top + POPUP_LINE_H - 4, UI("Empty directory", "Carpeta vacía"));
+    shelf_header(menu,library_count()+2);
+    int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1,top=SHELF_TOP,bottom=SHELF_BOTTOM-3;
+    int split=r-196,t=top+33,ht=bottom-t;
+    ui_components_box_draw(l,top,r,bottom,shelf->panel);
+    ui_components_box_draw(l,top,r,t-3,shelf->tab);
+    shelf_icon(GL_FOLDER,l+9,top+7,shelf->accent);
+    char name[272],label[100];
+    if(link_pick_active) {
+        hub_literal(name,49,link_pick_name);
+        snprintf(label,sizeof(label),UI("LINK %.48s / pick %s","VINCULAR %.48s / elige %s"),name,
+                 link_pick_src_is_disc?UI("base ROM","ROM base"):UI("disc","disco"));
+        shelf_label(l+33,top+15,r-l-40,ALIGN_LEFT,STL_YELLOW,label);
     } else {
-        /* Selected-row highlight (drawn first, so text sits on top). */
-        int sel_row = menu->browser.selected - popup_scroll;
-        if (sel_row >= 0 && sel_row < POPUP_MAX_VIS) {
-            int hl_y = list_top + sel_row * POPUP_LINE_H;
-            ui_components_box_draw(x0 + 1, hl_y, x0 + POPUP_W - 1, hl_y + POPUP_LINE_H,
-                                   CONTEXT_MENU_HIGHLIGHT_COLOR);
-        }
-
-        /* One text print per row → highlight and rows always line up; favourite
-           star is right-aligned in its own column. Names white, dirs yellow. */
-        for (int i = 0; i < POPUP_MAX_VIS; i++) {
-            int ei = popup_scroll + i;
-            if (ei >= n) break;
-            entry_t *e = &menu->browser.list[ei];
-            int row_top = list_top + i * POPUP_LINE_H;
-            bool fav;
-            if (pop_multi && ei >= pop_multi_lo && ei <= pop_multi_hi && entry_is_favoritable(e->type)) {
-                fav = pop_multi_add;   /* pending sweep state — shown instantly */
-            } else {
-                fav = (e->type != ENTRY_TYPE_DIR) && popup_entry_is_fav(menu, e);
-            }
-            menu_font_style_t st = (e->type == ENTRY_TYPE_DIR) ? STL_YELLOW : STL_DEFAULT;
-            /* "Show file size" reserves a left gutter; favourited entries show their size there. */
-            int sz_gut = menu->settings.show_file_size ? 46 : 0;
-            int nx = rx + sz_gut;                                 /* name x (shifted past the gutter) */
-            if (ei == menu->browser.selected) {
-                /* Selected row: horizontally scrollable (C/D-pad left-right), clipped. */
-                int name_w = (int)strlen(e->name) * 9;            /* rough proportional est. */
-                int avail  = rw - 16 - sz_gut;
-                int maxsc  = name_w > avail ? name_w - avail : 0;
-                if (popup_hscroll > maxsc) popup_hscroll = maxsc;
-                rdpq_set_scissor(nx, row_top, nx + avail, row_top + POPUP_LINE_H);
-                rdpq_text_printf(
-                    &(rdpq_textparms_t){ .style_id = st, .height = POPUP_LINE_H,
-                                         .align = ALIGN_LEFT, .valign = VALIGN_CENTER },
-                    FNT_DEFAULT, nx - popup_hscroll, row_top, "%s", e->name);
-                rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-            } else {
-                rdpq_text_printf(
-                    &(rdpq_textparms_t){
-                        .style_id = st,
-                        .width = rw - 16 - sz_gut, .height = POPUP_LINE_H,
-                        .align = ALIGN_LEFT, .valign = VALIGN_CENTER, .wrap = WRAP_ELLIPSES,
-                    },
-                    FNT_DEFAULT, nx, row_top, "%s", e->name);
-            }
-            /* File size in the left gutter for EVERY file (not just favourites) so the toggle is a
-               true global on/off in all folders. Directories have no meaningful size -> skip. */
-            if (sz_gut && e->size > 0 && e->type != ENTRY_TYPE_DIR) {
-                char szb[16];
-                fmt_size_compact(e->size, szb, sizeof szb);
-                rdpq_text_print(
-                    &(rdpq_textparms_t){ .style_id = STL_GRAY, .width = sz_gut - 4, .height = POPUP_LINE_H,
-                                         .align = ALIGN_LEFT, .valign = VALIGN_CENTER },
-                    FNT_DEFAULT, rx, row_top, szb);
-            }
-            if (fav) {
-                rdpq_text_print(
-                    &(rdpq_textparms_t){ .style_id = STL_YELLOW, .width = rw, .height = POPUP_LINE_H,
-                                         .align = ALIGN_RIGHT, .valign = VALIGN_CENTER },
-                    FNT_DEFAULT, rx, row_top, "*");
-            }
-        }
-        /* (Scroll ▲/▼ indicators removed — they overlapped the favorite stars.) */
+        char *rest=strip_fs_prefix(path_get(menu->browser.directory));
+        size_t len=rest?strlen(rest):0;
+        const char *tail=len>37?rest+len-37:len?rest:"/";
+        while(((unsigned char)*tail&0xc0)==0x80) ++tail;
+        hub_literal(name,sizeof(name),tail);
+        snprintf(label,sizeof(label),"SD:%s%.80s",len>37?"...":"",name);
+        shelf_label(l+33,top+15,r-l-202,ALIGN_LEFT,STL_DEFAULT,label);
+        snprintf(label,sizeof(label),UI("%d items","%d elementos"),n);
+        shelf_label(r-161,top+15,153,ALIGN_RIGHT,STL_GRAY,label);
     }
-
-    /* Toolbar at the bottom action bar, spread across the full width like the grid.
-       Right side mirrors the grid's "C: <fn>     Z: Menu" convention (C fast-scrolls
-       the list / long names here). "Fav (hold)" only applies to ROMs; else "Up". */
-    entry_type_t et = menu->browser.entry ? menu->browser.entry->type : ENTRY_TYPE_OTHER;
-    if (link_pick_active) {
-        /* Link-pick: A links the complementary-type file (or opens folders), B goes up, Z cancels. */
-        const char *a;
-        if (et == ENTRY_TYPE_DIR || et == ENTRY_TYPE_ARCHIVE) a = UI("A: Open", "A: Abrir");
-        else if (link_pick_src_is_disc ? (et == ENTRY_TYPE_ROM) : (et == ENTRY_TYPE_DISK)) a = UI("A: Link", "A: Vincular");
-        else a = "";
-        ui_components_actions_bar_buttons_draw(a, UI("B: Up", "B: Subir"), "", UI("C: Scroll", "C: Avanzar"), UI("Z: Cancel", "Z: Cancelar"));
-        return;
+    ui_components_box_draw(split,t,split+1,bottom,shelf->edge);
+    if(!n) shelf_label(l+10,t+28,split-l-26,ALIGN_LEFT,STL_GRAY,UI("Empty directory","Carpeta vacía"));
+    for(int i=0;i<POPUP_MAX_VIS && popup_scroll+i<n;i++) {
+        int ei=popup_scroll+i;
+        entry_t *e=menu->browser.list+ei;
+        int y=t+i*ht/POPUP_MAX_VIS,b=t+(i+1)*ht/POPUP_MAX_VIS,cy=(b+y)/2;
+        bool active=ei==sel,dir=e->type==ENTRY_TYPE_DIR,fav=file_star(menu,ei);
+        if(active || !(i&1)) ui_components_box_draw(l+3,y,split-12,b,active?shelf->active:shelf->tab);
+        if(active) ui_components_box_draw(l+3,y,l+7,b,shelf->accent);
+        shelf_icon(file_glyph(e->type),l+12,cy-8,dir?shelf->accent:shelf->focus);
+        if(fav) shelf_icon(GL_STAR,split-33,cy-8,RGBA32(255,215,58,255));
+        bool size=menu->settings.show_file_size && !dir;
+        int nx=l+36,end=split-37-(size?61:0);
+        hub_literal(name,sizeof(name),e->name);
+        int st=active||dir?STL_YELLOW:STL_DEFAULT;
+        if(active && popup_hscroll) {
+            int max=(int)strlen(name)*10-(end-nx);
+            if(popup_hscroll>max) popup_hscroll=max>0?max:0;
+            rdpq_set_scissor(nx,y,end,b);
+            rdpq_text_print(&(rdpq_textparms_t){.style_id=st},FNT_DEFAULT,nx-popup_hscroll,cy+5,name);
+            rdpq_set_scissor(0,0,DISPLAY_WIDTH,DISPLAY_HEIGHT);
+        } else shelf_label(nx,cy,end-nx,ALIGN_LEFT,st,name);
+        if(size) {
+            fmt_size_compact(e->size,label,sizeof(label));
+            shelf_label(end+2,cy,59,ALIGN_RIGHT,active?STL_YELLOW:STL_GRAY,label);
+        }
     }
-    bool over_rom = (et == ENTRY_TYPE_ROM);
-    /* A boots ROMs/disks/emulators ("Launch") but only opens folders and other files. */
-    bool launches = over_rom || et == ENTRY_TYPE_DISK || et == ENTRY_TYPE_EMULATOR;
-    if (over_rom) {
-        ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Fav (hold)", "B: Fav. (mant.)"), UI("S: Grid", "S: Galería"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
+    if(n>POPUP_MAX_VIS) {
+        int thumb=ht*POPUP_MAX_VIS/n;
+        if(thumb<8) thumb=8;
+        int y=t+(int64_t)(ht-thumb)*popup_scroll/(n-POPUP_MAX_VIS);
+        ui_components_box_draw(split-9,t,split-5,bottom,shelf->edge);
+        ui_components_box_draw(split-9,y,split-5,y+thumb,shelf->focus);
+    }
+    preview_draw(menu,split+2,t,r-split-4,ht);
+    hub_literal(name,sizeof(name),menu->browser.entry?menu->browser.entry->name:"");
+    shelf_footer(name,shelf_region(preview.code[3]),n?sel+1:0,n);
+    entry_type_t et=menu->browser.entry?menu->browser.entry->type:ENTRY_TYPE_OTHER;
+    if(link_pick_active) {
+        const char *a=NULL;
+        if(et==ENTRY_TYPE_DIR || et==ENTRY_TYPE_ARCHIVE) a=UI("A: Open","A: Abrir");
+        else if(link_pick_src_is_disc?et==ENTRY_TYPE_ROM:et==ENTRY_TYPE_DISK) a=UI("A: Link","A: Vincular");
+        ui_components_actions_bar_buttons_draw(a,UI("B: Up","B: Subir"),NULL,UI("C: Page","C: Pág."),UI("Z: Cancel","Z: Cancelar"));
     } else {
-        ui_components_actions_bar_buttons_draw(launches ? UI("A: Launch", "A: Jugar") : UI("A: Open", "A: Abrir"), UI("B: Up", "B: Subir"), UI("S: Grid", "S: Galería"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
+        ui_components_actions_bar_buttons_draw(UI("A: Open","A: Abrir"),UI("B: Back","B: Volver"),UI("S: Grid","S: Galería"),UI("C: Page","C: Pág."),UI("Z: Menu","Z: Menú"));
     }
 }
 /* Build the SD tab from the current entry. Nothing points into a previous
@@ -1735,10 +1779,11 @@ static void process (menu_t *menu) {
         return;
     }
     if(sd_open) { sd_process(menu); return; }
-    /* This is the only SD listing. START/L returns to the gallery. */
-
-    if (menu->actions.settings || menu->actions.lz_context) {
-        popup_scroll = 0;
+    /* Do not let a tab transition interrupt a range selection or a link. */
+    if (!link_pick_active && !b_hold && !pop_multi &&
+        (menu->actions.settings || menu->actions.tab_prev || menu->actions.tab_next)) {
+        view_grid_from_browser(menu->actions.tab_next ? HC_FAVORITES :
+                               menu->actions.tab_prev ? HC_ADD_TAB : HC_NONE);
         menu->next_mode = MENU_MODE_GAMES_GRID;
         sound_play_effect(SFX_EXIT);
         return;
@@ -1746,7 +1791,7 @@ static void process (menu_t *menu) {
 
     /* Up/Down (C-buttons fast-scroll via go_fast). */
     if (menu->browser.entries > 1) {
-        int speed = menu->actions.go_fast ? 10 : 1;
+        int speed = menu->actions.go_fast ? POPUP_MAX_VIS : 1;
         bool can_wrap = (b_hold == 0 && !pop_multi);   /* not mid hold-B multi-select */
         if (menu->actions.go_up) {
             if (can_wrap && menu->browser.selected == 0)
@@ -1831,6 +1876,7 @@ static void process (menu_t *menu) {
             /* Single toggle on a plain hold (no sweep). */
             if (can_fav && b_hold == 20 && !pop_multi) {
                 toggle_favorite(menu, NULL);
+                memset(file_marks,0,sizeof(file_marks));
                 bookkeeping_save(&menu->bookkeeping);
                 sound_play_effect(SFX_ENTER);
             }
@@ -1841,6 +1887,7 @@ static void process (menu_t *menu) {
                must take priority over b_skip_release, otherwise the very
                first sweep after opening the popup would be discarded. */
             mark_range_favorite(menu, pop_multi_lo, pop_multi_hi, pop_multi_add);
+            memset(file_marks,0,sizeof(file_marks));
             rumble_favorite();
             bookkeeping_save(&menu->bookkeeping);
             sound_play_effect(SFX_ENTER);
@@ -1909,7 +1956,7 @@ static void draw (menu_t *menu, surface_t *d) {
         return;
     }
 
-    view_games_grid_draw_background(menu, d);
+    ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
     draw_file_popup(menu);
 
     if (folder_fav_working) folder_fav_popup_draw();
@@ -1922,7 +1969,12 @@ void view_browser_history_return(menu_t *menu, bool reopen) {
     reopen_pending=reopen;
     menu->next_mode=MENU_MODE_BROWSER;
 }
+void view_browser_open_tab(menu_t *menu) {
+    root_b_primed=false;
+    menu->next_mode=MENU_MODE_BROWSER;
+}
 void view_browser_init (menu_t *menu) {
+    preview_reset();
     cancel_link_pick();   /* never carry a stale link-pick across a browser (re)entry */
     if (lp_pending) {     /* grid hand-off: arm a disclink-mode link-pick for an expansion disc */
         link_pick_active      = true;
@@ -2033,5 +2085,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         fav_unsaved = false;
     }
 
+    if(sd_open || kb_mode || fcopy_phase || folder_fav_pending || menu->next_mode!=MENU_MODE_BROWSER) preview_reset();
+    else preview_step(menu);
     draw(menu, display);
 }

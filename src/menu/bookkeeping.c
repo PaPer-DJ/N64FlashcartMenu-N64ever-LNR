@@ -314,9 +314,39 @@ void bookkeeping_save_history(bookkeeping_t *book) {
         debugf("[BOOKKEEPING] history not saved\n");
 }
 
-void bookkeeping_save_favorites(bookkeeping_t *book) {
-    if (favorites_write_blocked || !save_list(book->favorite_items, FAVORITES_COUNT, favorites_path, "favorite"))
+bool bookkeeping_save_favorites(bookkeeping_t *book) {
+    if (favorites_write_blocked || !save_list(book->favorite_items, FAVORITES_COUNT, favorites_path, "favorite")) {
         debugf("[BOOKKEEPING] favorites not saved\n");
+        return false;
+    }
+    return true;
+}
+
+bool bookkeeping_library_toggle(bookkeeping_t *book, const bookkeeping_item_t *item, int pos) {
+    if (favorites_write_blocked || !item || !path_has_value(item->primary_path)) return false;
+    bookkeeping_item_t *list=book->favorite_items;
+    if (pos==-1) {
+        if (list[FAVORITES_COUNT-1].bookkeeping_type!=BOOKKEEPING_TYPE_EMPTY ||
+            !bookkeeping_favorite_add_nosave(book,item->primary_path,item->secondary_path,item->bookkeeping_type))
+            return false;
+        if (bookkeeping_save_favorites(book)) return true;
+        bookkeeping_favorite_remove_nosave(book,0);
+        return false;
+    }
+    if ((unsigned)pos>=FAVORITES_COUNT || !path_are_match(list[pos].primary_path,item->primary_path)) return false;
+    /* Retain both paths until the new list is on disk. Roll back in place
+       if writing or renaming the temporary file fails. */
+    bookkeeping_item_t saved=list[pos];
+    size_t tail=(FAVORITES_COUNT-pos-1)*sizeof(*list);
+    memmove(list+pos,list+pos+1,tail);
+    list[FAVORITES_COUNT-1]=(bookkeeping_item_t){0};
+    if (bookkeeping_save_favorites(book)) {
+        clear_item(&saved);
+        return true;
+    }
+    memmove(list+pos+1,list+pos,tail);
+    list[pos]=saved;
+    return false;
 }
 
 void bookkeeping_save(bookkeeping_t *book) {

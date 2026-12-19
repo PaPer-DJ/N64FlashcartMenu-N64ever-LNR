@@ -60,6 +60,8 @@ void view_browser_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  */
 void view_browser_open_popup(menu_t *menu);
+void view_browser_open_tab(menu_t *menu);
+void view_grid_pin_change(int index,bool removed);
 
 /** @brief Arm a disc->base-ROM link-pick from the grid: opens the browser in link-pick mode,
  *         and the next ROM opened is stored as the disc's base (disclink) so the disc favorite

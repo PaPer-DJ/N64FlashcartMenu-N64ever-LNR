@@ -51,7 +51,8 @@ void settings_save(settings_t *s){(void)s;settings_writes++;}
 void settings_toggle_language(settings_t *s){ui_spanish=!ui_spanish;settings_save(s);}
 bool ui_spanish;
 
-static void view_browser_open_popup(menu_t *m){(void)m;++opens;}
+static bool grid_is_placeholder(void){return grid_tab==1;}
+static void view_browser_open_tab(menu_t *m){(void)m;++opens;}
 static bool bookkeeping_favorites_unavailable(void){return locked;}
 static void gs_scan(menu_t *m){(void)m;gs_scanned=true;gs_total=10;gs_done=0;}
 static void gs_step(menu_t *m,int chunk){(void)m;gs_done+=chunk;}
@@ -105,7 +106,7 @@ int main(void) {
         assert(settings_writes==(!tab&&!error) && ui_spanish==(!tab&&!error));
         m.actions.enter=false;m.actions.options=true;
         process_empty_grid(&m);
-        assert(opens==1 && !gs_pending);
+        assert(opens==1+tab && !gs_pending);
         m.actions.options=false;m.actions.settings=true;
         process_empty_grid(&m);
         assert(gs_pending==(!error&&!tab&&scan));

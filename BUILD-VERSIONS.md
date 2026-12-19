@@ -2,6 +2,29 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## Stable 1.3.0
+
+[SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0) · 2026-12-19 · [Reproduction](ARTWORK.md#reproduce-v130) · [Workflow](.github/workflows/release-n64ever-stable.yml)
+
+**Prueba en consola.** PaPer-DJ confirma que todas las pruebas de la beta.1 terminaron satisfactoriamente con Jumper Pak y Expansion Pak. El contador del menú marcó alrededor de 30 FPS en ambos y unos 20 puntualmente al bajar muy rápido cargando carátulas. Es un resultado observado en consola. Las vistas de PC utilizan valores de ejemplo.
+
+The stable release keeps the exact `v1.3.0-beta.1-FULL` menu. A 60 FPS ceiling in `src/menu/menu.c` and the video refresh rate are separate from the presentation rate measured by libdragon's `display_get_fps()`. The meter samples that estimate every 500 ms. No measurement of game FPS or peak heap usage is implied.
+
+| FULL build | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.2.0 | 45,809,664 | 733,784 | 178,324 | 271,392 | 1,183,500 | 2,778 |
+| 1.3.0 | 45,826,048 | 751,480 | 185,444 | 271,896 | 1,208,820 | 2,778 |
+| Change | +16,384 | +17,696 | +7,120 | +504 | +25,320 | 0 |
+
+The fixed ELF section sum is 533,512 bytes below 1,742,332 in LNR v0.1.1-beta.2 FULL (30.6%). The DragonFS payload matches v1.2.0. All 2,778 entries were compared. The Windows utility remains the tested v1.2.0 companion.
+
+| File | SHA-256 |
+| --- | --- |
+| `sc64menu.n64` | `78f729970b0d1ffdfe5a9955139dd1b8db0df9ed98abc3d91156112a358f3b8b` |
+| `LNR-Music.exe` | `b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f` |
+
+Host regressions cover 1,328,400 grid positions under six margin settings, 3,840 menu state and language combinations, 180 SD action cases, library navigation, reorder persistence, SD write failures and preview timing. Both fonts, audio scheduling, the converter and rumble are covered. The PC views use sample files and hardware states. Their purpose is to show layout and controls. The tested firmware and the PC rasterizer are separate builds.
+
 ## Stable 1.2.0
 
 [SummerCart64 FULL](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.2.0) · 2026-12-18 · [Reproduction](ARTWORK.md#reproduce-v120) · [Workflow](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.2.0/.github/workflows/release-n64ever-stable.yml)

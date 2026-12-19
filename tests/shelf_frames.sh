@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Called from tests/run_zoom_inspect.sh with a private build directory.
+set -euo pipefail
+tmp=$1
+v=src/menu/views
+c=src/menu/ui_components
+{
+    sed -n '/^typedef struct { color_t base/,/^#endif/{ /^#endif/!p; }' "$c/shelf.h"
+    sed '/^#include "/{ /brand.inc/!d; }' "$c/shelf.c"
+    sed -n '/^static const uint8_t key_disc\[/,/^};/p; /^static color_t key_color(/,/^}/p' "$c/common.c"
+} > "$tmp/shelf.inc"
+{
+    sed -n '/^void hub_literal(/,/^}/p' "$v/settings_editor.c"
+    sed -n '/^static void fmt_size_compact(/,/^}/p; /^static int file_glyph(/,/^\/\* Build the SD tab/{ /^\/\* Build the SD tab/!p; }' "$v/browser.c"
+} > "$tmp/file_frame.inc"
+cc -std=gnu11 -O1 -g -fsanitize=address,undefined -no-pie -I src -I src/menu -I "$c" -I "$tmp" -idirafter libdragon/include tests/shelf_preview.c -o "$tmp/shelf" -lm
+args=()
+for code in NBKE NB7E NFUE NDYE NDOE CFZE NGEE NK4E NKTE NMWE NM8E NMQE NPDE NSME NZLE;do
+    "$tmp/unpack" "filesystem/boxart/$code/box3d.sprite" > "$tmp/$code"
+    args+=("$tmp/$code")
+done
+for font in classic atkinson;do
+    out="${SHELF_DIR:-$tmp/frames}/$font"
+    mkdir -p "$out"
+    "$tmp/shelf" "$tmp/$font" "$out" "${args[@]}"
+done

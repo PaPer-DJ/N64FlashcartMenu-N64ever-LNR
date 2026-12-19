@@ -12,7 +12,7 @@ N64ever-LNR is a software fork under GNU AGPL-3.0. See [LICENSE.md](LICENSE.md),
 | SDK | [libdragon](https://github.com/DragonMinded/libdragon) | `5cb976aab11eb30622c33b112c120a1107eedb5e` |
 | Historical alpha baseline | [alpha.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/commit/df013f6f00b889c75f84b99160278418fc30ece4) | `df013f6f00b889c75f84b99160278418fc30ece4` |
 
-The v1.2.0 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
+The v1.3.0 FULL release retains 2,759 of the 3,160 PNG images from `assets/images/boxart/` of the pinned artwork repository. The 401 box backs are omitted from this source package and excluded from the build. The retained set contains 765 fronts, 722 3D boxes, 428 front cartridges, 429 3D cartridges and 415 logos. It builds RGBA16 sprites with the original level-3 compression and cart3d dithering, without quality reductions. The corresponding source archive includes these imported input files, original notices, checked-out submodule sources, and the build scripts. The source manifest records the release commit and submodule revisions. No commercial game ROMs are included.
 
 The project software license does not establish a separate redistribution license for third-party cover images, trademarks or logos. The artwork supplier's repository is publicly accessible and has the original software notice, but separate artwork-specific permissions have not been independently established. All marks and artwork remain subject to the rights of their respective owners. No endorsement or ownership is implied. Rights holders can contact the maintainers through the repository.
 
@@ -21,6 +21,21 @@ The project software license does not establish a separate redistribution licens
 Classic uses Firple Bold by negset. Atkinson uses an adaptation of Atkinson Hyperlegible Bold (Copyright 2020 Braille Institute of America, Inc.) with 59 additional glyphs from Firple, including menu symbols. The adapted font has the family name LNR Access. See the [Firple license](assets/fonts/Firple-LICENSE.txt), [Atkinson license](assets/fonts/Atkinson-LICENSE.txt) and [NOTICE](NOTICE). Both licenses are also included at the root of the SC64 ZIP.
 
 The source tree contains the original [Google Fonts Atkinson file](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) (Git blob `ca3f613847de62b8da83d2dab500ec391c8fe477`), the original Firple, the derived TTF and `assets/fonts/menu-latin.txt`. To regenerate the adaptation, use fontTools 4.61.1 and `python3 tools/build_menu_font.py`. Normal builds use the prepared TTF. The optional full Classic is the unmodified Firple-Bold.font64 asset from the v1.1.0 menu. The release checks its SHA-256 before packaging it as `Opcional/Classic-JP.font64`.
+
+## Reproduce v1.3.0
+
+Extract the [complete v1.3.0 source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-source.tar.gz) on Linux x86-64. The named archive includes the pinned dependencies, 2,759 source images and the DragonFS resources carried over from v1.2.0. The automated GitHub source snapshots omit some of these inputs. Use Bash, Python 3, GNU Make, dpkg, GCC/G++, libpng and zlib development headers. The [GCC 16.2.0 package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) must match `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. Upstream can replace this download.
+
+For reproducible symbol paths start with unused `/tmp/lnr-130b1` and `/tmp/lnr-130b1-sdk`. From the extracted source root run
+
+~~~bash
+bash tests/reproduce_130b1.sh /path/to/toolchain.deb
+sha256sum /tmp/lnr-130b1/srcbase/output/sc64menu.n64
+~~~
+
+Expected SHA-256 is `78f729970b0d1ffdfe5a9955139dd1b8db0df9ed98abc3d91156112a358f3b8b`. The internal label is frozen at `v1.3.0-beta.1-FULL`. Optionally supply the [previous stable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.2.0) extracted menu as the second argument to compare all 2,778 DragonFS entries. For a recursive checkout, restore `assets/images/boxart`, `ART_SOURCE_NOTICE.txt` and `filesystem` from the named v1.2.0 source first. The [release workflow](.github/workflows/release-n64ever-stable.yml) records every input hash and the complete host test commands.
+
+The [visual guide](GUIA-1.3.0.md#vistas) uses PC reference images made with the FULL fonts, sprites, interface drawing routines and example data. The [host preview](tests/shelf_preview.c) simulates graphics, controller ports and file lists. Real console timing is reported separately in [Build history](BUILD-VERSIONS.md#stable-130).
 
 ## Reproduce v1.2.0
 

@@ -1,3 +1,4 @@
+#include "ui_components/shelf.h"
 /**
  * @file menu.c
  * @brief Menu system implementation
@@ -138,6 +139,7 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
+    shelf_configure(&menu->settings);
     path_pop(path);
     bt_pre = get_ticks_ms();
 
@@ -393,6 +395,7 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             sound_checkpoint();
             actions_update(menu);
+            shelf_configure(&menu->settings);
 
             view_t *view = menu_get_view(menu->mode);
             if (view && view->show) {

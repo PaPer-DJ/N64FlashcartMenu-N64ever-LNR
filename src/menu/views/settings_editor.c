@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hub.h"
+#include "../ui_components/shelf.h"
 /* Cold, modal UI only. Keep the resident text budget down on a 4 MiB N64. */
 #if defined(__GNUC__) && defined(__mips__)
 #pragma GCC optimize ("Os")
@@ -20,7 +21,7 @@ typedef enum {
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_PAL, K_FAST,
-    K_AUDIO_STATS, K_EXT, K_TAGS
+    K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_FPS
 } key_t_lnr;
 typedef struct {
     const char *name, *value, *help;
@@ -33,6 +34,10 @@ typedef struct {
     char scratch[3][64];
 } rows_t;
 
+static const char *theme_name(int i) {
+    static const char *const names[THEME_COUNT]={"Modern","Classic","Premium","Retrowave"};
+    return names[(unsigned)i<THEME_COUNT ? i : 0];
+}
 static const int delays[] = {30,60,120,180,240,300,600,1200,1800,3600};
 #define COUNT(x) ((int)(sizeof(x)/sizeof((x)[0])))
 static const char *on_off(bool v) { return v ? UI("On","Sí") : UI("Off","No"); }
@@ -59,16 +64,23 @@ static const char *region_label(int r) {
 }
 /* Literal file names, never rdpq formatting commands. Both fonts have Latin-1. */
 void hub_literal(char *out, int capacity, const char *src) {
+    if(capacity<=0) return;
     int k=0;
-    for (const unsigned char *p=(const unsigned char*)src; p && *p && k+2<capacity;) {
+    for (const unsigned char *p=(const unsigned char*)src; p && *p && k+1<capacity;) {
         unsigned c=*p++;
-        if (c<128) out[k++]=(c<32 || c==127 || c=='$' || c=='^') ? '_' : c;
-        else if ((c==0xc2 || c==0xc3) && (*p&0xc0)==0x80) {
-            out[k++]=c; out[k++]=*p++;
-        } else {
-            while ((*p&0xc0)==0x80) p++;
+        if(c<128) { out[k++]=(c<32 || c==127 || c=='$' || c=='^') ? '_' : c; continue; }
+        /* Preserve complete UTF-8 characters, including Japanese names with
+           the optional font. Reject overlongs, surrogates and malformed tails. */
+        int tails=(c>=0xc2 && c<=0xdf)?1:(c>=0xe0 && c<=0xef)?2:0;
+        if(!tails || (*p&0xc0)!=0x80 || (tails==2 && (p[1]&0xc0)!=0x80) ||
+           (c==0xe0 && *p<0xa0) || (c==0xed && *p>=0xa0)) {
+            while((*p&0xc0)==0x80) p++;
             out[k++]='?';
+            continue;
         }
+        if(k+tails+1>=capacity) break;
+        out[k++]=c;
+        while(tails-->0) out[k++]=*p++;
     }
     out[k]=0;
 }
@@ -127,6 +139,16 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         GO(H_START,start,s->screensaver_mode ? time : on_off(false),UI("Set the logo and idle time.","Elige el logo y el tiempo de inactividad."),4);
         GO(H_FILES,files,NULL,UI("Choose what appears in the browser.","Decide qué se muestra en el explorador."),5);
         GO(H_SYSTEM,sys,NULL,UI("Hardware, credits and maintenance.","Consola, accesorios, créditos y mantenimiento."),6);
+        GO(H_DISPLAY,UI("Screen and theme","Pantalla y tema"),theme_name(s->theme),UI("Theme, indicators and safe area.","Tema, indicadores y márgenes."),2);
+        break;
+    case H_DISPLAY:
+        a->title=UI("Screen and theme","Pantalla y tema");
+        OPT(K_THEME,UI("Theme","Tema"),theme_name(s->theme),UI("Gallery and file browser.","Galería y explorador de archivos."));
+        OPT(K_HARDWARE,UI("Hardware indicators","Indicadores de hardware"),on_off(s->show_hardware),UI("RAM, controllers and accessories.","Memoria, mandos y accesorios."));
+        OPT(K_AUDIO_ICON,UI("Audio indicators","Indicadores de audio"),on_off(s->show_audio),UI("Music and sound effects.","Música y efectos de sonido."));
+        OPT(K_FPS,UI("Menu FPS","FPS del menú"),on_off(s->show_fps),UI("Menu frame rate only.","Solo durante la navegación por el menú."));
+        snprintf(a->scratch[2],64,"%u x %u",s->margin_x,s->margin_y);
+        GO(H_CRT,UI("CRT calibration","Calibración CRT"),a->scratch[2],UI("Adjust the visible frame.","Ajusta el marco a tu pantalla."),0);
         break;
     case H_OPTIONS:
         a->section=game; a->title=UI("Game options","Opciones del juego");
@@ -325,6 +347,10 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     hub_cmd_t result=HC_NONE;
     if(local && !target) return HC_NONE;
     switch(k) {
+    case K_THEME: s->theme=(s->theme+THEME_COUNT+d)%THEME_COUNT; break;
+    case K_HARDWARE: s->show_hardware=!s->show_hardware; break;
+    case K_AUDIO_ICON: s->show_audio=!s->show_audio; break;
+    case K_FPS: s->show_fps=!s->show_fps; break;
     case K_LANGUAGE: settings_toggle_language(s); return HC_UI;
     case K_FONT:
         toggle_font(m,NULL);
@@ -498,6 +524,28 @@ static hub_cmd_t confirm_input(hub_t *h, menu_t *m) {
 hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) {
     if(h->confirm) return confirm_input(h,m);
     int p=h->page;
+    if(p==H_CRT) {
+        if(m->actions.enter || m->actions.back || m->actions.options) {
+            if(m->actions.enter) {
+                m->settings.margin_x=h->crt_x;
+                m->settings.margin_y=h->crt_y;
+                settings_save(&m->settings);
+            }
+            h->page=H_DISPLAY;
+            sound_play_effect(m->actions.enter?SFX_ENTER:SFX_EXIT);
+            return m->actions.options ? HC_CLOSE : HC_NONE;
+        }
+        if(m->actions.settings) { h->crt_x=CRT_X_BASE; h->crt_y=CRT_Y_BASE; }
+        else {
+            int dx=m->actions.go_right-m->actions.go_left;
+            int dy=m->actions.go_down-m->actions.go_up;
+            if(!dx && !dy) return HC_NONE;
+            h->crt_x=crt_limit(h->crt_x+dx,CRT_X_MIN,CRT_X_MAX,h->crt_x);
+            h->crt_y=crt_limit(h->crt_y+dy,CRT_Y_MIN,CRT_Y_MAX,h->crt_y);
+        }
+        sound_play_effect(SFX_CURSOR);
+        return HC_NONE;
+    }
     if(m->actions.back || m->actions.options) {
         h->error[0]=0;
         save_music(h,m);
@@ -535,6 +583,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     int cmd=q.cmd;
     if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r;
     if(q.page) {
+        if(q.page==H_CRT) { h->crt_x=m->settings.margin_x; h->crt_y=m->settings.margin_y; }
         h->page=q.page;
         sound_play_effect(SFX_ENTER);
         return HC_NONE;
@@ -764,6 +813,30 @@ static void show_art(hub_t *h,settings_t *s) {
     }
 }
 void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *art) {
+    if(h->page==H_CRT) {
+        int x=h->crt_x,y=h->crt_y;
+        box(0,0,640,480,C(0,0,0));
+        box(x,y,640-2*x,480-2*y,C(111,222,255));
+        box(x+2,y+2,636-2*x,476-2*y,NAVY);
+        for(int i=1;i<8;i++) box(x+(640-2*x)*i/8,y+2,1,476-2*y,LINE);
+        for(int i=1;i<6;i++) box(x+2,y+(480-2*y)*i/6,636-2*x,1,LINE);
+        for(int i=0;i<2;i++) for(int j=0;j<2;j++) {
+            box(i?620-x:x,j?477-y:y,20,3,GOLD);
+            box(i?637-x:x,j?460-y:y,3,20,GOLD);
+        }
+        box(71,136,498,208,NAVY);
+        char buf[64];
+        center(80,158,480,STL_YELLOW,UI("CRT calibration","Calibración CRT"));
+        center(80,190,480,STL_DEFAULT,UI("Keep all four corners visible.","Deja visibles las cuatro esquinas."));
+        snprintf(buf,sizeof(buf),"X  %d px        Y  %d px",x,y);
+        center(80,227,480,STL_BLUE,buf);
+        snprintf(buf,sizeof(buf),"%d x %d px",640-2*x,480-2*y);
+        center(80,253,480,STL_YELLOW,buf);
+        center(80,289,480,STL_DEFAULT,UI("Left / Right    Horizontal","Izq. / Der.    Horizontal"));
+        center(80,315,480,STL_DEFAULT,UI("Up / Down    Vertical","Arriba / Abajo    Vertical"));
+        center(60,395,520,STL_DEFAULT,UI("A Save     B Cancel     START Defaults","A Guardar     B Cancelar     START Restaurar"));
+        return;
+    }
     rows_t a;
     if(h->page==H_COLLECTION && h->favorite_count<0) count_favorites(h,m);
     rows_build(&a,h,m,ctx);
@@ -774,6 +847,7 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     draw_tabs(h,ctx,&a);
     ui_components_dialog_draw(560,324);
     box(40,78,560,324,NAVY);
+    if(m->settings.show_fps) shelf_rate(VISIBLE_AREA_X1-83,415);
     if(h->confirm) { show_confirm(h,m); return; }
     if(!a.count) return;
     bool images=p==H_ART || p==H_LOCAL;

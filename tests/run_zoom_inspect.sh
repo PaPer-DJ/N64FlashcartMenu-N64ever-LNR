@@ -74,6 +74,7 @@ cc "${flags[@]}" -idirafter libdragon/include tests/inspect_card_test.c src/menu
 "$tmp/card" "$tmp/classic" Classic
 "$tmp/card" "$tmp/atkinson" Atkinson
 
+if [ -n "${SHELF_DIR:-}" ]; then bash tests/shelf_frames.sh "$tmp"; fi
 # Optional CPU reference images. No framebuffer or N64 hardware access.
 if [ -n "${PREVIEW_DIR:-}" ]; then
     mkdir -p "$PREVIEW_DIR"

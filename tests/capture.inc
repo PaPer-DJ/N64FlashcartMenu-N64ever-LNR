@@ -8,7 +8,7 @@ static void pix(int x, int y, unsigned col, int alpha) {
     }
 }
 static void raster(int x,int y,int r,int b,int u,int v,int w,int h,int style,const uint8_t *spr) {
-    unsigned ink=style==STL_YELLOW?0xffff70:style==STL_BLUE?0x70bcff:style==STL_KEY_INK?0x0f192d:0xffffff;
+    unsigned ink=style==STL_YELLOW?0xffff70:style==STL_BLUE?0x70bcff:style==STL_KEY_INK?0x0f192d:style==STL_RED?0xff4040:style==STL_GREEN?0x60ff84:style==STL_GRAY?0xa0a0a0:0xffffff;
     for(int j=y;j<b;++j)for(int i=x;i<r;++i){
         int sx=u+((2*(i-x)+1)*w)/(2*(r-x)), sy=v+((2*(j-y)+1)*h)/(2*(b-y));
         unsigned s=spr[8+sy*u16(spr)+sx];

@@ -1,0 +1,71 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+#include <assert.h>
+enum { ROM_OK, ENTRY_TYPE_ROM, GRID_IMAGE_BOX_FRONT, GRID_IMAGE_BOX_3D };
+typedef struct { int type; char *name; } entry_t;
+typedef struct { char *buffer; } surface_t;
+typedef struct { char game_code[5], title[21]; } rom_info_t;
+typedef struct {struct {entry_t *entry;int selected;char *directory;} browser;struct {int image_view_grid,image_region_default;} settings;}menu_t;
+typedef char path_t;
+static struct { int index,step,variant; uint32_t since; char code[5],title[21];surface_t image;int type;} preview={.index=-1};
+static bool b_hold,pop_multi,ready=true,failure;
+static int headers,settings,decodes,checkpoints;
+static uint32_t now;
+static struct {int focus;} work;
+static char code[5]="NGEE";
+#define get_ticks_ms() now
+#define sound_before_art() ready
+#define path_clone_push(dir,n) (n)
+#define rom_info_free_meta(i) ((void)0)
+#define path_free(p) ((void)0)
+#define grid_image_valid(v) ((v)>=0)
+#define ui_components_boxart_view_to_type(v) (v)
+#define rspq_wait() ((void)0)
+#define ui_components_boxart_forget_focus() ((void)0)
+#define view_grid_preview_work() (&work)
+#define sound_checkpoint() (++checkpoints)
+static int rom_info_load_quick(char *name,rom_info_t *info) {
+    headers++; assert(name);
+    strcpy(info->game_code,code);strcpy(info->title,"Test ^ $");
+    return ROM_OK;
+}
+static void rom_config_get_art(char *name,int8_t *views,int8_t *region) {
+    assert(name && views[0]==-1 && !*region);
+    settings++;
+}
+static bool ui_components_boxart_load_baked(char *id,int type,int *focus,surface_t *image) {
+    decodes++;
+    assert(type==GRID_IMAGE_BOX_FRONT && focus==&work.focus);
+    if(failure||strcmp(id,"NGEE")) return false;
+    image->buffer=code;
+    return true;
+}
+#include "previewstep.inc"
+int main(void) {
+    entry_t entry={ENTRY_TYPE_ROM,"Test.z64"};
+    menu_t m={.browser={&entry,0,"/"},.settings={GRID_IMAGE_BOX_FRONT,3}};
+    for(int i=0;i<80;i++){m.browser.selected=i;now+=150;preview_step(&m);}
+    assert(!headers&&!decodes);
+    now=UINT32_MAX-100;m.browser.selected++;preview_step(&m);
+    now+=239;preview_step(&m);assert(!headers);
+    now++;ready=false;preview_step(&m);ready=true;b_hold=true;preview_step(&m);
+    b_hold=false;pop_multi=true;preview_step(&m);assert(!headers);
+    pop_multi=false;preview_step(&m);assert(headers==1&&!settings&&!decodes);
+    assert(!strpbrk(preview.title,"$^"));
+    preview_step(&m);assert(settings==1&&!decodes);
+    preview_step(&m);assert(!preview.image.buffer && decodes==1);
+    preview_step(&m);assert(preview.image.buffer && decodes==2 && checkpoints==4);
+    for(int i=0;i<300;i++)preview_step(&m);
+    assert(headers==1 && decodes==2);
+    m.browser.selected++;entry.type=0;preview_step(&m);now+=500;preview_step(&m);
+    assert(!preview.image.buffer && !preview.title[0] && headers==1);
+    entry.type=ENTRY_TYPE_ROM;failure=true;m.browser.selected++;preview_step(&m);now+=500;
+    for(int i=0;i<300;i++)preview_step(&m);
+    assert(!preview.image.buffer && decodes==7 && settings==2 && headers==2);
+    strcpy(code,"NG$E");m.browser.selected++;preview_step(&m);now+=500;
+    for(int i=0;i<300;i++)preview_step(&m);
+    assert(decodes==7 && headers==3 && settings==2);
+    puts("Files preview OK. 80 fast moves, 240 ms debounce, unsigned wrap, audio deferral, B/range, header, override, Japan fallback, folder, bad code and no repeated lookup for missing artwork.");
+}

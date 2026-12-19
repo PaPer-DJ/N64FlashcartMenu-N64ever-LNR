@@ -1,8 +1,20 @@
 # Changelog — N64ever-LNR
 
+## v1.3.0 · Cuatro temas y Archivos / Four themes and Files · 2026-12-19
+
+**Estable · SummerCart64 FULL** · [Guía / Guide](GUIA-1.3.0.md) · [Novedades / Release notes](RELEASE-NOTES.md) · [Pruebas / Checks](BUILD-VERSIONS.md#stable-130)
+
+- Modern de serie, Classic, Premium y Retrowave en Favoritos, bibliotecas y Archivos. Galería de 5 × 3 en Pequeño con cualquier formato y títulos opcionales.
+- Pantalla y tema reúne los ajustes nuevos. Memoria 4M/8M, puertos y accesorios, música y efectos, FPS opcionales y calibración CRT con punto de partida 16 × 12.
+- Archivos cierra el recorrido circular de pestañas. Muestra once filas y una vista lateral que espera 240 ms y cede prioridad al audio. + Biblioteca permanece accesible.
+- A Ver, START Jugar, B Mover con una pulsación en orden manual y B para cambiar el favorito en bibliotecas. En Archivos, B sube y mantener B cambia la estrella.
+- PaPer-DJ ha validado en consola los dos Paks. Mismo binario que v1.3.0-beta.1-FULL. El conversor y los 2.778 recursos de DragonFS se conservan respecto a la v1.2.0.
+
+**English.** Four gallery and Files themes, CRT adjustment, separate status indicators and an optional menu FPS meter. Files has its own tab and deferred N64 previews. Tap B to reorder manual Favorites or toggle a library star. The original hardware-tested menu and Windows converter are byte-identical to their test builds.
+
 ## v1.2.0 · Música y nueva navegación / Music and navigation · 2026-12-18
 
-**Estable · SummerCart64 FULL** · [Guía / Guide](GUIA-1.2.0.md) · [Novedades / Release notes](RELEASE-NOTES.md) · [Pruebas / Checks](BUILD-VERSIONS.md#stable-120)
+**Estable · SummerCart64 FULL** · [Guía / Guide](GUIA-1.2.0.md) · [Novedades / Release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.2.0) · [Pruebas / Checks](BUILD-VERSIONS.md#stable-120)
 
 - Dos temas originales en bucle, Andén de neón y Órbita 64. Reproducción externa MP3 y WAV64, listas mixtas, volumen y selección persistentes. LNR Music para Windows x64 incluido y por separado.
 - Panel Z contextual, tres vistas de arte configurables, seis grupos de ajustes y confirmaciones con Cancelar preseleccionado.
@@ -14,7 +26,7 @@
 
 ## v1.1.2 · La ficha de juego / Inspect (2026-12-17)
 
-**Stable · SummerCart64 FULL.** [Español / English](RELEASE-NOTES.md) · [Guía](GUIA-1.1.2.md) · [Checks](BUILD-VERSIONS.md#stable-112)
+**Stable · SummerCart64 FULL.** [Español / English](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.1.2) · [Guía](GUIA-1.1.2.md) · [Checks](BUILD-VERSIONS.md#stable-112)
 
 - Show one centered title, scaling the existing font by 1.25 when space allows. Preserve the 272 × 296 picture area, border, zoom, footer, original images and menu fonts.
 - Keep the selected gallery image for the first 500 ms when available. Switch to the configured Inspect view once ready. Game changes, back, launch and options cancel the timer. Existing prefetch and image loading policies stay in place.

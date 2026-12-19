@@ -10,13 +10,11 @@
 #define WELCOME_LANGUAGE "A: Language / Idioma"
 #define WELCOME_NEW WELCOME_TITLE \
     "^02Añade tu primer favorito^00\n" \
-    "Pulsa Z para abrir el explorador.\n" \
-    "Abre la carpeta de tus juegos con A.\n" \
+    "Pulsa Z y abre la carpeta de juegos con A.\n" \
     "Elige un juego y mantén pulsado B para añadirlo.\n" \
     "Pulsa START para volver a Favoritos.\n\n" \
     "^01Add your first favorite^00\n" \
-    "Press Z to open the file browser.\n" \
-    "Press A to open your games folder.\n" \
+    "Press Z, then open your games folder with A.\n" \
     "Highlight a game and hold B to add it.\n" \
     "Press START to return to Favorites." WELCOME_THANKS
 #define WELCOME_FOLDER WELCOME_TITLE \

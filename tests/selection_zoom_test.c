@@ -13,7 +13,13 @@
 
 typedef struct { settings_t settings; } menu_t;
 bool file_exists(char *path) { return !access(path, F_OK); }
-static int sel_fav, move_tick, grid_hue, cap;
+int ui_margin_x=16,ui_margin_y=12;
+static int grid_tab;
+#define LIBRARY_ITEMS_MAX 1024
+static uint8_t library_mark[256];
+#define shelf_icon(...) ((void)0)
+#define ui_components_box_draw(...) ((void)0)
+static int sel_fav, move_tick, cap;
 static int fav_indices[2] = {0, 1};
 static struct { bool is_disk; } fav_entry_cache[2];
 typedef int component_boxart_t;
@@ -31,14 +37,14 @@ static int caption_box_h(int n) { return 17*n; }
 static bool has_art, selected;
 static int x0_, y0_, x1_, y1_, glow, captions, blits, placeholders;
 #define RGBA32(r,g,b,a) 0
-static void draw_glow_layer(int l,int t,int r,int b,int pad,int hue,int strength) {
-    (void)hue; (void)strength;
-    assert(l-pad>=GRID_X0 && t-pad>=GRID_Y0 && r+pad<=GRID_X1 && b+pad<=GRID_Y1);
-    ++glow;
-}
-static void ui_components_box_draw(int l,int t,int r,int b,int color) {
-    (void)color;
-    x0_=l; y0_=t; x1_=r; y1_=b;
+static void shelf_tile(int l,int t,int w,int h,bool focus,bool moving) {
+    (void)moving;
+    int pad=focus?3:0;
+    if(focus) {
+        assert(l-pad>=GRID_X0 && t-pad>=GRID_Y0 && l+w+pad<=GRID_X1 && t+h+pad<=GRID_Y1);
+        ++glow;
+    }
+    x0_=l; y0_=t; x1_=l+w; y1_=t+h;
 }
 static bool ui_components_boxart_blit(component_boxart_t *b,int x,int y,int w,int h,bool zoom) {
     (void)b;
@@ -64,10 +70,14 @@ static void check_prefs(const char *path, settings_t *s) {
            s->use_legacy_font && s->screensaver_mode==SCREENSAVER_ON &&
            s->screensaver_timeout_sec==60 && !s->bgm_enabled);
     assert(!strcmp(grid_image_name(2),"3D Box"));
+    assert(s->theme==THEME_MODERN && s->margin_x==16 && s->margin_y==12 && !s->show_fps && s->show_audio && s->show_hardware);
+    s->theme=THEME_RETROWAVE;s->show_fps=true;s->show_audio=false;s->show_hardware=false;
+    s->margin_x=31;s->margin_y=23;
     settings_toggle_language(s);
     assert(ui_spanish && !strcmp(grid_image_name(2),"Caja 3D"));
     settings_load(s);
     assert(ui_spanish);
+    assert(s->theme==THEME_RETROWAVE && s->margin_x==31 && s->margin_y==23 && s->show_fps && !s->show_audio && !s->show_hardware);
     s->soundfx_enabled=s->splash_enabled=s->use_legacy_font=s->first_run=false;
     s->screensaver_timeout_sec=180;
     settings_save(s);settings_load(s);
@@ -157,7 +167,7 @@ int main(int argc,char **argv) {
         move_tick=mode==2?8:0;
         glow=blits=captions=placeholders=0;
         draw_tile(!selected,l,t,w,h,z,f,mode!=0);
-        assert(glow==2*selected && blits==1 && captions==(cap||!has_art) && placeholders==!has_art);
+        assert(glow==selected && blits==1 && captions==(cap||!has_art) && placeholders==!has_art);
         assert(x1_-x0_==w+extra*2 && y1_-y0_==h+extra*2);
         if(!selected) assert(x0_==l && y0_==t);
         if(pos==4 && !mode) assert(x0_==l-extra && y0_==t-extra);

@@ -8,6 +8,7 @@
 #define SETTINGS_H__
 
 #include "ui_language.h"
+#include <stdint.h>
 
 /* Keep the beta 1-3 INI values. The UI order is independent of these IDs. */
 typedef enum { BGM_ORBIT=0, BGM_ORDER=1, BGM_SHUFFLE=2, BGM_SINGLE=3, BGM_NEON=4 } bgm_source_t;
@@ -170,6 +171,10 @@ typedef struct {
     /** @brief Show file size in the Files browser */
     bool show_file_size;
 
+    /* Independent of the selected typeface and grid zoom. */
+    uint8_t theme, margin_x, margin_y;
+    bool show_hardware, show_audio, show_fps;
+
     /** @brief Idle screensaver mode on the games grid (Off / Drift / Spotlight). */
     screensaver_mode_t screensaver_mode;
 
@@ -218,6 +223,12 @@ typedef struct {
 
 } settings_t;
 
+
+enum { THEME_MODERN, THEME_CLASSIC, THEME_PREMIUM, THEME_RETROWAVE, THEME_COUNT };
+enum { CRT_X_MIN=8, CRT_X_MAX=32, CRT_X_BASE=16, CRT_Y_MIN=6, CRT_Y_MAX=24, CRT_Y_BASE=12 };
+static inline int crt_limit(int v,int lo,int hi,int fallback) {
+    return v>=lo && v<=hi ? v : fallback;
+}
 
 /** @brief Init settings path */
 void settings_init (char *path);

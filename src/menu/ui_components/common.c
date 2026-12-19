@@ -12,6 +12,7 @@
 #include "../fonts.h"
 #include "constants.h"
 #include "button_bar.h"
+#include "shelf.h"
 
 /* Native 1-bit glyphs sampled from the approved white LNR wordmark.
    The original 242x78 artwork stays in ROM, including all its scanlines.
@@ -730,8 +731,10 @@ void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const 
     static key_bar_t bar;
     static const char *last[KEY_COUNT];
     const char *labels[KEY_COUNT] = {a, b, s, c, r};
-    if (bar.revision != fonts_revision() || memcmp(last, labels, sizeof(last))) {
+    static int last_margin;
+    if (last_margin != VISIBLE_AREA_X0 || bar.revision != fonts_revision() || memcmp(last, labels, sizeof(last))) {
         memcpy(last, labels, sizeof(last));
+        last_margin = VISIBLE_AREA_X0;
         key_bar_layout(&bar, labels, fonts_revision());
     }
     if (!bar.count) return;
@@ -755,7 +758,11 @@ void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const 
         rdpq_text_printn(&(rdpq_textparms_t){.style_id = style}, bar.font,
                          h->x + h->key_dx, y + h->key_dy, h->label, 1);
         int x = h->x + KEY_D + KEY_GAP;
-        if (h->clipped) {
+        size_t len=key=='B'?strlen(h->label+3):0;
+        if(!h->clipped && len>=2 && !strcmp(h->label+3+len-2," *")) {
+            rdpq_text_printn(NULL, bar.font, x-h->left, y+bar.baseline, h->label+3, len-2);
+            shelf_icon(GL_STAR,x+h->width-14,y+4,RGBA32(255,215,58,255));
+        } else if (h->clipped) {
             rdpq_set_scissor(x, y, x + h->width, y + KEY_D);
             rdpq_text_print(&(rdpq_textparms_t){.width=h->width, .wrap=WRAP_ELLIPSES},
                             bar.font, x, y + bar.baseline, h->label + 3);

@@ -86,7 +86,11 @@ void bookkeeping_save_history(bookkeeping_t *history);
  *
  * @param history Pointer to the bookkeeping structure to save.
  */
-void bookkeeping_save_favorites(bookkeeping_t *history);
+bool bookkeeping_save_favorites(bookkeeping_t *history);
+
+/** Toggle a pinned library item. The caller supplies its current index in
+ * Favorites or -1. Never evict another favorite, even on a full list. */
+bool bookkeeping_library_toggle(bookkeeping_t *book, const bookkeeping_item_t *item, int index);
 
 /**
  * @brief Add a ROM to the history.

@@ -90,7 +90,7 @@ static int press(buttons_t b) {
     hub_context_t ctx=grid_actions();
     int cmd=hub_input(&h,&m,&ctx,&path);
     m.actions=(buttons_t){0};
-    count();
+    if(h.page!=H_CRT) count();
     return cmd;
 }
 #define HIT(which) press((buttons_t){.which=true})
@@ -102,7 +102,7 @@ int main(void) {
     assert(!strpbrk(h.title,"^$\n") && count()==5 && HIT(settings)==HC_PLAY);
     HIT(go_down);assert(HIT(enter)==HC_INSPECT);
     HIT(tab_next);assert(h.page==H_COLLECTION && count()==6);
-    HIT(tab_next);assert(h.page==H_SETTINGS && count()==6);
+    HIT(tab_next);assert(h.page==H_SETTINGS && count()==7);
     HIT(go_down);HIT(go_down);HIT(enter);
     assert(h.page==H_AUDIO && count()==3);
     for(int i=0;i<2;i++) {
@@ -142,6 +142,25 @@ int main(void) {
     HIT(go_left);HIT(go_up);HIT(enter);assert(h.page==H_LANG);
     HIT(enter);assert(ui_spanish);
     HIT(go_down);HIT(enter);assert(classic);
+    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==5);
+    m.settings.margin_x=16; m.settings.margin_y=12;
+    for(int i=1;i<=4;i++) { HIT(go_right); assert(m.settings.theme==i%4); }
+    HIT(go_left);assert(m.settings.theme==THEME_RETROWAVE);
+    HIT(go_down);HIT(enter);assert(m.settings.show_hardware);
+    HIT(go_down);HIT(enter);assert(m.settings.show_audio);
+    HIT(go_down);HIT(enter);assert(m.settings.show_fps);
+    HIT(go_down);HIT(enter);assert(h.page==H_CRT);
+    before=saved;
+    for(int i=0;i<64;i++){ HIT(go_left); HIT(go_down); }
+    assert(h.crt_x==8 && h.crt_y==24);
+    HIT(back);assert(m.settings.margin_x==16 && m.settings.margin_y==12 && saved==before);
+    HIT(enter);
+    for(int i=0;i<64;i++){ HIT(go_right); HIT(go_up); }
+    assert(h.crt_x==32 && h.crt_y==6);
+    HIT(settings);assert(h.crt_x==16 && h.crt_y==12);
+    HIT(go_right);HIT(go_down);HIT(enter);
+    assert(saved==before+1 && m.settings.margin_x==17 && m.settings.margin_y==13);
+    puts("Theme wrapping, indicators, CRT bounds, accept / cancel / reset OK.");
     HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_SYSTEM);
     ticks=UINT32_MAX-400;
     HIT(go_down);HIT(enter);assert(h.confirm==HC_PAL && pal60);

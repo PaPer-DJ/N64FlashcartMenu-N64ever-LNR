@@ -15,6 +15,9 @@ bool ui_spanish;
 #include "game_metadata_db.h"
 #include "game_catalog_es.h"
 #include "ui_components/constants.h"
+/* Recheck the narrowest supported CRT geometry with the real fonts. */
+#define ui_margin_x 32
+#define ui_margin_y 24
 #include "geometry.inc"
 #include "cover_cache.h"
 typedef struct { int hslices; } sprite_t;
@@ -122,6 +125,12 @@ static int height(const char *d,int w,int *count) {
 static void test_footer(const char *name) {
     const char *bars[][5]={
         {"A: Inspect","B: Move (hold)","S: Launch","C: Page","Z: Menu"},
+        {"A: Ver","B: Añadir *","S: Jugar","C: Pág.","Z: Menú"},
+        {"A: Ver","B: Quitar *","S: Jugar","C: Pág.","Z: Menú"},
+        {"A: Ver","B: Mover","S: Jugar","C: Pág.","Z: Menú"},
+        {"A: Colocar","B: Colocar","S: Colocar",NULL,"R: Quitar (mant.)"},
+        {"A: Jugar","B: Volver","S: Jugar","C: Avanzar","Z: Menú"},
+        {"A: Abrir","B: Volver","S: Galería","C: Pág.","Z: Menú"},
         {"A: Inspect",NULL,"S: Launch","C: A-Z","Z: Menu"},
         {"A: Done","B: Done","S: Done",NULL,"R: Unfav (hold)"},
         {"A: Launch","B: Back",NULL,"C: Scroll","Z: Menu"},
@@ -190,7 +199,7 @@ static void test_footer(const char *name) {
         "S: Launch your selected item","C: Go to the previous page","Z: Go to the settings menu"};
     key_bar_layout(&row,huge,42);
     assert(row.hints[4].clipped && row.hints[4].x+KEY_D+KEY_GAP+row.hints[4].width<=edge);
-    printf("%s footer: A/B gap %dpx, minimum gap %dpx over 21 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
+    printf("%s footer: A/B gap %dpx, minimum gap %dpx over 27 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
             name,first_gap,min_gap);
 }
 /* Run the actual popup renderer with each resident face. Check
@@ -293,7 +302,7 @@ static void test_welcome(void) {
             assert(p->x0+c.x+g->xoff>=0 && p->x0+c.x+g->xoff2<=w);
             if(i<2) {
                 int y=VISIBLE_AREA_Y0+TEXT_MARGIN_VERTICAL+TEXT_OFFSET_VERTICAL+p->y0+c.y;
-                assert(y+g->yoff>=VISIBLE_AREA_Y0+TAB_HEIGHT && y+g->yoff2<LAYOUT_ACTIONS_SEPARATOR_Y);
+                assert(y+g->yoff>=SHELF_TOP && y+g->yoff2<LAYOUT_ACTIONS_SEPARATOR_Y);
             }
         }
         printf("Welcome %d: %d lines, %.0f x %.0f pixels, accents OK\n",i,lines,
