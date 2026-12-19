@@ -1,33 +1,37 @@
 N64ever-LNR  ·  PaPer-DJ / LaNaveRETRO  ·  SummerCart64
-v1.3.1-beta.1-FULL   ·   BETA PÚBLICA / PUBLIC PRE-RELEASE   ·   19/12/2026
+v1.3.1-beta.2-FULL   ·   BETA PÚBLICA / PUBLIC PRE-RELEASE   ·   19/12/2026
 
 ES
-Usa el mismo sc64menu.n64 con Jumper Pak (4 MB) y Expansion Pak (8 MB).
+El mismo sc64menu.n64 sirve para Jumper Pak (4 MB) y Expansion Pak (8 MB).
 Pendiente de pruebas en consola. La v1.3.0 sigue siendo la estable.
 
-1. Apaga la consola. Guarda el menú anterior, la carpeta menu y las partidas.
+1. Apaga la N64. Guarda el menú anterior, la carpeta menu y las partidas.
 2. Descomprime en el PC. Copia solo sc64menu.n64 a la raíz de la microSD.
-3. LNR importa /menu/config.ini una vez y guarda en /menu/config-lnr.ini.
-   Conserva el original. Favoritos, historial y bibliotecas siguen compartidos.
-4. Pulsa Z en una biblioteca para desfijarla o en un TXT para gestionarlo.
-   Los tamaños aparecen de entrada. Puedes ocultarlos en Archivos y partidas.
-5. En Calibración CRT mueve con la cruceta y ajusta tamaño con C.
-   A guarda, B cancela y START recupera el centro y los márgenes de 16 x 12.
-6. Lanza una ROM y revisa la imagen, la fecha y los mandos con sus accesorios.
-7. Apaga antes de cambiar de Pak o de recuperar el menú anterior.
-
-Consulta GUIA-1.3.1-beta.1.md y la carpeta screenshots/v1.3.1-beta.1.
-El conversor para Windows se usa en el PC. Se incluye también por separado.
+3. Pulsa Z en un juego. Usa L/R para ir a Ajustes, Pantalla y tema, Salida de vídeo.
+4. Prueba otro modo con A. Pulsa START una vez antes de que pasen 5 segundos
+   para guardarlo. B o Z cancelan. Si no ves nada, espera sin pulsar botones.
+5. Compara original, suavizado y progresivo. PAL60 solo aparece en consolas PAL.
+   Juegos y emuladores eligen su propia salida. Prueba L/R con ambas fuentes.
+6. Si una nueva pantalla no admite el modo guardado, apaga la consola y guarda
+   una copia de /menu/config-lnr.ini. En [menu] pon force_progressive_scan,
+   smooth_interlaced y pal60 a false. Conserva todos los demás ajustes.
+7. Apaga la consola antes de cambiar de Pak o de restaurar el menú anterior.
 
 EN
-Public beta for both memory configurations. Console testing is pending.
-Power off. Back up the previous menu, the menu folder and all saves.
-Extract on a PC. Copy only sc64menu.n64 to the SD root.
-LNR imports /menu/config.ini once and stores its own /menu/config-lnr.ini.
-Favorites, history and libraries remain shared. Check Z actions, file sizes,
-CRT movement and size, settings after reboot and the new game launch view.
-Power off before changing Paks or restoring the previous menu.
-See GUIA-1.3.1-beta.1.md for the English guide and test checklist.
+Public hardware test for both Paks. Stable v1.3.0 remains available.
+Power off and back up your menu, menu folder and saves. Copy only sc64menu.n64
+to the SD root. Press Z on a game and use L/R to open Settings, Screen and
+theme, Video output. Test with A and press START once within 5 seconds to save.
+B, Z or timeout restores the previous signal. If the screen goes blank, wait.
+Check original, smoothed and progressive video, PAL60 on PAL only and both
+fonts. Games control their own video. If a previously saved mode fails, power
+off, back up /menu/config-lnr.ini and set force_progressive_scan,
+smooth_interlaced and pal60 to false in [menu]. Power off before swapping Paks.
+
+Guía con capturas / Illustrated guide       GUIA-1.3.1-beta.2.md
+Bibliotecas, carga y CRT / Previous work    GUIA-1.3.1-beta.1.md
+Configuración / Settings                   /menu/config-lnr.ini
+Conversor opcional / Optional converter    Conversor-Windows/LNR-Music.exe
 
 sc64menu.n64  SHA-256
-1e1745c1c2cdf67f43d5f067408c8556c120c429f8d0230939d19089c908f0d5
+1396574bba16e6f747287c1a5ef677cb6c783797f76b2fc91d25de1beb5f8ce9

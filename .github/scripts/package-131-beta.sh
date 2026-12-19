@@ -8,7 +8,7 @@ dist="$RUNNER_TEMP/dist"
 name="N64ever-LNR-$LNR_VERSION"
 mkdir "$dist" "$release"
 echo "$ROM_SHA  $rom" | sha256sum -c -
-test "$(stat -c %s "$rom")" = 45826048
+test "$(stat -c %s "$rom")" = 45842432
 grep -Fx "Release commit: $GITHUB_SHA" BUILD-SOURCE.txt
 grep -Fx "Menu SHA256: $ROM_SHA" BUILD-SOURCE.txt
 
@@ -18,6 +18,9 @@ tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./buil
     -czf "$release/$name-source.tar.gz" .
 tar -tzf "$release/$name-source.tar.gz" > "$RUNNER_TEMP/files.txt"
 for path in src/menu/ui_components/shelf.c src/menu/ui_components/shelf.h src/menu/ui_components/brand.inc \
+    src/menu/video_output.h tests/host/video_mock.h tests/reproduce_131b2.sh tests/verify_131b2.py \
+    tests/video/frames.sh tests/video/panel.c tests/video/raster.c GUIA-1.3.1-beta.2.md \
+    screenshots/v1.3.1-beta.2/prueba.png screenshots/v1.3.1-beta.2/prueba-en.png \
     src/menu/lnr_store.h src/menu/views/load_panel.h tests/config_lnr_test.c tests/run_131b1.sh \
     tests/reproduce_131b1.sh tests/verify_131b1.py GUIA-1.3.1-beta.1.md \
     screenshots/v1.3.1-beta.1/carga.png screenshots/v1.3.1-beta.1/carga-3d.png \
@@ -43,6 +46,7 @@ for path in src/menu/ui_components/shelf.c src/menu/ui_components/shelf.h src/me
     ART_SOURCE_NOTICE.txt RELEASE-NOTES.md GUIA-1.2.0.md README.md; do
     grep -Fx "./$path" "$RUNNER_TEMP/files.txt"
 done
+test "$(grep -Ec '^\./screenshots/v1\.3\.1-beta\.2/[^/]+\.png$' "$RUNNER_TEMP/files.txt")" -eq 28
 test "$(grep -Ec '^\./assets/images/boxart/.*\.png$' "$RUNNER_TEMP/files.txt")" -eq 2759
 if grep -E '/back\.png$|/\.git(/|$)|^\./(build|output)(/|$)|^\./[^/]+\.n64$' "$RUNNER_TEMP/files.txt"; then
     echo 'Unexpected build or artwork files in source archive' >&2
@@ -66,7 +70,7 @@ zip -qr "$conv/Fuentes-LNR-Music.zip" LICENSE.md tools/lnr-music/{build.sh,engin
 )
 cp "$rom" "$dist/sc64menu.n64"
 cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md BUILD-VERSIONS.md \
-   LEEME.txt GUIA-1.2.0.md GUIA-1.3.0.md GUIA-1.3.1-beta.1.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
+   LEEME.txt GUIA-1.2.0.md GUIA-1.3.0.md GUIA-1.3.1-beta.1.md GUIA-1.3.1-beta.2.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
    assets/fonts/Atkinson-LICENSE.txt assets/fonts/Firple-LICENSE.txt "$dist/"
 mkdir "$dist/Opcional"
 cp "$RUNNER_TEMP/Classic-JP.font64" "$dist/Opcional/"
@@ -77,7 +81,7 @@ cp assets/fonts/*-LICENSE.txt "$dist/assets/fonts/"
 cp -R screenshots "$dist/"
 cp BUILD-SOURCE.txt "$dist/SOURCE_COMMIT.txt"
 cp "$RUNNER_TEMP/host-tests.txt" "$dist/HOST-TESTS.txt"
-printf 'N64ever-LNR %s public pre-release FULL SC64\nInternal version: v1.3.1-beta.1-FULL\nSource: %s\n' \
+printf 'N64ever-LNR %s public pre-release FULL SC64\nInternal version: v1.3.1-beta.2-FULL\nSource: %s\n' \
     "$LNR_VERSION" "$GITHUB_SHA" > "$dist/VERSION.txt"
 (
     cd "$dist"

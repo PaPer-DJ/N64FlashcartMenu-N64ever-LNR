@@ -19,6 +19,7 @@ static settings_t init = {
     .first_run = true,
     .pal60_enabled = false,
     .force_progressive_scan = false,
+    .smooth_interlaced = false,
     .show_protected_entries = false,
     .default_directory = "/",
     .disc_folder = "",
@@ -135,6 +136,8 @@ void settings_load (settings_t *settings) {
     settings->first_run = ini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled = ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
     settings->force_progressive_scan = ini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
+    settings->smooth_interlaced = !settings->force_progressive_scan &&
+        ini_get_bool(ini, "menu", "smooth_interlaced", init.smooth_interlaced);
     settings->show_protected_entries = ini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
     free(settings->default_directory);
     settings->default_directory = strdup(ini_get_string(ini, "menu", "default_directory", init.default_directory));
@@ -226,6 +229,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "first_run", settings->first_run);
     ini_set_bool(ini, "menu", "pal60", settings->pal60_enabled);
     ini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
+    ini_set_bool(ini, "menu", "smooth_interlaced", settings->smooth_interlaced && !settings->force_progressive_scan);
     ini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);
     ini_set_string(ini, "menu", "disc_folder", settings->disc_folder);

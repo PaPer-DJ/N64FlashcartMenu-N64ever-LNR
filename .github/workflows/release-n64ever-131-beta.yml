@@ -1,28 +1,29 @@
-name: Release N64ever-LNR v1.3.1-beta.1 public beta for SummerCart64
+name: Release N64ever-LNR v1.3.1-beta.2 public beta for SummerCart64
 
 on:
   workflow_dispatch:
   push:
-    branches: ['beta/v1.3.1-beta.1']
+    branches: ['beta/v1.3.1-beta.2']
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: publish-n64ever-lnr-131b1
+  group: publish-n64ever-lnr-131b2
   cancel-in-progress: false
 
 env:
-  LNR_VERSION: v1.3.1-beta.1
-  ROM_SHA: 1e1745c1c2cdf67f43d5f067408c8556c120c429f8d0230939d19089c908f0d5
+  LNR_VERSION: v1.3.1-beta.2
+  ROM_SHA: 1396574bba16e6f747287c1a5ef677cb6c783797f76b2fc91d25de1beb5f8ce9
+  PREVIOUS_BETA: 37f2a4a45efd47fe7fb54e761dd3bbfb3c116d99
   BASE_HEAD: 131cea5952d3ca3aef4f73199ff3cb9327a624d9
   EXE_SHA: b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f
   ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
 
 jobs:
   verify:
-    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v1.3.1-beta.1'
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v1.3.1-beta.2'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -39,6 +40,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse 'v1.3.0^{commit}')" = "$BASE_HEAD"
           git merge-base --is-ancestor "$BASE_HEAD" HEAD
+          test "$(git rev-parse 'v1.3.1-beta.1^{commit}')" = "$PREVIOUS_BETA"
+          git merge-base --is-ancestor "$PREVIOUS_BETA" HEAD
           git diff --exit-code "$BASE_HEAD" HEAD -- assets/images assets/fonts libdragon src/libs .gitmodules .devcontainer build-rom.sh build-tools.sh
           echo '5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f  assets/fonts/AtkinsonHyperlegible-Bold.ttf' | sha256sum -c -
           echo '06cfb568d8f92db303f88569320070614cfe0ae122870d49e3794eebed3654f5  assets/fonts/LNRAccess-Bold.ttf' | sha256sum -c -
@@ -71,21 +74,21 @@ jobs:
           tar -xzf "$RUNNER_TEMP/N64ever-LNR-v1.3.0-source.tar.gz" --exclude='*/back.png' ./assets/images/boxart ./ART_SOURCE_NOTICE.txt ./filesystem
           test "$(find assets/images/boxart -type f -name '*.png' | wc -l)" -eq 2759
           test -z "$(find assets/images/boxart -name back.png -print -quit)"
-          printf 'Public pre-release %s\nRelease commit: %s\nConsole build: v1.3.1-beta.1-FULL\nMenu SHA256: %s\nArtwork source: https://github.com/jsteez47/N64Ever-v2.git\nArtwork commit: %s\n' "$LNR_VERSION" "$GITHUB_SHA" "$ROM_SHA" "$ART_COMMIT" > BUILD-SOURCE.txt
+          printf 'Public pre-release %s\nRelease commit: %s\nConsole build: v1.3.1-beta.2-FULL\nMenu SHA256: %s\nArtwork source: https://github.com/jsteez47/N64Ever-v2.git\nArtwork commit: %s\n' "$LNR_VERSION" "$GITHUB_SHA" "$ROM_SHA" "$ART_COMMIT" > BUILD-SOURCE.txt
           git submodule status --recursive >> BUILD-SOURCE.txt
           printf '\nSee ARTWORK.md for exact binary reproduction from the complete source archive.\nToolchain SHA256: fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d\n' >> BUILD-SOURCE.txt
 
       - name: Rebuild the beta ROM and compare every byte by SHA-256
         run: |
           set -euo pipefail
-          bash tests/reproduce_131b1.sh "$RUNNER_TEMP/toolchain.deb" "$RUNNER_TEMP/original.n64"
-          target=/tmp/lnr-131b1/srcbase
+          bash tests/reproduce_131b2.sh "$RUNNER_TEMP/toolchain.deb" "$RUNNER_TEMP/original.n64"
+          target=/tmp/lnr-131b2/srcbase
           echo "$ROM_SHA  $target/output/sc64menu.n64" | sha256sum -c -
-          export PATH="/tmp/lnr-131b1-sdk/sdk/opt/libdragon/bin:$PATH"
-          (cd "$target" && python3 "$GITHUB_WORKSPACE/tests/verify_131b1.py" "$RUNNER_TEMP/original.n64") | tee "$RUNNER_TEMP/media-checks.txt"
+          export PATH="/tmp/lnr-131b2-sdk/sdk/opt/libdragon/bin:$PATH"
+          (cd "$target" && python3 "$GITHUB_WORKSPACE/tests/verify_131b2.py" "$RUNNER_TEMP/original.n64") | tee "$RUNNER_TEMP/media-checks.txt"
           cp -r "$target/filesystem/." filesystem/
 
-      - name: Exercise both RAM models, screensaver, artwork, language, layout and rumble
+      - name: Test video changes, timeout, configuration, both RAM models and UI
         env:
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
         run: |
@@ -93,7 +96,7 @@ jobs:
           export UBSAN_OPTIONS=halt_on_error=1
           export REFERENCE_CLASSIC="$RUNNER_TEMP/Classic-JP.font64"
           cp "$RUNNER_TEMP/media-checks.txt" "$RUNNER_TEMP/host-tests.txt"
-          export PATH="/tmp/lnr-131b1-sdk/sdk/opt/libdragon/bin:$PATH"
+          export PATH="/tmp/lnr-131b2-sdk/sdk/opt/libdragon/bin:$PATH"
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg
@@ -105,12 +108,12 @@ jobs:
           git diff --exit-code HEAD
 
       - name: Package the verified menu and complete corresponding source
-        run: bash .github/scripts/package-131-beta.sh /tmp/lnr-131b1/srcbase/output/sc64menu.n64
+        run: bash .github/scripts/package-131-beta.sh /tmp/lnr-131b2/srcbase/output/sc64menu.n64
 
       - name: Transfer the checked archives to the publication job
         uses: actions/upload-artifact@v4
         with:
-          name: N64ever-LNR-v1.3.1-beta.1-release
+          name: N64ever-LNR-v1.3.1-beta.2-release
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
           compression-level: 0
@@ -118,7 +121,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v1.3.1-beta.1'
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v1.3.1-beta.2'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -128,7 +131,7 @@ jobs:
       - name: Download only the checked archives from this run
         uses: actions/download-artifact@v4
         with:
-          name: N64ever-LNR-v1.3.1-beta.1-release
+          name: N64ever-LNR-v1.3.1-beta.2-release
           path: release
 
       - name: Check the target, publish the public pre-release and verify its assets
@@ -152,13 +155,13 @@ jobs:
           tar -xOzf "$source" ./BUILD-SOURCE.txt | grep -Fx "Release commit: $GITHUB_SHA"
           cmp RELEASE-NOTES.md <(unzip -p "$menu" RELEASE-NOTES.md)
           cmp RELEASE-NOTES.md <(tar -xOzf "$source" ./RELEASE-NOTES.md)
-          test "$(gh api "repos/$repo/git/ref/heads/beta/v1.3.1-beta.1" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$repo/git/ref/heads/beta/v1.3.1-beta.2" --jq .object.sha)" = "$GITHUB_SHA"
           gh api "repos/$repo/git/matching-refs/tags/$tag" > "$RUNNER_TEMP/refs.json"
           jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' "$RUNNER_TEMP/refs.json"
           test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "v1.3.0"
           gh release create "$tag" "$menu" "$music" "$source" SHA256SUMS.txt \
             -R "$repo" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "N64ever-LNR $tag · SummerCart64 FULL | Bibliotecas, Archivos, ajuste CRT y nueva pantalla de carga" \
+            --title "N64ever-LNR $tag · SummerCart64 FULL | Vídeo progresivo, suavizado y botones L/R" \
             --notes-file RELEASE-NOTES.md
           test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           gh api "repos/$repo/releases/tags/$tag" > "$RUNNER_TEMP/prerelease.json"

@@ -56,6 +56,19 @@ int main(void) {
     assert(!remove(name) && !remove(bak) && !remove("config.ini"));
     settings_load(&s);
     assert(!settings_write_failed() && file_exists(name) && !file_exists("config.ini") && s.show_file_size);
+    assert(!s.smooth_interlaced && !s.force_progressive_scan && !s.pal60_enabled);
+    s.pal60_enabled=true; s.smooth_interlaced=true;
+    settings_save(&s); settings_load(&s);
+    assert(!s.force_progressive_scan && s.smooth_interlaced && s.pal60_enabled);
+    s.force_progressive_scan=true;
+    settings_save(&s); settings_load(&s);
+    assert(s.force_progressive_scan && !s.smooth_interlaced && s.pal60_enabled);
+    put(name,"[menu]\nlanguage=es\nshow_file_size=true\nforce_progressive_scan=true\n"
+             "[rom_boot]\ncountdown_sec=5\n[lnr]\ncomplete=1\n");
+    settings_load(&s);
+    assert(s.force_progressive_scan && !s.smooth_interlaced && !s.pal60_enabled && ui_spanish);
+    ui_spanish=false;
+    puts("Video INI: defaults, smooth, progressive, PAL60 and legacy migration OK.");
     puts("config-lnr.ini: import once, independent writes, clean install, signed offsets, interrupted writes, backup, reset and blocked writes OK.");
     struct tm t={.tm_year=126,.tm_mon=11,.tm_wday=6,.tm_mday=19};
     load_panel_t panel={0};

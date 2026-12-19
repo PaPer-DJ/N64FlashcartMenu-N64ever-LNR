@@ -4,9 +4,9 @@
 
 # N64ever-LNR · LaNaveRETRO para SummerCart64
 
-> **Rama de pruebas · [v1.3.1-beta.1 para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.1-beta.1)**
-> [Descarga FULL de la beta](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.1/N64ever-LNR-v1.3.1-beta.1-FULL-SC64.zip) · [Guía visual, controles y pruebas en 4 y 8 MB](GUIA-1.3.1-beta.1.md) · [English](GUIA-1.3.1-beta.1.md#english)
-> Esta rama incorpora la carga ampliada, la gestión de bibliotecas y archivos con Z, el desplazamiento del menú en CRT y `/menu/config-lnr.ini`. El recorrido que sigue corresponde a la estable v1.3.0.
+> **Rama de pruebas · [v1.3.1-beta.2 para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.1-beta.2)**
+> [Descarga FULL de la beta](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.1-beta.2/N64ever-LNR-v1.3.1-beta.2-FULL-SC64.zip) · [Guía visual, controles y pruebas en 4 y 8 MB](GUIA-1.3.1-beta.2.md) · [English](GUIA-1.3.1-beta.2.md#english)
+> Para probar el entrelazado suavizado y el modo progresivo, entra en **Ajustes → Pantalla y tema → Salida de vídeo**. Pulsa **START** en cinco segundos para guardar. Los nuevos iconos L/R funcionan con ambas fuentes. Se mantienen las [mejoras de la beta.1](GUIA-1.3.1-beta.1.md). El recorrido que sigue corresponde a la estable v1.3.0.
 
 **[⬇ Descargar FULL v1.3.0 estable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-Conversor-Windows-x64.zip) · [Guía de uso](GUIA-1.3.0.md) · [Novedades](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0) · [English](#english)
 
@@ -314,7 +314,7 @@ Solo para ordenar alfabéticamente los favoritos se reservaba espacio para **una
 
 ## English
 
-> [Public beta v1.3.1-beta.1 and hardware checklist](GUIA-1.3.1-beta.1.md#english). The walkthrough below describes stable v1.3.0.
+> [Public beta v1.3.1-beta.2 and hardware checklist](GUIA-1.3.1-beta.2.md#english). Test smoothing or progressive video in **Settings → Screen and theme → Video output**. Press **START within five seconds** to save. Both fonts use the same L/R icons. The walkthrough below describes stable v1.3.0.
 
 **[Download the FULL menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-FULL-SC64.zip)** · [Windows x64 music converter](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.3.0/N64ever-LNR-v1.3.0-Conversor-Windows-x64.zip) · [Installation and controls](GUIA-1.3.0.md#english) · [Latest release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0)
 

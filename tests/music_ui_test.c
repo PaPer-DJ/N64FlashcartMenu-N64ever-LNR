@@ -22,7 +22,7 @@ typedef struct {
     struct { bool reload,archive,valid;entry_t *entry; } browser;
     struct { struct { int bookkeeping_type; } history_items[HISTORY_COUNT],favorite_items[FAVORITES_COUNT]; } bookkeeping;
 } menu_t;
-static bool classic,available,pal60;
+static bool classic,available,pal60,save_failure;
 static unsigned saved, scans, changed, level, trims, erased, ticks;
 void settings_save(settings_t *s) { (void)s; saved++; }
 void settings_toggle_language(settings_t *s){ui_spanish=!ui_spanish;settings_save(s);}
@@ -45,14 +45,12 @@ unsigned sound_max_gap(void){return 15;}
 void sound_reset_stats(void){}
 void sound_use_sfx(bool v){(void)v;}
 static void rumble_set_mode(int v){(void)v;}
-static int get_tv_type(void){return TV_PAL;}
-static const bool VI_TIMING_PAL60=true, VI_TIMING_PAL=false;
-static void vi_set_timing_preset(const bool *p){pal60=*p;}
+#include "host/video_mock.h"
 static unsigned get_ticks_ms(void){return ticks;}
 static void rspq_wait(void){}
 static void settings_erase(void){erased++;}
 bool settings_reset_to_defaults(void){settings_erase();return true;}
-bool settings_write_failed(void){return false;}
+bool settings_write_failed(void){return save_failure;}
 #define bookkeeping_favorite_clear_all(p) settings_erase()
 #define bookkeeping_history_clear_all(p) settings_erase()
 #define menu_show_error(m,s) ((void)(s))
@@ -144,7 +142,7 @@ int main(void) {
     HIT(go_left);HIT(go_up);HIT(enter);assert(h.page==H_LANG);
     HIT(enter);assert(ui_spanish);
     HIT(go_down);HIT(enter);assert(classic);
-    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==5);
+    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==6);
     m.settings.margin_x=16; m.settings.margin_y=12;
     for(int i=1;i<=4;i++) { HIT(go_right); assert(m.settings.theme==i%4); }
     HIT(go_left);assert(m.settings.theme==THEME_RETROWAVE);
@@ -169,11 +167,64 @@ int main(void) {
     assert(saved==before+1 && m.settings.margin_x==17 && m.settings.margin_y==13);
     assert(m.settings.offset_x==1 && m.settings.offset_y==-1);
     puts("Theme wrapping, indicators, CRT bounds, accept / cancel / reset OK.");
+    HIT(go_down);HIT(enter);assert(h.page==H_VIDEO && count()==4);
+    int allocations=vi_alloc;
+    for(int tv=0;tv<3;tv++) {
+        region=tv;
+        vi_writes=0;
+        for(int hz=0;hz<=(tv==TV_PAL);hz++) for(int mode=0;mode<VIDEO_MODES;mode++) {
+            video_store(&m.settings,(video_output_t){mode,hz});
+            phase=0x800;
+            video_init(&m.settings);
+            assert(vi_alloc==++allocations && !vi_depth && vi_height==480);
+            assert(vi_scan==(mode!=VIDEO_PROGRESSIVE));
+            assert(vi_filters==(mode?FILTERS_RESAMPLE:FILTERS_DISABLED));
+            assert(vi_mode==(mode?VI_AA_MODE_RESAMPLE:VI_AA_MODE_NONE));
+            assert(phase==(mode?0x02000800:0x800));
+            assert(count()==3+(tv==TV_PAL));
+            bool pal50=tv==TV_PAL && !hz;
+            char summary[64];video_summary(summary,sizeof(summary),video_saved(&m.settings));
+            assert(strstr(summary,pal50?"50 Hz":"60 Hz"));
+            assert(strstr(rows.items[mode].value,mode==VIDEO_PROGRESSIVE?
+                    (pal50?"288p":"240p"):(pal50?"576i":"480i")));
+            assert(strstr(rows.items[mode].value,"En uso"));
+            before=saved;
+            h.row[H_VIDEO]=mode;
+            HIT(enter);assert(!h.confirm && saved==before);
+            h.row[H_VIDEO]=(mode+1)%3;
+            ticks=UINT32_MAX-400;
+            HIT(enter);assert(h.confirm==HC_VIDEO);
+            assert(video_saved(&m.settings).mode==mode);
+            ticks+=4999;HIT(enter);assert(h.confirm && video_remaining(&h)==1);
+            ticks++;HIT(settings);assert(!h.confirm && saved==before);
+            assert(vi_scan==(mode!=VIDEO_PROGRESSIVE) && phase==(mode?0x02000800:0x800));
+            HIT(enter);HIT(back);assert(!h.confirm && saved==before);
+            HIT(enter);HIT(options);assert(!h.confirm && saved==before);
+            HIT(enter);hub_leave(&h,&m);assert(!h.confirm && saved==before);
+            save_failure=true;HIT(enter);HIT(settings);save_failure=false;
+            assert(h.error[0] && !h.confirm && video_saved(&m.settings).mode==mode);
+            assert(vi_scan==(mode!=VIDEO_PROGRESSIVE) && phase==(mode?0x02000800:0x800));
+            before=saved;HIT(enter);ticks+=4999;HIT(settings);
+            assert(!h.confirm && saved==before+1 && video_saved(&m.settings).mode==(mode+1)%3);
+            assert(!h.error[0] && vi_alloc==allocations);
+        }
+        assert((vi_writes>0)==(tv==TV_PAL));
+    }
+    region=TV_PAL;
+    video_store(&m.settings,(video_output_t){VIDEO_PROGRESSIVE,false});
+    video_apply(video_saved(&m.settings));
+    h.row[H_VIDEO]=3;
+    before=saved;
+    HIT(enter);assert(h.confirm==HC_VIDEO && pal60 && !m.settings.pal60_enabled);
+    assert(!strcmp(video_signal(h.trial),"240p"));
+    ticks+=5000;press((buttons_t){0});assert(!h.confirm && !pal60 && saved==before);
+    HIT(enter);HIT(settings);assert(pal60 && m.settings.pal60_enabled && saved==before+1);
+    HIT(enter);HIT(back);assert(pal60 && m.settings.pal60_enabled && !vi_scan);
+    HIT(enter);HIT(settings);assert(!pal60 && !m.settings.pal60_enabled);
+    HIT(back);assert(h.page==H_DISPLAY);
+    puts("Video: 12 region/mode cases, VI phase, START at 4999 ms, 5000 ms rollback, rollover, B/Z, exit, write failure, PAL60 OK.");
     HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_SYSTEM);
-    ticks=UINT32_MAX-400;
-    HIT(go_down);HIT(enter);assert(h.confirm==HC_PAL && pal60);
-    ticks+=10001;press((buttons_t){0});assert(!h.confirm && !pal60 && !m.settings.pal60_enabled);
-    HIT(go_up);HIT(go_up);HIT(enter);assert(h.page==H_MAINT);
+    HIT(go_up);HIT(enter);assert(h.page==H_MAINT);
     for(int i=0;i<3;i++) {
         HIT(enter);assert(h.confirm && !h.choice);HIT(enter);assert(!erased);
         HIT(enter);HIT(go_down);HIT(options);assert(!erased);

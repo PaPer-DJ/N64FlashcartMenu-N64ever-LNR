@@ -55,7 +55,10 @@ static const uint32_t glyph[][32] __attribute__((aligned(8)))={
     ICON(0xfe,0xaa,0xaa,0xfe,0x82,0xba,0x82,0xfe),
     ICON(0x7e,0x42,0x42,0x7e,0x5a,0x6e,0x7c,0x78),
     ICON(0xff,0x81,0xa1,0x85,0x8f,0xb7,0xff,0x00),
-    ICON(0xff,0x91,0x89,0x91,0x89,0x99,0x81,0xff)
+    ICON(0xff,0x91,0x89,0x91,0x89,0x99,0x81,0xff),
+    /* Shoulder keys share a 16x16 mask across themes, fonts and dialogs. */
+    ICON(0x60,0x60,0x60,0x60,0x60,0x60,0x7e,0x7e),
+    ICON(0x7c,0x66,0x66,0x66,0x7c,0x6c,0x66,0x63)
 };
 static void box(int x,int y,int w,int h,color_t c) {
     ui_components_box_draw(x,y,x+w,y+h,c);
@@ -70,6 +73,10 @@ void shelf_icon(int g,int x,int y,color_t color) {
     rdpq_tex_upload(TILE0,&icon,NULL);
     rdpq_texture_rectangle(TILE0,x,y,x+16,y+16,0,0);
     rdpq_mode_pop();
+}
+void shelf_shoulder(int x,int y,int w,int h,bool right) {
+    box(x,y,w,h,C(205,219,237));
+    shelf_icon(right ? GL_R : GL_L,x+(w-16)/2,y+(h-16)/2,C(15,35,64));
 }
 void shelf_label(int x,int y,int w,int align,int style,const char *label) {
     if(!label||!*label||w<=0) return;
@@ -172,8 +179,7 @@ void shelf_header(menu_t *m,int selected) {
     status(m);
     for(int i=0;i<2;i++) {
         int x=i?r-24:l;
-        box(x,y+1,24,h-2,C(205,219,237));
-        shelf_label(x,y+h/2,24,ALIGN_CENTER,STL_KEY_INK,i?"R":"L");
+        shelf_shoulder(x,y+1,24,h-2,i!=0);
     }
     int total=library_count()+3,shown=total<4?total:4;
     int first=selected-1;

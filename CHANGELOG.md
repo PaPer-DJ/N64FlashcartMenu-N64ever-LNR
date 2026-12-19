@@ -1,8 +1,19 @@
 # Changelog — N64ever-LNR
 
+## v1.3.1-beta.2 · Beta pública / Public pre-release · 2026-12-19
+
+[Guía y capturas / Visual guide](GUIA-1.3.1-beta.2.md) · [Notas / Release notes](RELEASE-NOTES.md)
+
+- **Vídeo del menú**. Ajustes → Pantalla y tema → Salida de vídeo permite probar entrelazado original, entrelazado suavizado y progresivo. NTSC y PAL-M usan 480i o 240p. PAL ofrece 576i o 288p a 50 Hz y 480i o 240p con Forzar PAL60, ahora en esa misma pantalla.
+- **Confirmación**. A inicia la prueba. START guarda en `config-lnr.ini` durante cinco segundos. B, Z, el fin de la cuenta atrás o un error de escritura restauran el modo anterior. Los juegos y emuladores gestionan su propia señal.
+- **Lectura**. Iconos L/R de 16 × 16 con contraste fijo en Ajustes y las pestañas principales. Mismas dimensiones de la galería 5 × 3, temas y fuentes.
+- **Pruebas**. Simulaciones de las cuatro combinaciones de sistema y frecuencia con los tres modos, comprobación del temporizador y de la persistencia, capturas bilingües en PC y pruebas pendientes en consola con ambos Paks.
+
+**English** · Test original interlaced, smoothed interlaced or progressive in Video output. PAL60 moved into this panel on PAL systems. A starts a trial, START saves within five seconds, and B, Z, timeout or write failure restores the previous mode. High-contrast L/R graphics work across both fonts and four themes. Physical console checks remain pending.
+
 ## v1.3.1-beta.1 · Beta pública / Public pre-release · 2026-12-19
 
-[Guía visual y pruebas por Pak / Illustrated test guide](GUIA-1.3.1-beta.1.md) · [Notas / Release notes](RELEASE-NOTES.md)
+[Guía visual y pruebas por Pak / Illustrated test guide](GUIA-1.3.1-beta.1.md) · [Notas / Release notes](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.1-beta.1)
 
 - **Bibliotecas** — Z permite desfijar la pestaña activa. La confirmación identifica la biblioteca y empieza en Cancelar. Las pestañas vacías permiten revisar la carpeta y retirar el acceso.
 - **Archivos** — Tamaños visibles al estrenar la beta. Acciones directas en Z para ficheros normales. Se mantienen los menús de juegos y carpetas y la confirmación de borrado.

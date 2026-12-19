@@ -24,3 +24,4 @@ for font in classic atkinson;do
     mkdir -p "$out"
     "$tmp/shelf" "$tmp/$font" "$out" "${args[@]}"
 done
+if [ -n "${SHELF_DIR:-}" ]; then bash tests/video/frames.sh "$tmp"; fi

@@ -23,6 +23,7 @@
 #include "bgm.h"
 #include "png_decoder.h"
 #include "settings.h"
+#include "video_output.h"
 #include "sound.h"
 #include "rumble.h"
 #include "usb_comm.h"
@@ -43,8 +44,6 @@
 #define FPS_LIMIT                   (60.0f)
 
 static menu_t *menu;
-
-static bool interlaced = true;
 
 /* Keep the existing marker compatible with earlier builds. A missing
    marker must never be treated as permission to erase user lists. */
@@ -166,33 +165,7 @@ static void menu_init (boot_params_t *boot_params) {
        (below) so the boot splash is on screen during the favorites/history load
        instead of a black screen. The *_bk_path strings stay alive until then. */
 
-    // Force interlacing off in VI settings for TVs and other devices that struggle with interlaced video input.
-    interlaced = !menu->settings.force_progressive_scan;
-
-    resolution_t resolution = {
-        .width = 640,
-        .height = 480,
-        .interlaced = interlaced ? INTERLACE_HALF : INTERLACE_OFF,
-    };
-
-    /* NOTE: a 32-bit framebuffer at 640x480 BLACK-SCREENS on real N64 hardware (the VI can't
-       sustain 640x480x32bpp), so stay 16-bit. The cart-body banding that 32bpp would have fixed
-       has to be solved a 16bpp-compatible way (dither tuning), not by deepening the framebuffer
-       at this resolution. */
-    display_init(resolution, DEPTH_16_BPP, 2, GAMMA_NONE, interlaced ? FILTERS_DISABLED : FILTERS_RESAMPLE);
-    
-    if (menu->settings.pal60_enabled) { // it is not given that hardware VI mods understand the output
-        tv_type_t tv_type = get_tv_type();
-        if (tv_type == TV_PAL) {
-            // Set VI timing so it will use 60Hz signal.
-            vi_set_timing_preset(&VI_TIMING_PAL60);
-
-            // FIXME: timeout and restore to PAL 50Hz if not shown, 
-            // this should be added as a button confirm, or reset combo, rather than re-setting via manual edit of the INI?.
-            //vi_set_timing_preset(&VI_TIMING_PAL);
-        }
-    }
-    
+    video_init(&menu->settings);
     display_set_fps_limit(FPS_LIMIT);
     bt_disp = get_ticks_ms();
 

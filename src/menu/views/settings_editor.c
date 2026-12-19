@@ -20,7 +20,7 @@ typedef enum {
     K_NONE, K_LANGUAGE, K_FONT, K_GRID, K_INSPECT, K_LOAD, K_ZOOM, K_SHAPE, K_BIG,
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
-    K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_PAL, K_FAST,
+    K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST,
     K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_FPS
 } key_t_lnr;
 typedef struct {
@@ -83,6 +83,15 @@ void hub_literal(char *out, int capacity, const char *src) {
         while(tails-->0) out[k++]=*p++;
     }
     out[k]=0;
+}
+static const char *video_name(int mode) {
+    if(mode==VIDEO_SMOOTH) return UI("Smoothed interlaced","Entrelazado suavizado");
+    if(mode==VIDEO_PROGRESSIVE) return UI("Progressive","Progresivo");
+    return UI("Original interlaced","Entrelazado original");
+}
+static void video_summary(char *out,size_t cap,video_output_t v) {
+    const char *standard=get_tv_type()==TV_PAL ? "PAL" : get_tv_type()==TV_MPAL ? "PAL-M" : "NTSC";
+    snprintf(out,cap,"%s   /   %s   /   %d Hz",standard,video_signal(v),video_50hz(v)?50:60);
 }
 static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx) {
     *a=(rows_t){0};
@@ -149,7 +158,27 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         OPT(K_FPS,UI("Menu FPS","FPS del menú"),on_off(s->show_fps),UI("Menu frame rate only.","Solo durante la navegación por el menú."));
         snprintf(a->scratch[2],64,"%u x %u",s->margin_x,s->margin_y);
         GO(H_CRT,UI("CRT calibration","Calibración CRT"),a->scratch[2],UI("Adjust the visible frame.","Ajusta el marco a tu pantalla."),0);
+        GO(H_VIDEO,UI("Video output","Salida de vídeo"),video_signal(video_saved(s)),
+           UI("Test the menu signal for five seconds.","Prueba la señal del menú durante cinco segundos."),4);
         break;
+    case H_VIDEO: {
+        video_output_t v=video_saved(s);
+        a->title=UI("Video output","Salida de vídeo");
+        const char *hint[]={
+            UI("Full vertical detail. Fine lines can flicker.","Máximo detalle. Las líneas finas pueden parpadear."),
+            UI("Blends adjacent rows to reduce flicker.","Mezcla líneas vecinas para reducir el parpadeo."),
+            UI("Steadier image with less vertical detail.","Imagen estable con menos detalle vertical.")
+        };
+        for(int i=0;i<VIDEO_MODES;i++) {
+            v.mode=i;
+            snprintf(a->scratch[i],64,"%s%s",i==video_saved(s).mode?UI("Active   ","En uso   "):"",video_signal(v));
+            ADD(video_name(i),a->scratch[i],hint[i],HC_VIDEO,0,0,0);
+        }
+        if(get_tv_type()==TV_PAL)
+            ADD(UI("Force PAL60","Forzar PAL60"),on_off(v.pal60),
+                UI("Some displays may lose sync at 60 Hz.","Algunas pantallas pierden la señal a 60 Hz."),HC_VIDEO,0,0,0);
+        break;
+    }
     case H_OPTIONS:
         a->section=game; a->title=UI("Game options","Opciones del juego");
         CMD(HC_META,UI("Game data","Datos del juego"),UI("Check available game data and artwork.","Consulta la información y las imágenes."),2);
@@ -247,7 +276,6 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
     case H_SYSTEM:
         a->title=sys;
         GO(H_HW,hardware,NULL,UI("Controller Pak, clock, flashcart and N64.","Controller Pak, reloj, cartucho y N64."),6);
-        OPT(K_PAL,UI("PAL60 mode","Modo PAL60"),on_off(s->pal60_enabled),UI("Test the image before saving on PAL.","Prueba la imagen antes de guardar en PAL."));
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         OPT(K_FAST,UI("Loading bar","Barra de carga"),on_off(s->loading_progress_bar_enabled),UI("Show loading progress.","Muestra el progreso de carga."));
 #else
@@ -293,9 +321,41 @@ static void adjust_zoom(settings_t *s, int dir) {
     settings_save(s);
 }
 
-static void pal60_apply(bool enable) {
-    if(get_tv_type()==TV_PAL)
-        vi_set_timing_preset(enable ? &VI_TIMING_PAL60 : &VI_TIMING_PAL);
+/* While testing, settings (including the SD writer) only see the last
+ * accepted mode. START is a fresh press from actions_update_buttons(). */
+static void video_try(hub_t *h,menu_t *m,int row) {
+    video_output_t v=video_saved(&m->settings);
+    if(row==VIDEO_MODES && get_tv_type()==TV_PAL) v.pal60=!v.pal60;
+    else if(row>=0 && row<VIDEO_MODES) v.mode=row;
+    else return;
+    if(v.mode==video_saved(&m->settings).mode && v.pal60==m->settings.pal60_enabled) {
+        sound_play_effect(SFX_CURSOR);
+        return;
+    }
+    h->trial=v;
+    video_apply(v);
+    h->deadline=(uint32_t)get_ticks_ms()+VIDEO_TRIAL_MS;
+    h->confirm=HC_VIDEO;
+    sound_play_effect(SFX_SETTING);
+}
+static int32_t video_remaining(const hub_t *h) {
+    return (int32_t)(h->deadline-(uint32_t)get_ticks_ms());
+}
+static void video_finish(hub_t *h,menu_t *m,bool accept) {
+    video_output_t saved=video_saved(&m->settings);
+    h->confirm=0;
+    if(accept) {
+        video_store(&m->settings,h->trial);
+        settings_save(&m->settings);
+        if(!settings_write_failed()) {
+            sound_play_effect(SFX_ENTER);
+            return;
+        }
+        video_store(&m->settings,saved);
+        hub_literal(h->error,sizeof(h->error),UI("Save failed. Previous mode restored.","Error al guardar. Se recuperó el modo anterior."));
+    }
+    video_apply(saved);
+    sound_play_effect(accept ? SFX_ERROR : SFX_EXIT);
 }
 
 static void music_adjust(hub_t *h, menu_t *m, int key, int d) {
@@ -419,16 +479,6 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_EXT: s->show_browser_file_extensions=!s->show_browser_file_extensions; break;
     case K_TAGS: s->show_browser_rom_tags=!s->show_browser_rom_tags; break;
 #endif
-    case K_PAL:
-        h->pal_previous=s->pal60_enabled;
-        s->pal60_enabled=!s->pal60_enabled;
-        if(get_tv_type()==TV_PAL) {
-            pal60_apply(s->pal60_enabled);
-            h->deadline=(uint32_t)get_ticks_ms()+10000;
-            ask(h,HC_PAL);
-            return HC_NONE; /* only persist the accepted video mode */
-        }
-        break;
     case K_FAST:
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         s->loading_progress_bar_enabled=!s->loading_progress_bar_enabled;
@@ -473,14 +523,12 @@ void hub_begin(hub_t *h,bool sd,const char *name,const char *caption,const char 
 }
 void hub_leave(hub_t *h,menu_t *m) {
     save_music(h,m);
-    if(h->confirm==HC_PAL) {
-        m->settings.pal60_enabled=h->pal_previous;
-        pal60_apply(h->pal_previous);
-    }
+    if(h->confirm==HC_VIDEO) video_finish(h,m,false);
     hub_resume(h);
 }
 static int parent(int page) {
     switch(page) {
+        case H_VIDEO: return H_DISPLAY;
         case H_TOOLS: return H_MANAGE;
         case H_OPTIONS: case H_LOCAL: case H_MANAGE: return H_GAME;
         case H_SORT: return H_COLLECTION;
@@ -497,8 +545,12 @@ static void count_favorites(hub_t *h,menu_t *m) {
 
 static hub_cmd_t confirm_input(hub_t *h, menu_t *m) {
     int cmd=h->confirm;
-    bool timeout=cmd==HC_PAL && (int32_t)((uint32_t)get_ticks_ms()-h->deadline)>=0;
-    bool cancel=timeout || m->actions.back || m->actions.options;
+    bool cancel=m->actions.back || m->actions.options;
+    if(cmd==HC_VIDEO) {
+        if(cancel || video_remaining(h)<=0) video_finish(h,m,false);
+        else if(m->actions.settings) video_finish(h,m,true);
+        return HC_NONE;
+    }
     if(!cancel && !m->actions.enter) {
         if(m->actions.go_down||m->actions.go_up) { h->choice^=1; sound_play_effect(SFX_CURSOR); }
         return HC_NONE;
@@ -506,11 +558,6 @@ static hub_cmd_t confirm_input(hub_t *h, menu_t *m) {
     bool ok=!cancel && h->choice;
     h->confirm=0;
     sound_play_effect(ok?SFX_ENTER:SFX_EXIT);
-    if(cmd==HC_PAL) {
-        if(ok) settings_save(&m->settings);
-        else { m->settings.pal60_enabled=h->pal_previous; pal60_apply(h->pal_previous); }
-        return HC_NONE;
-    }
     if(!ok) return HC_NONE;
     if(cmd==HC_RESET) {
         if(!settings_reset_to_defaults()) {
@@ -611,7 +658,12 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     if(!q.key && !m->actions.enter) return HC_NONE;
     int cmd=q.cmd;
     if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r;
+    if(cmd==HC_VIDEO) {
+        video_try(h,m,*r);
+        return HC_NONE;
+    }
     if(q.page) {
+        if(q.page==H_VIDEO) h->row[H_VIDEO]=video_saved(&m->settings).mode;
         if(q.page==H_CRT) {
             h->crt_x=m->settings.margin_x; h->crt_y=m->settings.margin_y;
             h->crt_dx=m->settings.offset_x; h->crt_dy=m->settings.offset_y;
@@ -774,8 +826,7 @@ static void draw_tabs(hub_t *h, const hub_context_t *ctx,rows_t *a) {
         }
         for(int i=0;i<2;i++) {
             int x=i?574:38;
-            box(x,35,28,26,C(200,218,237));
-            center(x,48,28,STL_KEY_INK,i?"R":"L");
+            shelf_shoulder(x+ui_offset_x,35+ui_offset_y,28,26,i!=0);
         }
     } else {
         txt(42,48,118,ALIGN_LEFT,STL_BLUE,a->section);
@@ -793,12 +844,26 @@ static void show_confirm(hub_t *h,menu_t *m) {
     (void)m;
     const char *title="",*detail="",*accept=UI("Confirm","Confirmar");
     char line[64];
-    switch(h->confirm) {
-    case HC_PAL: {
-        int32_t left=(int32_t)(h->deadline-(uint32_t)get_ticks_ms());
-        snprintf(line,sizeof(line),UI("Reverts in %d s","Se deshará en %d s"),left>0?(int)((left+999)/1000):0);
-        title=UI("Is the picture OK?","¿Ves bien la imagen?"); detail=line; accept=UI("Keep change","Mantener cambio"); break;
+    if(h->confirm==HC_VIDEO) {
+        int32_t left=video_remaining(h);
+        if(left<0) left=0;
+        if(left>VIDEO_TRIAL_MS) left=VIDEO_TRIAL_MS;
+        center(60,108,520,STL_YELLOW,UI("Can you see the picture?","¿Ves bien la imagen?"));
+        video_summary(line,sizeof(line),h->trial);
+        box(115,134,410,73,BLUE);
+        center(119,155,402,STL_DEFAULT,line);
+        center(119,184,402,STL_YELLOW,video_name(h->trial.mode));
+        center(60,240,520,STL_GREEN,UI("Press START to keep this mode","Pulsa START para guardar el cambio"));
+        snprintf(line,sizeof(line),UI("Reverting in %d s","Se recuperará el modo anterior en %d s"),(int)((left+999)/1000));
+        center(56,283,528,STL_DEFAULT,line);
+        box(115,308,410,8,LINE);
+        int width=410*left/VIDEO_TRIAL_MS;
+        if(width) box(115,308,width,8,GOLD);
+        help(UI("One press is enough. B cancels now.","Basta una pulsación. B cancela al instante."));
+        ui_components_actions_bar_buttons_draw(NULL,UI("B: Cancel","B: Cancelar"),UI("S: Keep","S: Guardar"),NULL,NULL);
+        return;
     }
+    switch(h->confirm) {
     case HC_UNPIN:
         snprintf(line,sizeof(line),UI("Unpin %.*s?","¿Desfijar %.*s?"),42,h->library);
         title=line;
@@ -926,6 +991,13 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
             s->bgm_enabled ? UI("Built-in loop  /  30 s","Tema integrado  /  30 s  /  En bucle"):
             UI("Effects and rumble are independent.","Los efectos y la vibración son independientes."));
         box(60,147,520,2,LINE); top=151;
+    } else if(p==H_VIDEO) {
+        char line[64];
+        video_summary(line,sizeof(line),video_saved(&m->settings));
+        center(56,110,528,STL_YELLOW,line);
+        center(56,139,528,STL_BLUE,UI("Menu only. Games set their own signal.","Solo el menú. Cada juego controla su salida."));
+        box(60,162,520,2,LINE);
+        top=172;
     } else if(p==H_LANG) {
         center(54,139,532,STL_YELLOW,UI("Choose your next adventure!","¡Elige tu próxima aventura!"));
         top=162;
@@ -971,7 +1043,8 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     }
     if(!images) help(h->error[0]?h->error:hint);
     else if(h->error[0]) ui_components_messagebox_draw("%s",h->error);
-    const char *verb=q.key==K_AUDIO_STATS ? UI("A: Reset stats","A: Reiniciar datos") :
+    const char *verb=p==H_VIDEO ? UI("A: Test","A: Probar") :
+        q.key==K_AUDIO_STATS ? UI("A: Reset stats","A: Reiniciar datos") :
         q.key?UI("A: Change","A: Cambiar"):UI("A: Select","A: Elegir");
     ui_components_actions_bar_buttons_draw(verb,UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
 }

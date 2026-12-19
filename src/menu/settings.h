@@ -87,8 +87,10 @@ typedef struct {
     /** @brief Use 60 Hz refresh rate on a PAL console */
     bool pal60_enabled;
 
-    /** @brief Direct the VI to force progressive scan output at 240p. Meant for TVs and other devices which struggle to display interlaced video. */
+    /** @brief Direct the VI to force progressive scan at 240p (288p on PAL50). Meant for TVs and other devices which struggle to display interlaced video. */
     bool force_progressive_scan;
+    /** Blend neighbouring rows on interlaced output. */
+    bool smooth_interlaced;
 
     /** @brief Show files/directories that are filtered in the browser */
     bool show_protected_entries;

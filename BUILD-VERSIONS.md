@@ -2,9 +2,32 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## v1.3.1-beta.2 · Public pre-release · 2026-12-19
+
+[Guía de pruebas](GUIA-1.3.1-beta.2.md) · [Compilación reproducible](ARTWORK.md#reproduce-v131-beta2) · [GitHub Actions](.github/workflows/release-n64ever-131-beta.yml)
+
+| SummerCart64 FULL | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.3.1-beta.1 | 45,826,048 | 761,944 | 187,324 | 272,352 | 1,221,620 | 2,778 |
+| 1.3.1-beta.2 | 45,842,432 | 765,240 | 188,972 | 272,352 | 1,226,564 | 2,778 |
+| Change | +16,384 | +3,296 | +1,648 | 0 | +4,944 | 0 |
+
+**Memoria y señal.** Las secciones del ELF (`size --format=gnu`) suman 4.944 bytes adicionales. Los dos búferes de 16 bits reservan además una línea de protección de 1.280 bytes cada uno para el filtrado. Se reutilizan al cambiar de modo. La interfaz mantiene sus 640 × 480 y la galería 5 × 3. El modo suavizado y el progresivo activan el remuestreo de la VI con un desfase vertical de media línea de origen. La cifra del ELF excluye la memoria dinámica. El pico de RAM, los FPS y la calidad de vídeo requieren mediciones en consola.
+
+**Validación.** Dos compilaciones locales han dado el mismo archivo. Se comprueban cabecera, etiquetas ES/EN, 2.778 recursos idénticos a v1.3.0, 2.759 imágenes y 445 fichas bilingües. Las seis suites de PC incluyen los 12 casos de señal y modo, fase de muestreo, guardado de los tres ajustes, fallo de escritura, cancelación, cambio de ciclo del contador, START a los 4.999 ms y recuperación a los 5.000 ms. Los registros de la interfaz de vídeo se simulan. Se necesitan pruebas en una N64 con cada Pak.
+
+**English.** The ROM grew by 16 KiB. Fixed ELF sections grew by 4,944 bytes. Two extra guard rows add 2,560 bytes to display allocations. Video changes reuse both existing buffers. Host tests use a mock VI. Actual sync, image quality, peak RAM and frame rate still need hardware tests. The FULL ZIP includes the test log in `HOST-TESTS.txt`.
+
+| Build artifact | SHA-256 |
+| --- | --- |
+| `sc64menu.n64` | `1396574bba16e6f747287c1a5ef677cb6c783797f76b2fc91d25de1beb5f8ce9` |
+| `N64FlashcartMenu.elf.stripped` | `fba5b1c8ee601e6ea2e3721e6aea8268df02dec0f8c3a55e6103ecbdb8ed6917` |
+| `N64FlashcartMenu.elf.sym` | `4c6a22461432bc56fc618112a323b6ba65815838e87f982c6a36646d231c9da0` |
+| `N64FlashcartMenu.dfs` | `0aebf9aee49bd43345cd43c644fe6556baa79860584d461b3a242db6b410ed57` |
+
 ## v1.3.1-beta.1 · Public pre-release · 2026-12-19
 
-[Guía y validación de hardware](GUIA-1.3.1-beta.1.md) · [Compilación reproducible](ARTWORK.md#reproduce-v131-beta1) · [GitHub Actions](.github/workflows/release-n64ever-131-beta.yml)
+[Guía y validación de hardware](GUIA-1.3.1-beta.1.md) · [Compilación reproducible](ARTWORK.md#reproduce-v131-beta1) · [GitHub Actions](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.3.1-beta.1/.github/workflows/release-n64ever-131-beta.yml)
 
 | SummerCart64 FULL | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
