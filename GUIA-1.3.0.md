@@ -113,7 +113,7 @@ Open any view at 640 × 480. These are PC renders using the menu code and FULL r
 | Premium | [5 × 3](screenshots/v1.3.0/premium-favoritos.png) | [Explorador / Browser](screenshots/v1.3.0/premium-archivos.png) |
 | Retrowave | [5 × 3](screenshots/v1.3.0/retrowave-favoritos.png) | [Explorador / Browser](screenshots/v1.3.0/retrowave-archivos.png) |
 
-[Bienvenida / Welcome](screenshots/v1.3.0/bienvenida.png) · [+ Biblioteca / Add a library](screenshots/v1.3.0/anadir.png) · [Biblioteca / Library](screenshots/v1.3.0/biblioteca.png) · [Mover / Move](screenshots/v1.3.0/mover.png) · [4 MB / FPS](screenshots/v1.3.0/modern-favoritos-4m.png)
+[Arranque / Intro](screenshots/v1.3.0/arranque.png) · [Salvapantallas / Screensaver](screenshots/v1.3.0/salvapantallas.png) · [Bienvenida / Welcome](screenshots/v1.3.0/bienvenida.png) · [+ Biblioteca / Add a library](screenshots/v1.3.0/anadir.png) · [Biblioteca / Library](screenshots/v1.3.0/biblioteca.png) · [Mover / Move](screenshots/v1.3.0/mover.png) · [4 MB / FPS](screenshots/v1.3.0/modern-favoritos-4m.png)
 
 | Español | English |
 | --- | --- |

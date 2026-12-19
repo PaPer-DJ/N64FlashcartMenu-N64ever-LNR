@@ -60,6 +60,8 @@ Así empezó **N64ever-LNR**. Quería arreglar aquello, poder usar la FULL en un
 3. Encended la consola y pulsad un botón para salir de la presentación. En la bienvenida, **A** cambia el idioma y **Z** abre el explorador. Entrad en la carpeta con **A**, mantened **B** sobre un juego y volved a Favoritos con **START**.
 4. Si tenéis toda la colección en una carpeta, seleccionadla en el explorador y pulsad **Z → Fijar como biblioteca**. ¡Ya podéis recorrerla con **L** y **R** sin añadir los juegos de uno en uno!
 
+Si en la consola leéis **v1.3.0-beta.1-FULL**, es la identificación interna de la [v1.3.0 estable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.3.0). Conservamos el menú exacto que probé con los dos Paks.
+
 Si ya teníais favoritos, podéis ponerlo en castellano desde **Z → L → Language and text → Idioma / Language**. Para jugar directamente desde la galería, pulsad **START**. Con **A** abrís la ficha.
 
 > La edición FULL está preparada para **SummerCart64**. Necesitaréis vuestros propios juegos. Para actualizar desde una versión anterior, consultad la [guía de instalación y vuelta atrás](GUIA-1.3.0.md).
@@ -68,17 +70,26 @@ Si ya teníais favoritos, podéis ponerlo en castellano desde **Z → L → Lang
 
 ## Un paseo por N64ever-LNR
 
-Las dos imágenes del arranque las capturé en mi Nintendo 64 con la v1.1.0. Las vistas de **v1.3.0** se han generado en PC a 640 × 480 con las funciones de dibujo del menú, sus fuentes y sus imágenes. Los archivos, mandos, accesorios y FPS que veis en ellas son ejemplos. [Aquí tenéis el índice de pantallas en español e inglés](GUIA-1.3.0.md#vistas).
+Las vistas de **v1.3.0** se han generado en PC a 640 × 480 con las funciones de dibujo del menú, sus fuentes y sus imágenes. Los archivos, mandos, accesorios y FPS que veis en ellas son ejemplos. [Aquí tenéis el índice de pantallas en español e inglés](GUIA-1.3.0.md#vistas).
 
 ### El arranque y el salvapantallas
 
 Las cajas en 3D pasan por arriba y por abajo y los cartuchos se cruzan en sentido contrario por el centro. A ver cuántos reconocéis antes de pulsar un botón. Si queréis enseñárselo a alguien, mantened **L + R durante 1,5 segundos** con el salvapantallas activado. También podéis hacer que salgan solo vuestros favoritos.
 
+| Presentación · Pulsa un botón | Salvapantallas · Cajas y cartuchos |
+| :---: | :---: |
+| [![Inicio de N64ever-LNR](screenshots/v1.3.0/arranque.png)](screenshots/v1.3.0/arranque.png) | [![Carrusel de carátulas y cartuchos](screenshots/v1.3.0/salvapantallas.png)](screenshots/v1.3.0/salvapantallas.png) |
+
+<details>
+<summary><strong>Ver capturas de la v1.1.0 en mi Nintendo 64 con la fuente Classic</strong></summary>
+
 | Arranque con Mario Kart 64 | Otra vuelta del carrusel |
 | :---: | :---: |
 | [![Arranque con Mario Kart 64](screenshots/v1.1.0/inicio.webp)](screenshots/v1.1.0/inicio.webp) | [![Otra vuelta del carrusel](screenshots/v1.1.0/inicio-cajas.webp)](screenshots/v1.1.0/inicio-cajas.webp) |
 
-*Arranque en la consola con la v1.1.0 y fuente Classic.* [Así se veían la bienvenida](screenshots/v1.1.0/bienvenida.webp) y [el antiguo explorador](screenshots/v1.1.0/explorador.webp).
+[Así se veían la bienvenida](screenshots/v1.1.0/bienvenida.webp) y [el antiguo explorador](screenshots/v1.1.0/explorador.webp).
+
+</details>
 
 ### Vuestro primer favorito y vuestra primera biblioteca
 
@@ -303,7 +314,7 @@ Solo para ordenar alfabéticamente los favoritos se reservaba espacio para **una
 
 I wanted choosing a game on my Nintendo 64 to feel like browsing a shelf of game boxes. The two pictures at the top show GoldenEye selected in both menus. They are PC recreations of the original N64FlashcartMenu file browser and the LNR gallery. N64ever introduced the cover grid, libraries and game information. I started the LaNaveRETRO fork after running into memory crashes, repeated SD reads and long waits when scrolling back to covers I had just seen.
 
-- **One SummerCart64 FULL build for both memory configurations.** I tested it on a real N64 with the Jumper Pak and Expansion Pak. The 4 MB configuration caches up to 40 display-sized covers and uses native art for zoom. With 8 MB it can keep up to 56 original images. The [fixed program footprint](BUILD-VERSIONS.md) is down 30.6% from the LNR v0.1.1-beta.2 baseline.
+- **One SummerCart64 FULL build for both memory configurations.** I tested it on a real N64 with the Jumper Pak and Expansion Pak. The stable release keeps the exact tested menu, including its internal `v1.3.0-beta.1-FULL` label. The 4 MB configuration caches up to 40 display-sized covers and uses native art for zoom. With 8 MB it can keep up to 56 original images. The [fixed program footprint](BUILD-VERSIONS.md) is down 30.6% from the LNR v0.1.1-beta.2 baseline.
 - **Browse by cover.** Enjoy 2,759 built-in images, 445 English and Spanish game entries, adjustable zoom, separate gallery, detail and launch artwork, a moving screensaver, Classic and Atkinson fonts and optional rumble. Small square tiles and small Japanese portrait boxes fit five across and three down.
 - **Start playing.** Power off, back up your menu, settings and saves, then replace only `sc64menu.n64` at the microSD root. From the welcome screen press Z to browse, hold B on a game to add it to Favorites and press START to return. In the gallery, A opens the game card and START launches directly.
 - **Switch views.** [Modern, Classic, Premium and Retrowave](#temas) share the same 5 × 3 small grid. Tap B to move a favorite and A or B to place it. Tap B in a library to toggle its star. Press L from Favorites for Files. Pause on an N64 game to preview its built-in artwork.
