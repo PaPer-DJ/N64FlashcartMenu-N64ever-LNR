@@ -4134,23 +4134,7 @@ static void draw_shelves(menu_t *menu) {
                                      "Z: Menú de biblioteca"),
                                      safe_name);
         } else {
-            /* The placeholder tab (no libraries pinned yet). */
-            ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                                     UI(
-                                        "Pinned folders appear here as tabs.\n"
-                                     "\n"
-                                     "Press A or Z to open Files,\n"
-                                     "browse to a folder, press Z for its menu,\n"
-                                     "and choose \"Pin as Library\".\n"
-                                     "\n"
-                                     "Z: File Browser",
-                                        "Aquí verás las carpetas que hayas fijado.\n"
-                                     "\n"
-                                     "Pulsa A o Z para abrir Archivos.\n"
-                                     "Busca una carpeta, pulsa Z y elige\n"
-                                     "\"Fijar como biblioteca\".\n"
-                                     "\n"
-                                     "Z: Explorador"));
+            shelf_library_guide();
         }
     } else if (fav_count == 0 && bookkeeping_favorites_unavailable()) {
         ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
@@ -4285,7 +4269,7 @@ static void draw(menu_t *menu, surface_t *d) {
     } else if (fav_count == 0) {
         bool editable = grid_tab == 0 && !bookkeeping_favorites_unavailable();
         ui_components_actions_bar_buttons_draw(
-            editable ? WELCOME_LANGUAGE : grid_is_placeholder()?UI("A: Open","A: Abrir"):NULL, NULL,
+            editable ? WELCOME_LANGUAGE : grid_is_placeholder()?UI("A: Open Files","A: Abrir Archivos"):NULL, NULL,
             editable && gs_can_scan ? UI("S: Import", "S: Importar") : NULL,
             NULL, library_get(grid_tab-1)?UI("Z: Menu","Z: Menú"):UI("Z: Browse", "Z: Explorar"));
     } else {

@@ -199,15 +199,16 @@ static void status(menu_t *m) {
         else draw_clock(r-SHOULDER_W-SHOULDER_GAP/2,y,stamp);
         r-=s->show_fps ? 80 : 65;
     }
+    /* Place sound closest to the fixed clock/FPS slot, then music, then RAM. */
+    if(s->show_audio) {
+        shelf_icon(GL_SOUND,r-18,y-8,s->soundfx_enabled?C(104,245,189):GREY);
+        shelf_icon(GL_NOTE,r-48,y-8,bgm_playing()?ROSE:GREY);
+        r-=60;
+    }
     if(s->show_hardware) {
         bool exp=get_memory_size()>=(8<<20);
         shelf_icon(GL_RAM,r-47,y-8,exp?C(255,62,68):C(172,182,199));
         status_text(r-29,y,29,exp?STL_RED:STL_GRAY,exp?"8M":"4M");
-        r-=59;
-    }
-    if(s->show_audio) {
-        shelf_icon(GL_NOTE,r-48,y-8,bgm_playing()?ROSE:GREY);
-        shelf_icon(GL_SOUND,r-18,y-8,s->soundfx_enabled?C(104,245,189):GREY);
     }
 }
 static void tab(const folder_tabs_t *folders,int i,int current,int x,int y,int w,int h) {
@@ -271,6 +272,41 @@ void shelf_header(menu_t *m,int selected) {
         for(int j=0;j<8;j++) box(l,top+ht*j/8,r-l,ht*(j+1)/8-ht*j/8,C(12+4*j,5,39+6*j));
         for(int j=0;j<6;j++) box(l,SHELF_BOTTOM-4-3*j*j,r-l,1,shelf->edge);
     }
+}
+/* Static instructions for the empty + Library tab. Reuse the theme, text
+ * and icons already in memory. The two examples are choices in Files. */
+static void guide_choice(int x,int y,int w,int glyph,color_t color,
+                         const char *title,const char *detail) {
+    box(x,y,w,62,shelf->tab);
+    box(x,y,4,62,color);
+    shelf_icon(glyph,x+18,y+23,color);
+    shelf_label(x+49,y+19,w-61,ALIGN_LEFT,STL_YELLOW,title);
+    shelf_label(x+49,y+43,w-61,ALIGN_LEFT,STL_DEFAULT,detail);
+}
+void shelf_library_guide(void) {
+    const int w=532,h=272;
+    int x=DISPLAY_CENTER_X-w/2;
+    int y=SHELF_TOP+(SHELF_BOTTOM-SHELF_TOP-h)/2;
+    box(x-1,y-1,w+2,h+2,shelf->edge);
+    box(x,y,w,h,shelf->panel);
+    box(x,y,w,38,shelf->active);
+    shelf_label(x+10,y+19,w-20,ALIGN_CENTER,STL_YELLOW,
+                UI("Two ways to pin a folder","Dos formas de fijar una carpeta"));
+    for(int i=0;i<2;i++) {
+        int cy=y+62+i*31;
+        box(x+18,cy-11,24,22,shelf->active);
+        shelf_label(x+18,cy,24,ALIGN_CENTER,STL_BLUE,i?"2":"1");
+        shelf_label(x+54,cy,w-70,ALIGN_LEFT,STL_DEFAULT,i?
+            UI("Highlight a folder without opening it and press Z.",
+               "Marca una carpeta sin abrirla y pulsa Z."):
+            UI("Press A to open Files.","Pulsa A para abrir Archivos."));
+    }
+    guide_choice(x+14,y+119,w-28,GL_FOLDER,CYAN,
+        UI("Pin Folder (New Tab)","Fijar Carpeta (Nueva Pestaña)"),
+        UI("Browse files and subfolders.","Verás los archivos y las subcarpetas."));
+    guide_choice(x+14,y+191,w-28,GL_GAME,GOLD,
+        UI("Pin Library (New Gallery)","Fijar Biblioteca (Nueva Galería)"),
+        UI("Browse N64 games by their covers.","Verás las carátulas de los juegos de N64."));
 }
 void shelf_tile(int x,int y,int w,int h,bool focus,bool moving) {
     if(focus) {

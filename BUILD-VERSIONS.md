@@ -2,6 +2,25 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+<a name="stable-152"></a>
+## v1.5.2 · SummerCart64 FULL · stable · 2026-12-20
+
+[Official downloads](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2) · [Reproduction](ARTWORK.md#reproduce-v152) · [Guide](GUIA-1.5.2.md#english)
+
+This fresh build closes the 1.x line. The final v1.5.0-beta.4 introduced the local player labels, updated top bar, folder guidance and contextual help. Console testing reported for the candidate predates this release rebuild. From that candidate, only the version selection and credits identification changed in the menu. The embedded DragonFS image is byte-identical.
+
+| Measurement | v1.5.2 FULL |
+|---|---|
+| Console label in Spanish | `N64ever-LNR v1.5.2 ESTABLE` |
+| Console label in English | `N64ever-LNR v1.5.2 STABLE` |
+| SHA-256 of sc64menu.n64 | `0d3d0f0050eb2d407f730069757659591441d8c2dc022a2589ecb08955d2a374` |
+| ROM | 45,875,200 bytes |
+| ELF text + data + BSS | 962,068 + 19,792 + 238,056 = 1,219,916 bytes |
+| Static allocation relative to v1.4.0 / v1.5.0-beta.4 | −16,192 / −8 bytes |
+| Assets | 2,778 resources, including 2,759 artwork sprites |
+
+The release workflow verifies the rebuilt ROM before packaging. The runtime heap and free memory vary with use. The full source archive records the release commit, dependencies and host checks in `BUILD-SOURCE.txt` and `HOST-TESTS.txt`.
+
 ## v1.5.0-beta.3 · SummerCart64 FULL · public pre-release
 
 - Base `v1.4.0` at `db1461f718db34d1010eb3bf89d4a025277e9c32`. The menu identifies as `v1.5.0-beta.3-FULL`.

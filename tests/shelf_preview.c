@@ -46,6 +46,9 @@ static void host_paragraph(const rdpq_paragraph_t *p,int x,int y) {
     }
 }
 static bool testing_status;
+static bool testing_fit;
+static int right_count,right_x[3];
+static const void *right_icons[3];
 static int number_x[4],number_style[4],ram_x,clock_x,fps_x,logo_x;
 static int pak_x[4],pak_count;
 static void print_label(const rdpq_textparms_t *par,int face,int x,int y,const char *label) {
@@ -62,6 +65,17 @@ static void print_label(const rdpq_textparms_t *par,int face,int x,int y,const c
     rdpq_paragraph_t *layout=calloc(1,sizeof(*layout)+(n+1)*sizeof(rdpq_paragraph_char_t));
     assert(layout);
     layout->capacity=n+1;
+    if(testing_fit && par && par->width>0 && n>12) {
+        int bytes=n;
+        rdpq_textparms_t wide={.style_id=par->style_id};
+        rdpq_paragraph_t *natural=__rdpq_paragraph_build(&wide,face,label,&bytes,layout);
+        assert(natural==layout);
+        if(natural->advance_x>par->width) {
+            fprintf(stderr,"Text too wide (%d px > %d): %s\n",(int)natural->advance_x,(int)par->width,label);
+            abort();
+        }
+        layout->nchars=0;
+    }
     rdpq_paragraph_t *p=__rdpq_paragraph_build(par,face,label,&n,layout);
     assert(p==layout && p->nchars<p->capacity);
     host_paragraph(p,x,y);
@@ -86,6 +100,10 @@ static void icon_blit(int x,int y){
     else if(testing_status && x<DISPLAY_CENTER_X) {
         assert(pak_count<4);
         pak_x[pak_count++]=x;
+    } else if(testing_status) {
+        assert(right_count<3);
+        right_icons[right_count]=texture.buffer;
+        right_x[right_count++]=x;
     }
     for(int j=0;j<16;j++)for(int i=0;i<16;i++)
         pix(x+i,y+j,ink,17*((v[2*j+i/8]>>(4*(7-i%8)))&15));
@@ -198,7 +216,7 @@ static void check(const char *folder,int t,int f) {
             assert(!(rgb[y][x][0]|rgb[y][x][1]|rgb[y][x][2]));
     if(folder) {
         char file[512];
-        static const char *names[]={"Favoritos","Archivos","4P","AZ","Solo","1y3","Rumble","Mixto","Paks","NES","Portada","Mix2","SinMedios","Buscar","UnaBiblioteca","Fijada","ArchivosFijada","Ocultos","Filtrados","Perdida","Wheel","Wheel-Archivos"};
+        static const char *names[]={"Favoritos","Archivos","4P","AZ","Solo","1y3","Rumble","Mixto","Paks","NES","Portada","Mix2","SinMedios","Buscar","UnaBiblioteca","Fijada","ArchivosFijada","Ocultos","Filtrados","Perdida","Wheel","Wheel-Archivos","Guia","Guia-en","Mover"};
         snprintf(file,sizeof(file),"%s/%s-%s%s.ppm",folder,((const char*[]){"Modern","Classic","Premium","Retrowave"})[t],names[f],ram_profile==4?"-4M":"");
         FILE *out=fopen(file,"wb"); assert(out);
         fprintf(out,"P6\n640 480\n255\n");fwrite(rgb,1,sizeof(rgb),out);fclose(out);
@@ -220,7 +238,7 @@ static void check_status(void) {
             m.settings.offset_x=(states%3-1)*32;
             m.settings.offset_y=(states%3-1)*24;
             ram_profile=mb;
-            pak_count=0;
+            pak_count=0; right_count=0;
             host_clock=states%7!=0;
             ticks+=510;
             shelf_configure(&m.settings);
@@ -245,8 +263,19 @@ static void check_status(void) {
             assert(seen==pak_count);
             bool fps=bits&4,clock=!fps && (bits&8) && host_clock;
             assert(fps_x==(fps?r-82:-1) && clock_x==(clock?r-27:-1));
-            assert(ram_x==(bits&1?r-29-(fps?80:clock?65:0):-1));
-            assert(logo_x+100<r-(fps?80:clock?65:0)-59-48);
+            int end=r-(fps?80:clock?65:0);
+            bool audio=!!(bits&2);
+            if(audio) {
+                assert(right_x[0]==end-18 && right_icons[0]==glyph[GL_SOUND]);
+                assert(right_x[1]==end-48 && right_icons[1]==glyph[GL_NOTE]);
+                end-=60;
+            }
+            if(bits&1) {
+                assert(right_x[audio?2:0]==end-47 && right_icons[audio?2:0]==glyph[GL_RAM]);
+            }
+            assert(right_count==(audio?2:0)+!!(bits&1));
+            assert(ram_x==(bits&1?end-29:-1));
+            assert(logo_x+100<end-47);
         }
     }
     host_clock=1;states=-1;testing_status=false;
@@ -292,9 +321,9 @@ static void capture(char **argv){
     strcpy(preview.title,"GOLDENEYE 007"); strcpy(preview.code,"NGEE");preview.image=art[6];preview.index=8;
     /* Two bits per port. Keep the rest of the Modern frame identical. */
     const int ports[]={1,17,2,54,238};
-    for(int t=0;t<4;t++) for(int scene=0;scene<(t?6:11);scene++) {
+    for(int t=0;t<4;t++) for(int scene=0;scene<(t?6:12);scene++) {
         int pass=scene<6?scene:0;
-        states=scene<6?-1:ports[scene-6];
+        states=scene<6||scene==11?-1:ports[scene-6];
         ram_profile=(pass==4||scene==7||scene==8)?4:8;
         m.current_time=1767225600+60*(scene==7?671:scene==8?1208:1125);
         players=pass==0?2:pass==4?1:4; libs=pass==0||pass>=4?0:8;
@@ -325,13 +354,17 @@ static void capture(char **argv){
             int w=104+grow*2,h=74+grow*2;
             if(grow) {cover_rect_t rect=cover_rect(art[i].width,art[i].height,w,h);w=rect.w;h=rect.h;}
             x-=(w-104)/2;y-=(h-74)/2;
-            shelf_tile(x,y,w,h,i==6,false);
+            shelf_tile(x,y,w,h,i==6,scene==11 && i==6);
             cover_fit_t fit=cover_fit(art[i].width,art[i].height,w,h);
             blit(art+i,x+fit.x,y+fit.y,&(rdpq_blitparms_t){fit.scale,fit.scale});
         }
         shelf_footer(NULL,"USA",7,15);
         title_line(grid_work.draw.next.bytes,"GoldenEye 007",VISIBLE_AREA_X0+85,SHELF_BOTTOM+14,
                    VISIBLE_AREA_WIDTH-188,STL_YELLOW,sel_fav,true);
+        if(scene==11) {
+            ui_components_actions_bar_buttons_draw("A: Colocar","B: Cancelar","S: Colocar",NULL,"R: Quitar (mant.)");
+            check(argv[2],t,24);continue;
+        }
         if(pass==5) {
             jump_letter='G';jump_tick=ticks;
             draw_letter_jump();

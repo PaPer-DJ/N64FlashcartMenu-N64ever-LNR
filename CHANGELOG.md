@@ -1,5 +1,32 @@
 # Changelog — N64ever-LNR
 
+## v1.5.2 · 20 de diciembre de 2026
+
+**Edición estable de cierre de la serie 1.x para SummerCart64.** Reúne las mejoras de las betas 1.5.0 y muestra la versión estable en la primera línea de créditos.
+
+### Explorar la microSD
+
+- Fija hasta ocho carpetas como pestañas independientes. Cada una tiene el icono de Archivos. Las bibliotecas de N64 conservan sus galerías de carátulas.
+- La guía **+ Biblioteca** aparece mientras no haya bibliotecas de N64. Explica las dos opciones del menú Z y desaparece al fijar la primera biblioteca.
+- Elige **Portada**, **Mix2**, **Wheel** o **No** para las ROMs de emuladores. Al abrir la ficha se muestra una imagen, el emulador y los metadatos locales disponibles en `gamelist.xml`.
+- Con Portada y Mix2, el menú busca primero una imagen con el mismo nombre que la ROM en la raíz de `media`. Wheel da prioridad al logotipo.
+- Ocultar los elementos protegidos oculta también los archivos y carpetas que empiezan por un punto. Las ayudas de Z explican cómo añadir o quitar juegos de Favoritos y gestionar archivos.
+
+### Colección, imagen y fichas
+
+- Busca en la galería activa, deja que **Sorpréndeme** elija un juego, ordena temporalmente tus favoritos o deshaz el último movimiento.
+- Guarda accesos rápidos, comprueba rutas y crea una copia de la colección. Hay un diagnóstico para revisar la galería en 4 y 8 MB.
+- Guarda dos perfiles de pantalla. **Pantalla y tema** tiene iconos y distingue 480i de 480i Suavizado.
+- Los puertos aparecen a la izquierda. A la derecha van memoria, música, efectos y hora o FPS.
+- La ficha de N64 indica el máximo de jugadores locales verificado para esa ROM, con independencia de los mandos conectados.
+
+### Distribución
+
+- Se ha recompilado el menú como **v1.5.2 ESTABLE**. La compilación conserva los recursos de la beta.4.
+- El ZIP FULL deja a mano solo el menú, el README y este historial. Las capturas actuales y la documentación complementaria están en `docs`, los avisos en `license` y el conversor de Windows, la fuente japonesa y el ejemplo de medios en `Opcional`.
+
+[Guía de la v1.5.2](GUIA-1.5.2.md) · [Descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2) · [Compilación](ARTWORK.md#reproduce-v152)
+
 ## v1.5.0-beta.3 · Beta pública / Public pre-release · 2026-12-20
 
 [Guía y capturas](GUIA-1.5.0-beta.3.md) · [Notas y descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.0-beta.3)

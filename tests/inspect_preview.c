@@ -37,10 +37,17 @@ static void file_clip(int x,int y,int r,int b) {
 static int mem_mib=4;
 #define get_memory_size() (mem_mib<<20)
 #define JOYPAD_PORT_FOREACH(port) for(int port=0;port<4;port++)
-#define joypad_is_connected(port) ((port)<2)
+static int connected=2;
+#define joypad_is_connected(port) ((port)<connected)
 typedef enum { JOYPAD_ACCESSORY_TYPE_NONE, JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK, JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK } joypad_accessory_type_t;
 #define joypad_get_accessory_type(port) ((port)==0?JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK:JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK)
+static const char *player_label;
+static void capture_players(const char *text, int x) {
+    if(x==426) player_label=text;
+}
+#define inspect_line(text,x,...) (capture_players((text),(x)),inspect_line((text),(x),__VA_ARGS__))
 #include "inspect_paks.h"
+#undef inspect_line
 static const struct { char code[5]; uint64_t check; unsigned cap; } limits[]={
 #include "../tools/player_limits.inc"
 };
@@ -48,12 +55,16 @@ static void check_paks(int id) {
     for(int lang=0;lang<2;lang++) {
         ui_spanish=lang;
         minx=44;maxx=596;miny=371;maxy=419;
-        for(unsigned n=0;n<=5;n++) {
+        static const char *want[]={NULL,"1 Player","2 Players Max.","3 Players Max.","4 Players Max.",NULL};
+        for(connected=0;connected<=4;connected++) for(unsigned n=0;n<=5;n++) {
+            player_label=NULL;
             pad_count=file_clips=0;
             inspect_pak_row((inspect_paks_t){true,true,false,0},44,383,552,n);
+            assert(want[n] ? player_label && !strcmp(want[n],player_label) : !player_label);
             inspect_file_row(44,407,552,"Juego (USA).z64",id);
             assert(pad_count==(n>=1 && n<=4) && file_clips==1);
         }
+        connected=2;
         inspect_pak_row((inspect_paks_t){0},44,383,552,0);
         minx=326;maxx=596;miny=57;maxy=305;
         for(int m=4;m<=8;m+=4) for(int p=-1;p<=EXPANSION_PAK_FAULTY;p++) {

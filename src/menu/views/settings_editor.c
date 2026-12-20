@@ -121,7 +121,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
     switch(h->page) {
     case H_MANAGE: case H_TOOLS:
         a->section=UI("SD card","Tarjeta SD");
-        a->title=h->page==H_MANAGE ? UI("Manage files","Gestionar archivos") : UI("Folder and boot","Carpeta e inicio");
+        a->title=h->page==H_MANAGE ? UI("Manage Files (MicroSD)","Gestionar Archivos (MicroSD)") : UI("Folder and boot","Carpeta e inicio");
         /* fall through */
     case H_GAME:
         if(h->page==H_GAME && h->emulator)

@@ -16,10 +16,8 @@ static void inspect_pak_mark(int x,int y,bool known,bool supported) {
 
 static void inspect_pak_row(inspect_paks_t p,int x,int y,int w,unsigned players) {
     bool rumble=false,memory=false;
-    int live=0;
     JOYPAD_PORT_FOREACH(port) {
         if(!joypad_is_connected(port)) continue;
-        live++;
         joypad_accessory_type_t pak=joypad_get_accessory_type(port);
         rumble|=pak==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
         memory|=pak==JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
@@ -31,17 +29,11 @@ static void inspect_pak_row(inspect_paks_t p,int x,int y,int w,unsigned players)
     shelf_icon(GL_MEMORY,x+170,y-8,memory && p.known && p.memory?ready:RGBA32(98,204,255,255));
     edge=inspect_line("Controller Pak",x+191,y-12,136,24,STL_DEFAULT,ALIGN_LEFT,false);
     inspect_pak_mark(edge+5,y,p.known,p.memory);
+    /* The ROM's local player limit does not depend on connected pads. */
     if (players>=1 && players<=4) {
-        const char *label=players==1 ? UI("1 player","1 jugador") :
-            players==2 ? UI("Up to 2 players","Hasta 2 jugadores") :
-            players==3 ? UI("Up to 3 players","Hasta 3 jugadores") :
-                         UI("Up to 4 players","Hasta 4 jugadores");
-        char details[48];
-        if(live) {
-            snprintf(details,sizeof(details),UI("%d pads / Max %u","%d mandos / Máx. %u"),live,players);
-            if(live==1) snprintf(details,sizeof(details),UI("1 pad / Max %u","1 mando / Máx. %u"),players);
-            label=details;
-        }
+        const char *label=players==1 ? "1 Player" :
+            players==2 ? "2 Players Max." :
+            players==3 ? "3 Players Max." : "4 Players Max.";
         shelf_icon(GL_PAD,x+360,y-8,RGBA32(255,215,58,255));
         inspect_line(label,x+382,y-12,w-382,24,STL_DEFAULT,ALIGN_LEFT,false);
     }

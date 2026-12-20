@@ -1,28 +1,22 @@
-N64ever-LNR · PaPer-DJ / LaNaveRETRO · SummerCart64
-v1.5.0-beta.3 · Beta pública / Public pre-release · 20.12.2026
-Identificación interna / Internal label   v1.5.0-beta.3-FULL
+N64ever-LNR v1.5.2 ESTABLE · LaNaveRETRO · SummerCart64 FULL
 
-ES
+Descargas oficiales y notas de la versión
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2
 
-1. Apaga la consola. Guarda una copia de sc64menu.n64, la carpeta menu
-   y las partidas del cartucho.
-2. Descomprime en el PC y sustituye solo sc64menu.n64 en la raíz de tu microSD.
-   Se mantienen los ajustes de /menu/config-lnr.ini.
-3. En Archivos, pulsa Z sobre una ROM emulada. En Carátulas de emuladores
-   elige Portada, Mix2, Wheel o No. A abre la ficha. B vuelve al explorador.
-4. Encontrarás un ejemplo sin ROMs en Ejemplo y la guía en GUIA-1.5.0-beta.3.md.
-   El conversor opcional de audio se ejecuta en Windows x64.
-5. Para volver a la estable, restaura el menú anterior. Conserva tus partidas
-   recientes y una copia de los ajustes de la beta antes de volver atrás.
+Con la consola apagada, guarda una copia de seguridad y sustituye solo
+sc64menu.n64 en la raíz de la microSD. Conserva la carpeta menu y las
+partidas. Hazlo también si ya usas la última beta.
 
-EN
+Ajustes → Sistema y créditos → Información y créditos
+N64ever-LNR v1.5.2 ESTABLE
 
-Switch off and back up your existing menu, settings and saves. Replace only
-sc64menu.n64 in the microSD root. In Files, press Z on an emulated ROM and
-choose Front, Mix2, Wheel or Off under Emulator artwork. A opens the launch
-card. B returns to Files. The Ejemplo folder contains sample media and XML.
-Keep your own ROMs and emulators. Restore the previous binary to roll back.
+Guía ilustrada y controles en GUIA-1.5.2.md.
+Historia del proyecto en README.md y cambios en CHANGELOG.md.
+Código y compilación reproducible en ARTWORK.md.
+SHA-256 de sc64menu.n64
+0d3d0f0050eb2d407f730069757659591441d8c2dc022a2589ecb08955d2a374
 
-sc64menu.n64   45,875,200 bytes   SHA-256
-11e9db63d3244c72bb642f865f96f2cd6346b618a4107f05f6ef4dcfb0b54102
-https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.0-beta.3
+English
+Back up your files and replace only sc64menu.n64 in the microSD root.
+Information and credits displays N64ever-LNR v1.5.2 STABLE.
+See GUIA-1.5.2.md for the English quick start.

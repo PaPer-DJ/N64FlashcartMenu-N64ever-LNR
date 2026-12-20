@@ -75,4 +75,18 @@ static void more_views(const char *out) {
     draw_file_popup(&m);check(out,0,18);
     m.browser=(typeof(m.browser)){.directory="/ROMS",.folder_slot=1,.folder_missing=true,.selected=-1};
     draw_file_popup(&m);check(out,0,19);
+    m.settings.folders=(folder_tabs_t){0};
+    libs=0; states=6; players=2;
+    testing_fit=true;
+    for(int t=0;t<4;t++) for(int lang=0;lang<2;lang++) for(int mb=4;mb<=8;mb+=4){
+        ui_spanish=lang; ram_profile=mb; m.settings.theme=t;
+        m.settings.margin_x=32; m.settings.margin_y=24;
+        m.settings.show_fps=false; m.settings.show_clock=true;
+        shelf_configure(&m.settings);
+        shelf_header(&m,1);
+        shelf_library_guide();
+        ui_components_actions_bar_buttons_draw(UI("A: Open Files","A: Abrir Archivos"),NULL,NULL,NULL,UI("Z: Browse","Z: Explorar"));
+        check(out,t,lang?22:23);
+    }
+    testing_fit=false;
 }

@@ -3,6 +3,7 @@
 static const char *outdir;
 static surface_t cards[3];
 void panels(bool);
+void check_fit(bool on){ testing_fit=on; }
 void drawbox(int l,int t,int r,int b,unsigned c){fill(l,t,r,b,c);}
 unsigned colorhue(int h,int b){return rainbow_color(h,b);}
 void showrate(int x,int y){shelf_label(x,y,78,ALIGN_RIGHT,STL_GREEN,"30 FPS");}
@@ -55,12 +56,53 @@ void host_dialog(int w,int h) {
     int l=DISPLAY_CENTER_X-w/2,t=DISPLAY_CENTER_Y-h/2;
     dialog_glow_layer(l,t,l+w,t+h,4,162,72);dialog_glow_layer(l,t,l+w,t+h,2,162,188);
 }
+
+enum {JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK=3,JOYPAD_ACCESSORY_TYPE_BIO_SENSOR,JOYPAD_ACCESSORY_TYPE_SNAP_STATION};
+#include "views/load_panel.h"
+static load_panel_t panel={.title="GoldenEye 007",.caption="NGEE  /  USA",.connected={true,true,true,false},.accessory={1,2,0,0}};
+static struct {bool loading;surface_t *image;} image_slot,*load_boxart=&image_slot;
+#define ui_components_dialog_draw host_dialog
+#define rdpq_mode_blender(...) ((void)0)
+#define ui_components_cart_placeholder_draw(...) abort()
+#define rdpq_set_mode_fill(c) (ink=(c))
+#define rdpq_fill_rectangle(a,b,c,d) fill(a,b,c,d,ink)
+#define ui_components_rainbow_color rainbow_color
+#define ui_components_border_draw(a,b,c,d) dialog_glow_layer(a,b,c,d,1,160,196)
+#include "load152.inc"
+static void walkthrough(void){
+    ui_spanish=true;
+    menu_t m={.current_time=1767225600+67500,.settings={.margin_x=16,.margin_y=12,.show_clock=true,.show_hardware=true,.show_audio=true,.soundfx_enabled=true}};
+    states=1;libs=0;players=1;
+    shelf_configure(&m.settings);
+    shelf_header(&m,0);
+    const char *txt=WELCOME_NEW;
+    print_label(&(rdpq_textparms_t){.style_id=STL_DEFAULT,.width=VISIBLE_AREA_WIDTH-20,
+        .height=400-VISIBLE_AREA_Y0-12,.align=ALIGN_CENTER,.valign=VALIGN_CENTER,
+        .wrap=WRAP_WORD,.line_spacing=0},FNT_DEFAULT,VISIBLE_AREA_X0+10,VISIBLE_AREA_Y0+7,txt);
+    ui_components_actions_bar_buttons_draw(WELCOME_LANGUAGE,NULL,NULL,NULL,"Z: Explorar");
+    dump("bienvenida");
+    struct tm day={.tm_year=126,.tm_mon=11,.tm_wday=0,.tm_mday=20};
+    launch_date(&panel,&day);
+    image_slot.image=cards+2;draw_load_content(0.68f);dump("carga");
+    image_slot.image=cards;draw_load_content(0.68f);dump("carga-3d");
+}
+
 int main(int argc,char **argv){
     assert(argc==4);
     outdir=argv[2];
     read_font(argv[1]);
     ui_margin_x=16; ui_margin_y=12;
+
+    static uint8_t cart[3][150000];
+    for(int i=0;i<3;i++) {
+        char file[1024];snprintf(file,sizeof(file),"%s/../cart%d",argv[2],i);
+        FILE *f=fopen(file,"rb");assert(f);
+        uint8_t *p=cart[i]; size_t n=fread(p,1,sizeof(cart[i]),f); fclose(f);
+        assert(n>=8+u16(p)*u16(p+2)*2 && p[5]==130);
+        cards[i]=(surface_t){u16(p),u16(p+2),p+8,FMT_CART};
+    }
     panels(atoi(argv[3])!=0);
+    walkthrough();
     puts("Video panels: NTSC, PAL, PAL60, trial screens and controls in EN/ES rendered on host.");
     return 0;
 }

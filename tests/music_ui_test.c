@@ -66,10 +66,11 @@ struct {bool fav,empty_library,missing_folder; char library[64];} grid_hub;
 
 static hub_t sd_hub;
 static bool can_pin_directory=true;
+static bool target_library_pinned;
 static int target_folder_slot;
 static int fop_pending,popup_scroll;
 static const char *fm_dir_label="/", *fm_paste_label="A", *fm_rb_set_label="Set",
-    *fm_rb_toggle_label="Boot", *fm_rb_countdown_label="Timer", *fav_toggle_label="Favorite", *pin_toggle_label="Pin";
+    *fm_rb_toggle_label="Boot", *fm_rb_countdown_label="Timer", *fav_toggle_label="Favorite";
 static int entry_is_favoritable(int t){return t==ENTRY_TYPE_ROM||t==ENTRY_TYPE_DISK;}
 static int push_directory(menu_t *menu,char *name,bool ark){(void)menu;(void)name;(void)ark;return 0;}
 #define FN(name) static void name(menu_t *menu,void *arg) {(void)menu;(void)arg;}
@@ -328,7 +329,10 @@ int main(void) {
             }
         }
     }
-    for(int active=0;active<=1;active++) for(int pinned=0;pinned<=1;pinned++) {
+    ui_spanish=true;
+    for(int active=0;active<=1;active++) for(int pinned=0;pinned<=1;pinned++)
+    for(int library=0;library<2;library++) {
+        target_library_pinned=library;
         entry_t dir={ENTRY_TYPE_DIR,"ROMS"};
         m.browser.entry=&dir; m.browser.archive=false; m.browser.folder_slot=active;
         target_folder_slot=pinned?2:0;
@@ -336,9 +340,19 @@ int main(void) {
         sd_actions_t a;
         sd_actions(&m,&a);
         assert(a.fn[0]==sd_folder && a.fn[1]==toggle_folder_tab && a.fn[2]==toggle_pin_folder);
-        assert(!strcmp(a.ctx.entries[1].label,pinned?"Desfijar carpeta":"Fijar carpeta"));
+        assert(!strcmp(a.ctx.entries[1].label,pinned?"Desfijar carpeta":"Fijar Carpeta (Nueva Pestaña)"));
+        assert(!strcmp(a.ctx.entries[2].label,library?"Desfijar biblioteca":"Fijar Biblioteca (Nueva Galería)"));
+        assert(!strcmp(a.ctx.entries[3].label,"Añadir carpeta a favoritos (Galería N64)"));
+        assert(!strcmp(a.ctx.entries[4].label,"Quitar carpeta de favoritos (Galería N64)"));
+        assert(!strcmp(a.ctx.entries[5].label,"Gestionar Archivos (MicroSD)"));
+        for(int i=1;i<=5;i++) assert(a.ctx.entries[i].hint && strlen(a.ctx.entries[i].hint)>20);
+        assert(a.fn[3]==fav_inside_folder && a.fn[4]==unfav_inside_folder && a.fn[5]==sd_manage);
+        assert(a.ctx.entries[4].command==HC_FOLDER_CLEAR);
+        if(!library) assert(strstr(a.ctx.entries[2].hint,"carátulas de N64"));
+        assert(strstr(a.ctx.entries[4].hint,"conserva las ROMs"));
         if(active) assert(a.fn[a.ctx.count-1]==unpin_active_tab);
     }
+    target_library_pinned=false;
     m.browser.entry=NULL; m.browser.folder_missing=true;
     sd_actions_t unavailable;
     sd_actions(&m,&unavailable);

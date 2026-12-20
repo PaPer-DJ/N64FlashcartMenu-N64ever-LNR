@@ -13,6 +13,7 @@ void drawtxt(int,int,int,int,int,const char *);
 void drawpic(int,int,int,int,int);
 void controls(const char*,const char*,const char*,const char*,const char*);
 void dump(const char*);
+void check_fit(bool);
 void showrate(int,int);
 color_t colorhue(int,int);
 #define ui_components_box_draw drawbox
@@ -80,13 +81,22 @@ void panels(bool is_classic) {
             m.browser.entry=&d;
             hub_begin(&sd_hub,true,"ROMS",NULL,NULL);
             sd_actions_t act;
-            pin_toggle_label=UI("Pin as Library","Fijar como biblioteca");
+            target_library_pinned=false;
+            check_fit(true);
             target_folder_slot=0; can_pin_directory=true;
             sd_actions(&m,&act);ctx=act.ctx;
             h=sd_hub; h.row[H_GAME]=1; FRAME("fijar-carpeta");
+            h.row[H_GAME]=2; FRAME("fijar-biblioteca");
+            h.row[H_GAME]=3; FRAME("anadir-favoritos");
+            h.row[H_GAME]=4; FRAME("quitar-favoritos");
+            h.row[H_GAME]=5; FRAME("gestionar-microsd");
+            h.row[H_GAME]=1; target_library_pinned=true;
             target_folder_slot=1;
             sd_actions(&m,&act);ctx=act.ctx;
             FRAME("desfijar-carpeta");
+            h.row[H_GAME]=2; FRAME("desfijar-biblioteca");
+            target_library_pinned=false;
+            check_fit(false);
             target_folder_slot=0;
             m.browser.entry=NULL;ctx=old;h=prev;
         }
@@ -108,6 +118,58 @@ void panels(bool is_classic) {
         video_finish(&h,&m,true);
         FRAME("pal60");
         h.page=H_SYSTEM;FRAME("sistema");
+
+        m.settings=init;
+        region=TV_NTSC;
+        if(!es) continue;
+        hub_begin(&h,false,"GoldenEye 007","USA  /  12 MB","NGEE");
+        h.fav=grid_hub.fav=true;
+        h.favorite_count=15;
+        ctx=grid_actions();
+        h.page=H_GAME; FRAME("juego");
+        h.page=H_OPTIONS; FRAME("opciones");
+        h.page=H_COLLECTION; FRAME("coleccion");
+        h.page=H_QUICK; FRAME("rapidos");
+        h.page=H_SORT; FRAME("orden");
+        h.page=H_LANG; FRAME("idioma");
+        h.page=H_LAYOUT; FRAME("diseno");h.row[H_LAYOUT]=3;m.settings.image_region_default=3;FRAME("japon");m.settings=init;
+        h.page=H_START; FRAME("inicio");
+        h.page=H_FILES; FRAME("partidas");
+        h.page=H_SYSTEM; FRAME("sistema");
+        h.page=H_HW; FRAME("accesorios");
+        h.page=H_MAINT; FRAME("mantenimiento");
+        h.page=H_CRT; h.crt_x=16; h.crt_y=12; FRAME("calibracion-crt");
+        h.page=H_DISPLAY;h.row[H_DISPLAY]=0; FRAME("tema");
+        h.page=H_AUDIO;m.settings.bgm_enabled=1;m.settings.bgm_source=BGM_NEON; FRAME("musica");
+        m.settings.bgm_source=BGM_SINGLE;
+        strcpy(m.settings.bgm_track,"Retrowave.wav64");song="Retrowave.wav64"; FRAME("musica-sd");
+        m.settings=init;
+        preview_active=true;
+        h.page=H_ART;
+        for(int i=0;i<3;i++) previews[i]=1+preview_key(&h,&m.settings,i);
+        FRAME("galeria");
+        h.page=H_LOCAL; h.row[H_LOCAL]=1;
+        for(int i=0;i<3;i++) previews[i]=1+preview_key(&h,&m.settings,i);
+        FRAME("por-juego");
+        preview_active=false;
+        grid_hub.fav=h.fav=false;
+        strcpy(h.library,"Mis juegos"); strcpy(grid_hub.library,h.library);
+        ctx=grid_actions(); h.page=H_GAME;h.row[H_GAME]=ctx.count-1;FRAME("desfijar");
+        h.confirm=HC_UNPIN; FRAME("confirmar");h.confirm=0;
+        grid_hub.empty_library=h.empty_library=true;
+        strcpy(h.title,h.library); h.row[H_GAME]=0;ctx=grid_actions();FRAME("vacia");
+        entry_t dir={ENTRY_TYPE_DIR,"Juegos"},file={ENTRY_TYPE_TEXT,"LEEME.txt"};
+        m.browser.entry=&dir;m.browser.valid=true;
+        fm_dir_label="/Juegos";target_library_pinned=false;
+        sd_actions_t act;
+        hub_begin(&sd_hub,true,dir.name,NULL,NULL);
+        sd_actions(&m,&act);ctx=act.ctx;h=sd_hub; FRAME("carpeta");
+        sd_hub.page=H_MANAGE;sd_actions(&m,&act);ctx=act.ctx;h=sd_hub; FRAME("gestionar");
+        sd_hub.page=H_TOOLS;sd_actions(&m,&act);ctx=act.ctx;h=sd_hub; FRAME("carpeta-inicio");
+        m.browser.entry=&file;
+        hub_begin(&sd_hub,true,file.name,NULL,NULL);
+        sd_actions(&m,&act);ctx=act.ctx;h=sd_hub;FRAME("archivo");
+
 #undef FRAME
     }
 }

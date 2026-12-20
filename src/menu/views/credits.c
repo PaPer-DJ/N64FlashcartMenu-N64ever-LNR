@@ -24,6 +24,15 @@
 #define MENU_BASE_VERSION "V0.3.2"
 #endif
 
+/* Identify official builds on the first line in the selected language. */
+#ifdef LNR_STABLE
+#define LNR_TITLE_EN "N64ever-LNR " MENU_VERSION " STABLE"
+#define LNR_TITLE_ES "N64ever-LNR " MENU_VERSION " ESTABLE"
+#else
+#define LNR_TITLE_EN "N64ever-LNR " MENU_VERSION
+#define LNR_TITLE_ES "N64ever-LNR " MENU_VERSION
+#endif
+
 /* One scrollable list inside the system black/rainbow popup, over the live screensaver. */
 #define CR_BOX_W        340       /* narrower popup; still clears the 242px logo + padding */
 #define CR_BOX_H        352
@@ -69,7 +78,7 @@ static rdpq_paragraph_t *build_credits(void) {
     char body[1400];
     snprintf(body, sizeof(body),
         UI(
-           "N64ever-LNR fork by\n"
+           LNR_TITLE_EN "\n"
         "PaPer-DJ / LaNaveRETRO\n"
         "SummerCart64 optimizations,\n"
         "cover prefetch and 3D screensaver.\n"
@@ -85,7 +94,7 @@ static rdpq_paragraph_t *build_credits(void) {
         "Faderewski (Polprzewodnikowy), and all\n"
         "contributors.\n"
         "\n"
-        "N64ever pre-release:\n"
+        "Original N64ever by Bjerreman\n"
         "https://github.com/bjerreman\n"
         "N64FlashcartMenu-N64ever - steal my code,\n"
         "this is my only planned release.\n"
@@ -105,7 +114,7 @@ static rdpq_paragraph_t *build_credits(void) {
         "Build timestamp:  %s\n"
         "libdragon SDK:\n"
         "%s\n",
-           "Versión N64ever-LNR de\n"
+           LNR_TITLE_ES "\n"
         "PaPer-DJ / LaNaveRETRO\n"
         "Mejoras para SummerCart64,\n"
         "precarga y salvapantallas 3D.\n"
@@ -121,7 +130,7 @@ static rdpq_paragraph_t *build_credits(void) {
         "Faderewski (Polprzewodnikowy) y todos\n"
         "sus colaboradores.\n"
         "\n"
-        "Versión preliminar de N64ever\n"
+        "N64ever original de Bjerreman\n"
         "https://github.com/bjerreman\n"
         "N64FlashcartMenu-N64ever. Usad mi código,\n"
         "es la única versión que tengo prevista.\n"

@@ -475,20 +475,18 @@ static path_t *pin_target_folder(menu_t *menu) {
     return path_clone(menu->browser.directory);
 }
 
-static char pin_toggle_label[40] = "Pin as Library";
+static bool target_library_pinned;
 
 static int target_folder_slot;
 static bool can_pin_directory;
 static void update_pin_label(menu_t *menu) {
     path_t *p = pin_target_folder(menu);
-    bool pinned = library_find_by_path(p) >= 0;
+    target_library_pinned = library_find_by_path(p) >= 0;
     target_folder_slot=folder_find(&menu->settings.folders,p->root);
     can_pin_directory=!path_is_root(p);
     if(menu->browser.folder_slot)
         hub_literal(sd_hub.library,sizeof(sd_hub.library),menu->settings.folders.path[menu->browser.folder_slot-1]);
     path_free(p);
-    strncpy(pin_toggle_label, pinned ? UI("Unpin Library", "Desfijar biblioteca") : UI("Pin as Library", "Fijar como biblioteca"), sizeof(pin_toggle_label) - 1);
-    pin_toggle_label[sizeof(pin_toggle_label) - 1] = '\0';
 }
 
 static void toggle_pin_folder(menu_t *menu, void *arg) {
@@ -1702,18 +1700,28 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
             }
         } else if(dir && e) DO(UI("Open folder","Abrir carpeta"),sd_hub.title,sd_folder);
         if(!arc && (game || dir)) {
-            const char *scope=dir && e ? sd_hub.title : UI("Current folder","Carpeta actual");
             if(dir && can_pin_directory && (!target_folder_slot || target_folder_slot!=m->browser.folder_slot)) {
                 if(target_folder_slot)
-                    DO(UI("Unpin folder","Desfijar carpeta"),scope,toggle_folder_tab);
+                    DO(UI("Unpin folder","Desfijar carpeta"),
+                       UI("Remove the tab and keep the files.","Quita la pestaña y conserva los archivos."),toggle_folder_tab);
                 else
-                    DO(UI("Pin folder","Fijar carpeta"),UI("Add a Files tab for this folder.","Abre esta carpeta en su propia pestaña."),toggle_folder_tab);
+                    DO(UI("Pin Folder (New Tab)","Fijar Carpeta (Nueva Pestaña)"),
+                       UI("Open this folder in its own Files tab.","Abre esta carpeta en su propia pestaña."),toggle_folder_tab);
             }
-            DO(pin_toggle_label,scope,toggle_pin_folder);
-            DO(UI("Add folder to favorites","Añadir carpeta a favoritos"),scope,fav_inside_folder);
-            sd_add(a,UI("Remove folder from favorites","Quitar carpeta de favoritos"),scope,HC_FOLDER_CLEAR,false,unfav_inside_folder);
+            if(target_library_pinned)
+                DO(UI("Unpin Library","Desfijar biblioteca"),
+                   UI("Remove the gallery and keep the games.","Quita la galería y conserva los juegos."),toggle_pin_folder);
+            else
+                DO(UI("Pin Library (New Gallery)","Fijar Biblioteca (Nueva Galería)"),
+                   UI("Show all N64 covers found in this folder.","Muestra todas las carátulas de N64 detectadas."),toggle_pin_folder);
+            DO(UI("Add folder to favorites (N64 Gallery)","Añadir carpeta a favoritos (Galería N64)"),
+               UI("Add this folder's N64 games to Favorites.","Añade a Favoritos los juegos N64 de esta carpeta."),fav_inside_folder);
+            sd_add(a,UI("Remove folder from favorites (N64 Gallery)","Quitar carpeta de favoritos (Galería N64)"),
+                UI("Remove its games from Favorites. Keep the ROMs.","Quita sus juegos de Favoritos y conserva las ROMs."),
+                HC_FOLDER_CLEAR,false,unfav_inside_folder);
         }
-        NEXT(UI("Manage files","Gestionar archivos"),UI("Properties, folders and SD tools.","Propiedades, carpetas y opciones de la SD."),sd_manage);
+        NEXT(UI("Manage Files (MicroSD)","Gestionar Archivos (MicroSD)"),
+             UI("Properties, new folders, rename and delete.","Propiedades, crear carpetas, renombrar y borrar."),sd_manage);
     }
     if(sd_hub.page==H_GAME && m->browser.folder_slot)
         DO(UI("Unpin this tab","Desfijar esta pestaña"),sd_hub.library,unpin_active_tab);
