@@ -87,7 +87,7 @@ jobs:
           (cd "$target" && python3 "$GITHUB_WORKSPACE/tests/verify_140b4.py") | tee "$RUNNER_TEMP/media-checks.txt"
           cp -r "$target/filesystem/." filesystem/
 
-      - name: Exercise both RAM models, screensaver, artwork, language, layout and rumble
+      - name: Exercise both RAM models, instrumented metadata reads, artwork, layout and rumble
         env:
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
         run: |

@@ -31,6 +31,15 @@ size_t __wrap_fread(void *p,size_t n,size_t count,FILE *f) {
     ++reads;
     return __real_fread(p,n,count,f);
 }
+#if defined(__GLIBC__) && defined(__USE_FORTIFY_LEVEL) && __USE_FORTIFY_LEVEL > 0
+/* With fortified glibc, a variable-length fread can use the checked ABI.
+   Count that path too and forward the original buffer bound unchanged. */
+size_t __real___fread_chk(void *,size_t,size_t,size_t,FILE *);
+size_t __wrap___fread_chk(void *p,size_t bytes,size_t n,size_t count,FILE *f) {
+    ++reads;
+    return __real___fread_chk(p,bytes,n,count,f);
+}
+#endif
 int __real_fseek(FILE *,long,int);
 int __wrap_fseek(FILE *f,long off,int base) {
     ++seeks;
