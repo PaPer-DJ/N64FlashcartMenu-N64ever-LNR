@@ -1,0 +1,191 @@
+name: N64ever-LNR v1.5.0-beta.3 for SummerCart64
+
+on:
+  push:
+    branches: ['beta/v1.5.0-beta.3']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-n64ever-lnr-150-beta3
+  cancel-in-progress: false
+
+env:
+  LNR_VERSION: v1.5.0-beta.3
+  ROM_SHA: 11e9db63d3244c72bb642f865f96f2cd6346b618a4107f05f6ef4dcfb0b54102
+  BASE_HEAD: db1461f718db34d1010eb3bf89d4a025277e9c32
+  EXE_SHA: b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f
+  ART_COMMIT: 9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
+
+jobs:
+  verify:
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v1.5.0-beta.3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the release and its pinned dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the stable tag and the build inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 'v1.4.0^{commit}')" = "$BASE_HEAD"
+          git merge-base --is-ancestor "$BASE_HEAD" HEAD
+          git diff --exit-code "$BASE_HEAD" HEAD -- assets/images assets/fonts libdragon src/libs .gitmodules .devcontainer build-rom.sh build-tools.sh ':(exclude)assets/fonts/LNRAccess-Bold.ttf'
+          echo '5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f  assets/fonts/AtkinsonHyperlegible-Bold.ttf' | sha256sum -c -
+          echo 'b3a3a4261b3f13ab4713cc38093bdc1a54ebf9cf2e17ba04c0777047c772be55  assets/fonts/LNRAccess-Bold.ttf' | sha256sum -c -
+          echo '0fcbfa50d457c9f281181ff3859bfa29a1af4a6bf35b846d65e10da4fdb24cc2  assets/fonts/menu-latin.txt' | sha256sum -c -
+          test "$(git -C libdragon rev-parse HEAD)" = 5cb976aab11eb30622c33b112c120a1107eedb5e
+          echo "$EXE_SHA  tools/lnr-music/win64/LNR-Music.exe" | sha256sum -c -
+          git submodule status --recursive
+          test -z "$(git status --porcelain)"
+
+      - name: Get the stable distribution and GCC 16.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          gh release download v1.4.0 -R "$GITHUB_REPOSITORY" \
+            -p N64ever-LNR-v1.4.0-FULL-SC64.zip -p N64ever-LNR-v1.4.0-source.tar.gz
+          echo 'a0703b0fc87dae5c0f83aa587540940b9fd9ebf671c779399a9f9ec689c60e37  N64ever-LNR-v1.4.0-FULL-SC64.zip' | sha256sum -c -
+          echo 'e7275831af88a16af274e0473ce6947897192ca023694f0115760cbba7864223  N64ever-LNR-v1.4.0-source.tar.gz' | sha256sum -c -
+          unzip -p N64ever-LNR-v1.4.0-FULL-SC64.zip sc64menu.n64 > original.n64
+          echo '7039001944e36413359f5cf1f7e46717911d00185a768cec31799a35a769f6bd  original.n64' | sha256sum -c -
+          unzip -p N64ever-LNR-v1.4.0-FULL-SC64.zip Opcional/Classic-JP.font64 > Classic-JP.font64
+          echo '73b5cae7c34ff7cabbccb330327a0980a70a117d0089841f36b1f70d0a24118b  Classic-JP.font64' | sha256sum -c -
+          curl --retry 3 -fsSL "https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb" -o toolchain.deb
+          echo 'fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d  toolchain.deb' | sha256sum -c -
+
+      - name: Restore source artwork, notices and the frozen v1.4.0 DragonFS inputs
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/N64ever-LNR-v1.4.0-source.tar.gz" --exclude='*/back.png' ./assets/images/boxart ./ART_SOURCE_NOTICE.txt ./filesystem
+          test "$(find assets/images/boxart -type f -name '*.png' | wc -l)" -eq 2759
+          test -z "$(find assets/images/boxart -name back.png -print -quit)"
+          printf 'Public beta %s\nRelease commit: %s\nConsole build: v1.5.0-beta.3-FULL\nMenu SHA256: %s\nArtwork source: https://github.com/jsteez47/N64Ever-v2.git\nArtwork commit: %s\n' "$LNR_VERSION" "$GITHUB_SHA" "$ROM_SHA" "$ART_COMMIT" > BUILD-SOURCE.txt
+          git submodule status --recursive >> BUILD-SOURCE.txt
+          printf '\nSee ARTWORK.md for exact binary reproduction from the complete source archive.\nToolchain SHA256: fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d\n' >> BUILD-SOURCE.txt
+
+      - name: Rebuild the beta ROM and compare every byte by SHA-256
+        run: |
+          set -euo pipefail
+          bash tests/reproduce_150b3.sh "$RUNNER_TEMP/toolchain.deb" "$RUNNER_TEMP/original.n64"
+          target=/tmp/lnr-150b3/srcbase
+          echo "$ROM_SHA  $target/output/sc64menu.n64" | sha256sum -c -
+          export PATH="/tmp/lnr-150b3-sdk/sdk/opt/libdragon/bin:$PATH"
+          (cd "$target" && python3 "$GITHUB_WORKSPACE/tests/verify_150b3.py" "$RUNNER_TEMP/original.n64") | tee "$RUNNER_TEMP/media-checks.txt"
+          cp -r "$target/filesystem/." filesystem/
+
+      - name: Exercise both RAM models, instrumented metadata reads, artwork, layout and rumble
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+        run: |
+          set -euo pipefail
+          export UBSAN_OPTIONS=halt_on_error=1
+          export REFERENCE_CLASSIC="$RUNNER_TEMP/Classic-JP.font64"
+          cp "$RUNNER_TEMP/media-checks.txt" "$RUNNER_TEMP/host-tests.txt"
+          export PATH="/tmp/lnr-150b3-sdk/sdk/opt/libdragon/bin:$PATH"
+          if ! command -v ffmpeg >/dev/null || ! command -v convert >/dev/null || ! test -s /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg imagemagick fonts-dejavu-core
+          fi
+          command -v ffmpeg
+          command -v convert
+          export SHELF_DIR="$RUNNER_TEMP/frames"
+          export PREVIEW_DIR="$RUNNER_TEMP/cards"
+          mkdir -p "$SHELF_DIR" "$PREVIEW_DIR"
+          export LNR_ES_SHOTS=1
+          for suite in run_150 run_folder_tabs run_discovery run_hub run_140b1 run_131b3 run_131b1 run_130b1 run_120b3 run_music run_converter run_beta2; do
+            bash "tests/$suite.sh" | tee -a "$RUNNER_TEMP/host-tests.txt"
+          done
+          for entry in "atkinson/wheel:selector" "atkinson/Modern-Wheel-4M:wheel" "atkinson/Modern-Wheel-Archivos-4M:explorador" "atkinson/Modern-Mix2-4M:mix2" "atkinson/Modern-Portada-4M:portada"; do
+            test -s "$SHELF_DIR/${entry%:*}.ppm"
+            test -s "screenshots/v1.5.0-beta.3/${entry#*:}.png"
+          done
+          git diff --exit-code HEAD
+
+      - name: Package the verified menu and complete corresponding source
+        run: bash .github/scripts/package-150-beta.sh /tmp/lnr-150b3/srcbase/output/sc64menu.n64
+
+      - name: Transfer the checked archives to the publication job
+        uses: actions/upload-artifact@v4
+        with:
+          name: N64ever-LNR-v1.5.0-beta.3-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  publish:
+    needs: verify
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v1.5.0-beta.3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download only the checked archives from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: N64ever-LNR-v1.5.0-beta.3-release
+          path: release
+
+      - name: Check the target, publish the pre-release and verify its assets
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag="$LNR_VERSION"
+          menu="N64ever-LNR-$tag-FULL-SC64.zip"
+          source="N64ever-LNR-$tag-source.tar.gz"
+          music="N64ever-LNR-$tag-Conversor-Windows-x64.zip"
+          for archive in "$music" "$menu"; do
+            test "$(unzip -p "$archive" Conversor-Windows/LNR-Music.exe | sha256sum | cut -d' ' -f1)" = "$EXE_SHA"
+          done
+          sha256sum -c SHA256SUMS.txt
+          test "$(unzip -p "$menu" sc64menu.n64 | sha256sum | cut -d' ' -f1)" = "$ROM_SHA"
+          test "$(unzip -p "$menu" Opcional/Classic-JP.font64 | sha256sum | cut -d' ' -f1)" = "73b5cae7c34ff7cabbccb330327a0980a70a117d0089841f36b1f70d0a24118b"
+          unzip -p "$menu" SOURCE_COMMIT.txt | grep -Fx "Release commit: $GITHUB_SHA"
+          tar -xOzf "$source" ./BUILD-SOURCE.txt | grep -Fx "Release commit: $GITHUB_SHA"
+          cmp RELEASE-NOTES.md <(unzip -p "$menu" RELEASE-NOTES.md)
+          cmp RELEASE-NOTES.md <(tar -xOzf "$source" ./RELEASE-NOTES.md)
+          test "$(gh api "repos/$repo/git/ref/heads/beta/v1.5.0-beta.3" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$repo/git/matching-refs/tags/$tag" > "$RUNNER_TEMP/refs.json"
+          jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' "$RUNNER_TEMP/refs.json"
+          gh release create "$tag" "$menu" "$music" "$source" SHA256SUMS.txt \
+            -R "$repo" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "N64ever-LNR $tag · SummerCart64 FULL | Portada, Mix2 y Wheel para emuladores" \
+            --notes-file RELEASE-NOTES.md
+          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$repo/releases/tags/$tag" > "$RUNNER_TEMP/prerelease.json"
+          jq -e --arg tag "$tag" --arg zip "$menu" --arg src "$source" --arg music "$music" '
+            .tag_name == $tag and (.draft == false) and (.prerelease == true)
+            and ([.assets[].name] | sort) == ([$zip, $src, $music, "SHA256SUMS.txt"] | sort)
+            and all(.assets[]; .state == "uploaded" and .size > 0)
+          ' "$RUNNER_TEMP/prerelease.json"
+          for file in "$menu" "$music" "$source" SHA256SUMS.txt; do
+            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg file "$file" --arg expected "$expected" 'any(.assets[]; .name == $file and .digest == $expected)' "$RUNNER_TEMP/prerelease.json"
+          done
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "v1.4.0"
+          mkdir -p "$RUNNER_TEMP/published"
+          gh release download "$tag" -R "$repo" -D "$RUNNER_TEMP/published"
+          for archive in "$menu" "$music" "$source" SHA256SUMS.txt; do
+            cmp "$archive" "$RUNNER_TEMP/published/$archive"
+          done
+          (cd "$RUNNER_TEMP/published" && sha256sum -c SHA256SUMS.txt)
+          unzip -p "$RUNNER_TEMP/published/$menu" sc64menu.n64 | sha256sum | grep -F "$ROM_SHA"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/published/commit.txt"
+          cat SHA256SUMS.txt
+          gh release view "$tag" -R "$repo" --json url,isPrerelease,isDraft,tagName,assets

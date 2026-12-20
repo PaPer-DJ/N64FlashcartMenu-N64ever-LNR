@@ -14,6 +14,7 @@
 #include "../rumble.h"
 #include "../library.h"
 #include "../fonts.h"
+#include "../snapshots.h"
 #include "../ui_components/constants.h"
 
 typedef enum {
@@ -21,7 +22,7 @@ typedef enum {
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST,
-    K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR
+    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR
 } key_t_lnr;
 typedef struct {
     const char *name, *value, *help;
@@ -30,8 +31,8 @@ typedef struct {
 typedef struct {
     const char *section, *title;
     int count;
-    row_t items[9];
-    char scratch[3][64];
+    row_t items[10];
+    char scratch[7][64];
 } rows_t;
 
 static const char *theme_name(int i) {
@@ -106,10 +107,11 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
     const char *lang=UI("Language and text","Idioma y texto");
     const char *maint=UI("Maintenance","Mantenimiento");
     const char *layout=UI("Gallery layout","Diseño de galería");
-    const char *sort=UI("Sort favorites","Ordenar favoritos");
+    const char *sort=UI("Manage favorites","Gestionar favoritos");
     const char *time=a->scratch[0];
     int sec=s->screensaver_timeout_sec;
     snprintf(a->scratch[0],64,sec<60 ? "%d s" : "%d min",sec<60 ? sec : sec/60);
+    const char *const modes[EMU_ART_COUNT]={UI("Off","No"),UI("Front","Portada"),"Mix2","Wheel"};
     bool local=h->page==H_LOCAL;
     a->section=set;
 #define ADD(n,v,d,c,p,k,i) do { if (a->count<COUNT(a->items)) a->items[a->count++]=(row_t){n,v,d,c,p,k,i}; } while (0)
@@ -122,10 +124,41 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         a->title=h->page==H_MANAGE ? UI("Manage files","Gestionar archivos") : UI("Folder and boot","Carpeta e inicio");
         /* fall through */
     case H_GAME:
+        if(h->page==H_GAME && h->emulator)
+            OPT(K_EMU,UI("Emulator artwork","Carátulas de emuladores"),modes[s->emu_art],UI("One image in the preview and launch screen.","Una imagen en la vista previa y en la ficha."));
         if (ctx) for (int j=0;j<ctx->count;j++) {
             const hub_action_t *q=&ctx->entries[j];
             ADD(q->label,NULL,q->hint,q->command,0,0,q->more ? 10 : 0);
         }
+        break;
+    case H_PROFILES: {
+        a->title=UI("Video profiles","Perfiles de imagen");
+        for(int i=0;i<3;i++) {
+            const char *name=i==0?"CRT":i==1?"LCD":UI("Custom","Personal");
+            uint32_t v=s->video_presets[i];
+            if(preset_read(v,NULL))
+                snprintf(a->scratch[i],64,"%s%s   %u x %u",video_signal((video_output_t){v&3,!!(v&4)}),
+                         (v&3)==VIDEO_SMOOTH?UI(" Smoothed"," Suavizado"):"",(unsigned)(v>>3)&63,(unsigned)(v>>9)&31);
+            else strcpy(a->scratch[i],UI("Empty","Vacío"));
+            ADD(name,a->scratch[i],UI("A tests for 5 s. START saves the current setup.","A prueba 5 s. START guarda el ajuste actual."),HC_PRESET,0,0,4);
+        }
+        break;
+    }
+    case H_QUICK:
+        a->title=UI("Shortcuts","Accesos rápidos");
+        CMD(HC_MARK,UI("Bookmark folder","Guardar acceso a carpeta"),UI("Selected folder or current directory.","Carpeta seleccionada o directorio actual."),7);
+        for(int j=0;j<6;j++) if(s->shortcuts[j]) {
+            int k=a->count;
+            h->quick_map[k]=j;
+            hub_literal(a->scratch[k],64,s->shortcuts[j]);
+            const char *leaf=strrchr(a->scratch[k],'/');
+            CMD(HC_QUICK,leaf && leaf[1]?leaf+1:a->scratch[k],a->scratch[k],5);
+        }
+        break;
+    case H_BACKUP:
+        a->title=UI("Backup","Copia de seguridad");
+        CMD(HC_EXPORT,UI("Export to SD","Exportar a la SD"),UI("Settings, favorites and libraries.","Ajustes, favoritos y bibliotecas."),5);
+        CMD(HC_IMPORT,UI("Restore from SD","Recuperar de la SD"),UI("Restart after restoring.","Reinicia tras recuperar la copia."),8);
         break;
     case H_COLLECTION: {
         int n=0;
@@ -137,6 +170,10 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         ADD(UI("Library","Biblioteca"),a->scratch[2],UI("Open a pinned folder or add one.","Abre una carpeta fijada o añade otra."),HC_LIBRARY,0,0,2);
         ADD(UI("History","Historial"),a->scratch[1],UI("Find the games you played recently.","Vuelve a los últimos juegos que usaste."),HC_HISTORY,0,0,8);
         CMD(HC_BROWSER,UI("SD browser","Explorador de la SD"),UI("Open the SD card to add games.","Entra en la tarjeta para añadir juegos."),5);
+        if(!h->from_sd) {
+            CMD(HC_FIND,UI("Find game","Buscar juego"),UI("Search this tab by title or file.","Busca por título o archivo en esta pestaña."),14);
+            CMD(HC_DICE,UI("Surprise me","Sorpréndeme"),UI("Pick a game from this tab at random.","Elige un juego al azar en esta pestaña."),15);
+        } else GO(H_QUICK,UI("Shortcuts","Accesos rápidos"),NULL,UI("Jump to a saved folder.","Abre una de tus carpetas guardadas."),7);
         GO(H_SORT,sort,NULL,UI("Change how favorites are sorted.","Orden manual o automático de la A a la Z."),9);
         if (library_count()) CMD(HC_SCAN,UI("Rescan library","Revisar biblioteca"),UI("Scan the current or first pinned folder.","Revisa la biblioteca actual o la primera."),6);
         break;
@@ -159,9 +196,13 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
             s->show_fps?"FPS":s->show_clock?UI("Clock","Hora"):UI("Off","Desactivado"),
             UI("Clock, menu FPS or neither.","Hora, FPS del menú o ninguno."));
         snprintf(a->scratch[2],64,"%u x %u",s->margin_x,s->margin_y);
-        GO(H_CRT,UI("CRT calibration","Calibración CRT"),a->scratch[2],UI("Adjust the visible frame.","Ajusta el marco a tu pantalla."),0);
-        GO(H_VIDEO,UI("Video output","Salida de vídeo"),video_signal(video_saved(s)),
+        GO(H_CRT,UI("CRT calibration","Calibración CRT"),a->scratch[2],UI("Adjust the visible frame.","Ajusta el marco a tu pantalla."),12);
+        snprintf(a->scratch[1],64,"%s%s",video_signal(video_saved(s)),video_saved(s).mode==VIDEO_SMOOTH?UI(" Smoothed"," Suavizado"):"");
+        GO(H_VIDEO,UI("Video output","Salida de vídeo"),a->scratch[1],
            UI("Test the menu signal for five seconds.","Prueba la señal del menú durante cinco segundos."),4);
+        GO(H_PROFILES,UI("Video profiles","Perfiles de imagen"),NULL,UI("Save signal, margins and position.","Guarda la señal, los márgenes y la posición."),5);
+        a->items[0].icon=13; a->items[1].icon=6;
+        a->items[2].icon=3; a->items[3].icon=8;
         break;
     case H_VIDEO: {
         video_output_t v=video_saved(s);
@@ -194,6 +235,11 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         break;
     case H_SORT:
         a->section=col; a->title=sort;
+        if(!h->from_sd) {
+            CMD(HC_TEMP,UI("Temporary A-Z","Vista temporal A-Z"),UI("B restores your order. Nothing is saved.","B recupera tu orden. No se guarda ningún cambio."),9);
+            CMD(HC_UNDO,UI("Undo last move","Deshacer último movimiento"),UI("Undo the last placement this session.","Deshace la última colocación de esta sesión."),8);
+            CMD(HC_AUDIT,UI("Check ROM paths","Comprobar rutas de ROMs"),UI("Find missing ROMs and locate moved files.","Busca ROMs ausentes y localiza las trasladadas."),14);
+        }
         CMD(HC_SORT,UI("Sort A-Z once","Ordenar de A a Z una vez"),UI("Replaces the current order of Favorites.","Sustituye el orden actual de Favoritos."),9);
         ADD(UI("Always sort A-Z","Orden automático"),on_off(s->always_sort_az),UI("Disables manual sorting when enabled.","Si lo activas, se desactiva el orden manual."),HC_AUTO,0,0,9);
         break;
@@ -261,10 +307,11 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
             OPT(K_ONLY,UI("Favorites only","Solo favoritos"),on_off(s->screensaver_favorites_only),UI("Show only favorite games.","Muestra solo juegos de Favoritos."));
         }
         break;
-    case H_FILES:
+    case H_FILES: {
         a->title=files;
+        OPT(K_EMU,UI("Emulator artwork","Carátulas de emuladores"),modes[s->emu_art],UI("One image in the preview and launch screen.","Una imagen en la vista previa y en la ficha."));
         OPT(K_SIZE,UI("File sizes","Mostrar tamaños"),on_off(s->show_file_size),UI("Display file sizes in Files.","Muestra el tamaño de cada archivo."));
-        OPT(K_HIDDEN,UI("Show hidden items","Mostrar ocultos"),on_off(s->show_protected_entries),UI("Show hidden files and folders.","Incluye archivos y carpetas ocultos."));
+        OPT(K_HIDDEN,UI("Show hidden items","Mostrar ocultos"),on_off(s->show_protected_entries),UI("Includes names starting with a dot.","Incluye nombres que empiezan por punto."));
         OPT(K_CUSTOM,UI("Use custom files","Usar archivos propios"),on_off(s->use_custom_files),UI("Use custom artwork and data on SD.","Busca tus imágenes y datos en la SD."));
         OPT(K_USE_FOLDER,UI("Use saves folder","Carpeta de partidas"),on_off(s->use_saves_folder),UI("Group saves in a separate folder.","Agrupa las partidas en una carpeta."));
         if (s->use_saves_folder) OPT(K_FOLDER,UI("Show saves folder","Ver carpeta de partidas"),on_off(s->show_saves_folder),UI("Show that folder in the browser.","Muestra esa carpeta en el explorador."));
@@ -275,6 +322,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         OPT(K_TAGS,UI("Hide tags","Ocultar etiquetas"),on_off(s->show_browser_rom_tags),UI("Display ROM tags.","Etiquetas de la ROM."));
 #endif
         break;
+    }
     case H_SYSTEM:
         a->title=sys;
         GO(H_HW,hardware,NULL,UI("Controller Pak, clock, flashcart and N64.","Controller Pak, reloj, cartucho y N64."),6);
@@ -294,10 +342,12 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         CMD(HC_EXTERNAL,UI("N64 information","Información de la N64"),UI("Console and video information.","Consulta datos de la consola y del vídeo."),4);
         snprintf(a->scratch[1],64,UI("Audio RAM ~%u KiB","RAM de audio ~%u KiB"),(bgm_heap_bytes()+512)/1024);
         snprintf(a->scratch[2],64,UI("Max gap %u ms. Deferred loads %u","Intervalo máx. %u ms. Aplazadas %u"),sound_max_gap(),sound_art_waits());
+        if(!h->from_sd) CMD(HC_STATS,UI("Gallery diagnostics","Diagnóstico de galería"),UI("Frame time and memory on this console.","Tiempo por fotograma y memoria en esta consola."),6);
         OPT(K_AUDIO_STATS,a->scratch[1],NULL,a->scratch[2]);
         break;
     case H_MAINT:
         a->section=UI("System","Sistema"); a->title=maint;
+        GO(H_BACKUP,UI("Backup","Copia de seguridad"),NULL,UI("Export or restore your collection.","Exporta o recupera tu colección."),5);
         CMD(HC_CLEAR,UI("Clear favorites","Borrar favoritos"),UI("The ROMs and saves will stay on SD.","Conservarás los juegos y las partidas."),11);
         CMD(HC_HISTORY_CLEAR,UI("Clear history","Borrar historial"),UI("Clear the list of recently played games.","Vacía la lista de juegos recientes."),11);
         CMD(HC_RESET,UI("Reset settings","Restablecer ajustes"),UI("Restore the menu defaults after a restart.","Recupera los valores iniciales al reiniciar."),11);
@@ -334,6 +384,7 @@ static void video_try(hub_t *h,menu_t *m,int row) {
         sound_play_effect(SFX_CURSOR);
         return;
     }
+    h->trial_preset=0;
     h->trial=v;
     video_apply(v);
     h->deadline=(uint32_t)get_ticks_ms()+VIDEO_TRIAL_MS;
@@ -344,16 +395,18 @@ static int32_t video_remaining(const hub_t *h) {
     return (int32_t)(h->deadline-(uint32_t)get_ticks_ms());
 }
 static void video_finish(hub_t *h,menu_t *m,bool accept) {
+    uint32_t old=preset_pack(&m->settings);
     video_output_t saved=video_saved(&m->settings);
     h->confirm=0;
     if(accept) {
-        video_store(&m->settings,h->trial);
+        if(h->trial_preset) preset_read(h->trial_preset,&m->settings);
+        else video_store(&m->settings,h->trial);
         settings_save(&m->settings);
         if(!settings_write_failed()) {
             sound_play_effect(SFX_ENTER);
             return;
         }
-        video_store(&m->settings,saved);
+        preset_read(old,&m->settings);
         hub_literal(h->error,sizeof(h->error),UI("Save failed. Previous mode restored.","Error al guardar. Se recuperó el modo anterior."));
     }
     video_apply(saved);
@@ -477,8 +530,12 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
         s->screensaver_timeout_sec=delays[(i+COUNT(delays)+d)%COUNT(delays)]; break;
     }
     case K_CUSTOM: s->use_custom_files=!s->use_custom_files; result=HC_LAYOUT; break;
+    case K_EMU: s->emu_art=(s->emu_art+EMU_ART_COUNT+d)%EMU_ART_COUNT; break;
     case K_SIZE: s->show_file_size=!s->show_file_size; break;
-    case K_HIDDEN: s->show_protected_entries=!s->show_protected_entries; break;
+    case K_HIDDEN:
+        s->show_protected_entries=!s->show_protected_entries;
+        folder_tabs_refresh(&s->folders,s->show_protected_entries);
+        break;
     case K_USE_FOLDER: s->use_saves_folder=!s->use_saves_folder; break;
     case K_FOLDER: s->show_saves_folder=!s->show_saves_folder; break;
     case K_SAVE: s->show_save_files=!s->show_save_files; break;
@@ -497,7 +554,7 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_AUDIO_STATS: sound_reset_stats(); return HC_NONE;
     default: return HC_NONE;
     }
-    if(h->page==H_FILES && k!=K_SIZE) m->browser.reload=true;
+    if(h->page==H_FILES && k!=K_SIZE && k!=K_EMU) m->browser.reload=true;
     settings_save(s);
     if(settings_write_failed()) hub_literal(h->error,sizeof(h->error),
         UI("Cannot save config-lnr.ini","Error al guardar config-lnr.ini"));
@@ -536,7 +593,9 @@ void hub_leave(hub_t *h,menu_t *m) {
 }
 static int parent(int page) {
     switch(page) {
-        case H_VIDEO: return H_DISPLAY;
+        case H_QUICK: return H_COLLECTION;
+        case H_BACKUP: return H_MAINT;
+        case H_PROFILES: case H_VIDEO: return H_DISPLAY;
         case H_TOOLS: return H_MANAGE;
         case H_OPTIONS: case H_LOCAL: case H_MANAGE: return H_GAME;
         case H_SORT: return H_COLLECTION;
@@ -567,6 +626,28 @@ static hub_cmd_t confirm_input(hub_t *h, menu_t *m) {
     h->confirm=0;
     sound_play_effect(ok?SFX_ENTER:SFX_EXIT);
     if(!ok) return HC_NONE;
+    if(cmd==HC_EXPORT || cmd==HC_IMPORT) {
+        bool ok;
+        if(cmd==HC_EXPORT) {
+            settings_save(&m->settings);
+            ok=!settings_write_failed() && !bookkeeping_favorites_unavailable()
+               && bookkeeping_save_favorites(&m->bookkeeping) && snapshot_export(m->storage_prefix);
+        } else ok=snapshot_request(m->storage_prefix);
+        const char *msg=!ok?UI("Check backup and SD card","Comprueba la copia y la SD"):
+            cmd==HC_EXPORT?UI("Backup verified","Copia verificada"):
+            UI("Restart now to restore","Reinicia ahora para recuperar la copia");
+        hub_literal(h->error,sizeof(h->error),msg);
+        if(!ok) sound_play_effect(SFX_ERROR);
+        return HC_NONE;
+    }
+    if(cmd==HC_STORE) {
+        uint32_t *slot=&m->settings.video_presets[h->row[H_PROFILES]];
+        uint32_t old=*slot;
+        *slot=preset_pack(&m->settings);
+        settings_save(&m->settings);
+        if(settings_write_failed()) { *slot=old; strcpy(h->error,UI("Save failed","No se pudo guardar")); }
+        return HC_NONE;
+    }
     if(cmd==HC_RESET) {
         if(!settings_reset_to_defaults()) {
             menu_show_error(m,UI("Cannot save config-lnr.ini.","No se pudo guardar config-lnr.ini."));
@@ -649,7 +730,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         return HC_NONE;
     }
     if(!m->actions.go_up && !m->actions.go_down && !dir && !m->actions.enter &&
-       !(m->actions.settings && p==H_GAME && !h->from_sd && !h->empty_library)) return HC_NONE;
+       !(m->actions.settings && (p==H_PROFILES || p==H_QUICK || (p==H_GAME && !h->from_sd && !h->empty_library)))) return HC_NONE;
     if(m->actions.settings && p==H_GAME && !h->from_sd && !h->empty_library) return HC_PLAY;
     rows_t a;
     rows_build(&a,h,m,ctx);
@@ -663,9 +744,21 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         return HC_NONE;
     }
     row_t q=a.items[*r];
+    if(p==H_QUICK && *r && m->actions.settings) { ask(h,HC_MARK); return HC_NONE; }
+    if(p==H_PROFILES && m->actions.settings) { ask(h,HC_STORE); return HC_NONE; }
+    if(q.cmd==HC_PRESET && m->actions.enter) {
+        uint32_t slot=m->settings.video_presets[*r];
+        if(!preset_read(slot,NULL)) { ask(h,HC_STORE); return HC_NONE; }
+        h->trial_preset=slot;
+        h->trial=(video_output_t){slot&3,!!(slot&4)};
+        video_apply(h->trial);
+        h->deadline=(uint32_t)get_ticks_ms()+VIDEO_TRIAL_MS;
+        h->confirm=HC_VIDEO;
+        return HC_NONE;
+    }
     if(!q.key && !m->actions.enter) return HC_NONE;
     int cmd=q.cmd;
-    if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r;
+    if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r-((p==H_GAME && h->emulator && *r)?1:0);
     if(cmd==HC_VIDEO) {
         video_try(h,m,*r);
         return HC_NONE;
@@ -693,7 +786,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         sound_play_effect(h->error[0]?SFX_ERROR:SFX_SETTING);
         return result;
     }
-    if(cmd==HC_UNPIN||cmd==HC_CLEAR||cmd==HC_HISTORY_CLEAR||cmd==HC_RESET||cmd==HC_SORT||
+    if(cmd==HC_EXPORT||cmd==HC_IMPORT||cmd==HC_UNPIN||cmd==HC_CLEAR||cmd==HC_HISTORY_CLEAR||cmd==HC_RESET||cmd==HC_SORT||
        cmd==HC_FOLDER_CLEAR||cmd==HC_DELETE||cmd==HC_LINKS||(cmd==HC_AUTO&&!m->settings.always_sort_az)||
        (cmd==HC_FAV && h->fav)) {
         if(cmd==HC_CLEAR) count_favorites(h,m);
@@ -811,7 +904,9 @@ static void icon(int k,int x,int y) {
         {15,9,15,9,59,107,48},{127,65,65,65,127,8,62},
         {112,95,65,127,65,65,127},{28,54,99,107,99,54,28},
         {8,28,127,62,62,54,34},{28,42,73,77,65,34,28},
-        {79,72,78,72,74,112,32},{0},{28,127,0,34,42,42,62}
+        {79,72,78,72,74,112,32},{0},{28,127,0,34,42,42,62},
+        {99,65,8,28,8,65,99},{28,54,93,119,63,48,28},
+        {28,34,34,34,29,6,3},{127,65,99,73,71,65,127}
     };
     if(k<=0 || k>=COUNT(marks)) return;
     color_t colors[]={C(0,0,0),C(110,213,255),C(79,237,157),C(255,148,132),C(197,156,255),GOLD,C(173,197,245)};
@@ -877,6 +972,10 @@ static void show_confirm(hub_t *h,menu_t *m) {
         return;
     }
     switch(h->confirm) {
+    case HC_EXPORT: title=UI("Update the SD backup?","¿Actualizar la copia de la SD?"); detail=UI("Settings, favorites and libraries","Ajustes, favoritos y bibliotecas"); break;
+    case HC_IMPORT: title=UI("Restore the SD backup?","¿Recuperar la copia de la SD?"); detail=UI("Current data will be replaced. Restart after.","Sustituye los datos actuales. Reinicia después."); break;
+    case HC_MARK: title=UI("Remove this shortcut?","¿Quitar este acceso rápido?"); detail=UI("The folder stays on SD.","La carpeta se conserva en la SD."); break;
+    case HC_STORE: title=UI("Save current video setup?","¿Guardar la imagen actual?"); detail=UI("Replaces the selected profile.","Sustituye el perfil seleccionado."); break;
     case HC_UNPIN:
         snprintf(line,sizeof(line),UI("Unpin %.*s?","¿Desfijar %.*s?"),42,h->library);
         title=line;
@@ -932,6 +1031,18 @@ static void show_art(hub_t *h,settings_t *s) {
     }
 }
 void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *art) {
+    if(h->confirm==HC_VIDEO && h->trial_preset) {
+        uint32_t v=h->trial_preset;
+        ui_offset_x=(int)((v>>14)&127)-32;
+        ui_offset_y=(int)((v>>21)&63)-24;
+        int x=(v>>3)&63,y=(v>>9)&31;
+        box(x,y,640-2*x,480-2*y,GOLD);
+        box(x+3,y+3,634-2*x,474-2*y,NAVY);
+        show_confirm(h,m);
+        ui_offset_x=m->settings.offset_x;
+        ui_offset_y=m->settings.offset_y;
+        return;
+    }
     if(h->page==H_CRT) {
         int x=h->crt_x,y=h->crt_y;
         int ox=ui_offset_x,oy=ui_offset_y;
@@ -1027,7 +1138,7 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
         int x=left+25;
         if(q->icon && q->icon!=10) { icon(q->icon,x,y); x+=36; }
         int end=arrow?548:571;
-        int split=q->key==K_SONG ? 210 : q->key==K_VOLUME ? 327 : 385;
+        int split=p==H_PROFILES ? 275 : q->key==K_SONG ? 210 : q->key==K_VOLUME ? 327 : 385;
         txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,(p==H_GAME && h->missing_folder && !i)?STL_GRAY:
             q->icon==11?STL_ORANGE:STL_DEFAULT,q->name);
         if(q->key==K_VOLUME) {
@@ -1059,7 +1170,9 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     const char *verb=p==H_VIDEO ? UI("A: Test","A: Probar") :
         q.key==K_AUDIO_STATS ? UI("A: Reset stats","A: Reiniciar datos") :
         q.key?UI("A: Change","A: Cambiar"):UI("A: Select","A: Elegir");
-    ui_components_actions_bar_buttons_draw(verb,UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
+    const char *start_key=p==H_PROFILES?UI("S: Save","S: Guardar"):
+        (p==H_QUICK && row)?UI("S: Remove","S: Quitar"):NULL;
+    ui_components_actions_bar_buttons_draw(verb,UI("B: Back","B: Volver"),start_key,NULL,UI("Z: Close","Z: Cerrar"));
 }
 
 /* Kept for callers of the legacy mode ID. Z uses the shared panel in place. */

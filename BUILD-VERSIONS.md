@@ -2,6 +2,13 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+## v1.5.0-beta.3 · SummerCart64 FULL · public pre-release
+
+- Base `v1.4.0` at `db1461f718db34d1010eb3bf89d4a025277e9c32`. The menu identifies as `v1.5.0-beta.3-FULL`.
+- `sc64menu.n64` is 45,875,200 bytes. SHA-256 `11e9db63d3244c72bb642f865f96f2cd6346b618a4107f05f6ef4dcfb0b54102`.
+- MIPS text + data + BSS total 1,218,732 bytes. This is 17,376 bytes below v1.4.0. It measures static sections only. All 2,778 DragonFS entries match v1.4.0 byte for byte.
+- Rebuild using [the full sources and fixed toolchain](ARTWORK.md#reproduce-v150-beta3). Run `bash tests/run_150.sh` for direct artwork, Wheel priority, single-image decoding, XML, fallback, cancellation and collection backup checks. Hardware feedback is welcome on both RAM configurations.
+
 <a name="stable-140"></a>
 
 ## v1.4.0 · Estable / Stable · 2026-12-20

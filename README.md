@@ -6,6 +6,10 @@
 
 **[⬇ Descargar FULL v1.4.0 estable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-FULL-SC64.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-Conversor-Windows-x64.zip) · [Guía de uso](GUIA-1.4.0.md) · [Novedades](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.4.0) · [English](#english)
 
+> **[Probar v1.5.0-beta.3](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.0-beta.3)** · [Guía de la beta](GUIA-1.5.0-beta.3.md)
+>
+> Elige Portada, Mix2 o Wheel para las ROMs emuladas. Fija ROMS como pestaña y abre tus sistemas con L y R. La descarga estable sigue siendo la v1.4.0.
+
 ¿Os acordáis de cuando ibais al videoclub y os tirabais media tarde mirando cajas? Pues eso quería para mi Nintendo 64. Encender la consola y elegir juego viendo las carátulas en la tele de tubo.
 
 **GoldenEye 007 seleccionado en los dos menús.** ¿A que en la de la derecha ya habéis fichado otros dos para después? 😄

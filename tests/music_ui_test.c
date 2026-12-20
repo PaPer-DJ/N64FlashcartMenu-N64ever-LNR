@@ -19,7 +19,7 @@ typedef struct {
     settings_t settings;
     buttons_t actions;
     char *storage_prefix;
-    struct { bool reload,archive,valid;entry_t *entry; } browser;
+    struct { bool reload,archive,valid;entry_t *entry; int folder_slot; bool folder_missing; } browser;
     struct { struct { int bookkeeping_type; } history_items[HISTORY_COUNT],favorite_items[FAVORITES_COUNT]; } bookkeeping;
 } menu_t;
 static bool classic,available,pal60,save_failure;
@@ -51,6 +51,10 @@ static void rspq_wait(void){}
 static void settings_erase(void){erased++;}
 bool settings_reset_to_defaults(void){settings_erase();return true;}
 bool settings_write_failed(void){return save_failure;}
+#define bookkeeping_favorites_unavailable() false
+#define bookkeeping_save_favorites(p) true
+#define snapshot_export(prefix) true
+#define snapshot_request(prefix) true
 #define bookkeeping_favorite_clear_all(p) settings_erase()
 #define bookkeeping_history_clear_all(p) settings_erase()
 #define menu_show_error(m,s) ((void)(s))
@@ -61,6 +65,8 @@ struct {bool fav,empty_library,missing_folder; char library[64];} grid_hub;
 #include "panel.inc"
 
 static hub_t sd_hub;
+static bool can_pin_directory=true;
+static int target_folder_slot;
 static int fop_pending,popup_scroll;
 static const char *fm_dir_label="/", *fm_paste_label="A", *fm_rb_set_label="Set",
     *fm_rb_toggle_label="Boot", *fm_rb_countdown_label="Timer", *fav_toggle_label="Favorite", *pin_toggle_label="Pin";
@@ -71,6 +77,7 @@ FN(show_properties) FN(extract_entry) FN(file_op_copy) FN(file_op_move) FN(renam
 FN(create_folder) FN(file_op_paste) FN(delete_entry) FN(toggle_file_size) FN(set_default_directory)
 FN(set_rom_boot) FN(toggle_rom_boot) FN(cycle_rom_boot_countdown) FN(clear_disc_links)
 FN(launch_game) FN(disk_launch_action) FN(toggle_favorite) FN(open_game_settings)
+FN(toggle_folder_tab) FN(unpin_active_tab)
 FN(toggle_pin_folder) FN(fav_inside_folder) FN(unfav_inside_folder)
 #include "sd.inc"
 static menu_t m;
@@ -80,7 +87,7 @@ static rows_t rows;
 static int count(void) {
     hub_context_t ctx=grid_actions();
     rows_build(&rows,&h,&m,&ctx);
-    assert(rows.count>0 && rows.count<=8);
+    assert(rows.count>0 && rows.count<=10);
     for(int i=0;i<rows.count;i++) assert(rows.items[i].name && *rows.items[i].name);
     return rows.count;
 }
@@ -101,7 +108,7 @@ int main(void) {
     hub_begin(&h,false,"A^$£\nB",NULL,"NGEE");
     assert(!strpbrk(h.title,"^$\n") && count()==5 && HIT(settings)==HC_PLAY);
     HIT(go_down);assert(HIT(enter)==HC_INSPECT);
-    HIT(tab_next);assert(h.page==H_COLLECTION && count()==6);
+    HIT(tab_next);assert(h.page==H_COLLECTION && count()==8);
     HIT(tab_next);assert(h.page==H_SETTINGS && count()==7);
     HIT(go_down);HIT(go_down);HIT(enter);
     assert(h.page==H_AUDIO && count()==3);
@@ -142,7 +149,7 @@ int main(void) {
     HIT(go_left);HIT(go_up);HIT(enter);assert(h.page==H_LANG);
     HIT(enter);assert(ui_spanish);
     HIT(go_down);HIT(enter);assert(classic);
-    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==6);
+    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==7);
     m.settings.margin_x=16; m.settings.margin_y=12;
     for(int i=1;i<=4;i++) { HIT(go_right); assert(m.settings.theme==i%4); }
     HIT(go_left);assert(m.settings.theme==THEME_RETROWAVE);
@@ -227,15 +234,31 @@ int main(void) {
     HIT(enter);HIT(back);assert(pal60 && m.settings.pal60_enabled && !vi_scan);
     HIT(enter);HIT(settings);assert(!pal60 && !m.settings.pal60_enabled);
     HIT(back);assert(h.page==H_DISPLAY);
+    region=TV_NTSC;
+    m.settings.smooth_interlaced=true;m.settings.force_progressive_scan=false;
+    m.settings.offset_x=-7;m.settings.offset_y=4;
+    assert(count()==7);
+    for(int k=0;k<rows.count;k++) assert(rows.items[k].icon);
+    assert(strstr(rows.items[5].value,"480i Suavizado"));
+    h.row[H_DISPLAY]=6;HIT(enter);assert(h.page==H_PROFILES);
+    HIT(settings);assert(h.confirm==HC_STORE);HIT(go_down);HIT(enter);
+    assert(preset_read(m.settings.video_presets[0],NULL));
+    m.settings.offset_x=2;m.settings.offset_y=-1;m.settings.smooth_interlaced=false;
+    HIT(enter);assert(h.confirm==HC_VIDEO);
+    ticks+=5000;press((buttons_t){0});assert(!h.confirm && m.settings.offset_x==2 && !m.settings.smooth_interlaced);
+    HIT(enter);HIT(settings);assert(m.settings.offset_x==-7 && m.settings.offset_y==4 && m.settings.smooth_interlaced);
+    assert(!preset_read(0,NULL) && !preset_read(0xffffffffu,NULL));
+    HIT(back);assert(h.page==H_DISPLAY);
     puts("Video: 12 region/mode cases, VI phase, START at 4999 ms, 5000 ms rollback, rollover, B/Z, exit, write failure, PAL60 OK.");
     HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_SYSTEM);
     HIT(go_up);HIT(enter);assert(h.page==H_MAINT);
+    HIT(go_down);
     for(int i=0;i<3;i++) {
         HIT(enter);assert(h.confirm && !h.choice);HIT(enter);assert(!erased);
         HIT(enter);HIT(go_down);HIT(options);assert(!erased);
         HIT(go_down);
     }
-    HIT(enter);HIT(go_down);assert(HIT(enter)==HC_CLEAR && erased==1);
+    HIT(go_down);HIT(enter);HIT(go_down);assert(HIT(enter)==HC_CLEAR && erased==1);
     assert(HIT(options)==HC_CLOSE);
     hub_leave(&h,&m);
     assert(parent(H_TOOLS)==H_MANAGE && parent(H_MANAGE)==H_GAME);
@@ -305,6 +328,37 @@ int main(void) {
             }
         }
     }
+    for(int active=0;active<=1;active++) for(int pinned=0;pinned<=1;pinned++) {
+        entry_t dir={ENTRY_TYPE_DIR,"ROMS"};
+        m.browser.entry=&dir; m.browser.archive=false; m.browser.folder_slot=active;
+        target_folder_slot=pinned?2:0;
+        hub_begin(&sd_hub,true,"ROMS",NULL,NULL);
+        sd_actions_t a;
+        sd_actions(&m,&a);
+        assert(a.fn[0]==sd_folder && a.fn[1]==toggle_folder_tab && a.fn[2]==toggle_pin_folder);
+        assert(!strcmp(a.ctx.entries[1].label,pinned?"Desfijar carpeta":"Fijar carpeta"));
+        if(active) assert(a.fn[a.ctx.count-1]==unpin_active_tab);
+    }
+    m.browser.entry=NULL; m.browser.folder_missing=true;
+    sd_actions_t unavailable;
+    sd_actions(&m,&unavailable);
+    assert(unavailable.ctx.count==1 && unavailable.fn[0]==unpin_active_tab);
+    m.browser.folder_slot=0; m.browser.folder_missing=false; target_folder_slot=0;
+    m.browser.entry=NULL;
+    puts("Folder tabs: pin and unpin actions, missing folder and independent library commands OK.");
     puts("SD: 180 combinations with empty folders, folders, ROMs, 64DD, files, archive, clipboard and destructive action cancellation OK.");
+    hub_begin(&h,true,"Demo.nes",NULL,NULL);
+    h.emulator=true;h.direct_files=true;
+    m.settings.emu_art=0;
+    for(int k=1;k<=4;k++) {
+        HIT(enter); assert(m.settings.emu_art==k%4 && h.page==H_GAME);
+    }
+    h.page=H_FILES; h.row[H_FILES]=0;
+    HIT(go_left);assert(m.settings.emu_art==EMU_ART_WHEEL);
+    HIT(go_right);assert(m.settings.emu_art==EMU_ART_OFF);
+    h.page=H_QUICK; m.settings.shortcuts[5]="/roms/nes";
+    assert(count()==2 && h.quick_map[1]==5);
+    HIT(go_down);assert(HIT(enter)==HC_QUICK);
+    HIT(settings);assert(h.confirm==HC_MARK);HIT(back);assert(!h.confirm);
     puts("Hub: 3840 page/state/locale combinations, shortcuts, tabs, B/Z, row memory, MP3, volume, bilingual UI, local/global art, PAL timeout/wrap, canceled erases OK.");
 }

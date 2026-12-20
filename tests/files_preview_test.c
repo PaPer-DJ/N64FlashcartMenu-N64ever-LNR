@@ -3,13 +3,19 @@
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
-enum { ROM_OK, ENTRY_TYPE_ROM, GRID_IMAGE_BOX_FRONT, GRID_IMAGE_BOX_3D };
+enum { ROM_OK, ENTRY_TYPE_ROM, GRID_IMAGE_BOX_FRONT, GRID_IMAGE_BOX_3D, ENTRY_TYPE_EMULATOR };
 typedef struct { int type; char *name; } entry_t;
 typedef struct { char *buffer; } surface_t;
 typedef struct { char game_code[5], title[21]; } rom_info_t;
-typedef struct {struct {entry_t *entry;int selected;char *directory;} browser;struct {int image_view_grid,image_region_default;} settings;}menu_t;
+typedef struct {struct {entry_t *entry;int selected;char *directory;} browser;struct {int image_view_grid,image_region_default,emu_art;} settings;}menu_t;
 typedef char path_t;
 static struct { int index,step,variant; uint32_t since; char code[5],title[21];surface_t image;int type;} preview={.index=-1};
+static bool media_dir;
+typedef struct { surface_t art; bool busy; } es_view_t;
+static int media_starts;
+#define es_cancel() ((void)0)
+#define es_begin(d,n,a,c,w) ((void)++media_starts)
+static const es_view_t *es_step(void) { static es_view_t v; return &v; }
 static bool b_hold,pop_multi,ready=true,failure;
 static int headers,settings,decodes,checkpoints;
 static uint32_t now;
@@ -67,5 +73,10 @@ int main(void) {
     strcpy(code,"NG$E");m.browser.selected++;preview_step(&m);now+=500;
     for(int i=0;i<300;i++)preview_step(&m);
     assert(decodes==7 && headers==3 && settings==2);
+    entry.type=ENTRY_TYPE_EMULATOR; m.browser.selected++;
+    media_dir=true; m.settings.emu_art=1; preview_step(&m); now+=239; preview_step(&m);
+    assert(!media_starts); now++; preview_step(&m); assert(media_starts==1);
+    m.settings.emu_art=0; m.browser.selected++; preview_step(&m); now+=500;preview_step(&m);
+    assert(media_starts==1);
     puts("Files preview OK. 80 fast moves, 240 ms debounce, unsigned wrap, audio deferral, B/range, header, override, Japan fallback, folder, bad code and no repeated lookup for missing artwork.");
 }

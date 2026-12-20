@@ -4,6 +4,12 @@
 #include "utils/fs.h"
 #include "../sound.h"
 #include "views.h"
+#include "hub.h"
+#include "../es_media.h"
+#include "../ui_components/shelf.h"
+static const es_view_t *media;
+static int desc_y;
+
 
 
 static const char *emu_nes_rom_extensions[] = { "nes", NULL };
@@ -15,7 +21,7 @@ static const char *emu_fairchild_channelf_rom_extensions[] = { "chf", NULL };
 
 static cart_load_emu_type_t emu_type;
 
-static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
+static const char *format_emulator_name (cart_load_emu_type_t emulator_info,const char *name) {
     switch (emulator_info) {
         case CART_LOAD_EMU_TYPE_NES:
             return "Nintendo Famicom (NES)";
@@ -26,7 +32,8 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
             return "Nintendo GAMEBOY Color";
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            return UI("SEGA 8bit system", "Sistema SEGA de 8 bits");
+            return file_has_extensions((char*)name,(const char*[]){"gg",NULL})?"SEGA Game Gear":
+                   file_has_extensions((char*)name,(const char*[]){"sg",NULL})?"SEGA SG-1000":"SEGA Master System";
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
             return "Fairchild Channel F";
         default:
@@ -36,12 +43,92 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 
 
 static void process (menu_t *menu) {
-    if (menu->actions.enter) {
+    if (menu->actions.enter || menu->actions.settings) {
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
     }
+}
+
+static void art_draw(const surface_t *src,int x,int y,int w,int h) {
+    if(!src || !src->buffer) return;
+    cover_fit_t fit=cover_fit(src->width,src->height,w,h);
+    rdpq_mode_push();
+    rdpq_set_mode_standard();
+    rdpq_mode_filter(FILTER_BILINEAR);
+    rdpq_mode_alphacompare(1);
+    rdpq_tex_blit(src,x+fit.x,y+fit.y,&(rdpq_blitparms_t){.scale_x=fit.scale,.scale_y=fit.scale});
+    rdpq_mode_pop();
+}
+static void synopsis(menu_t *m,const char *desc,int x,int y,int w,int h) {
+    enum { OFFSET=ES_ART_BYTES };
+    _Static_assert(OFFSET+sizeof(rdpq_paragraph_t)+901*sizeof(rdpq_paragraph_char_t)<=sizeof(cover_work_t),"description lane");
+    rdpq_paragraph_t *p=(void*)((uint8_t*)view_grid_preview_work()+OFFSET);
+    p->flags=0; p->capacity=900;
+    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){.width=w,.height=2000,.wrap=WRAP_WORD},FNT_DEFAULT,p);
+    rdpq_paragraph_builder_span(desc,strlen(desc));
+    p=rdpq_paragraph_builder_end();
+    int limit=p->bbox.y1-p->bbox.y0-h;
+    if(m->actions.go_down) desc_y+=20;
+    if(m->actions.go_up) desc_y-=20;
+    if(desc_y>limit) desc_y=limit;
+    if(desc_y<0) desc_y=0;
+    if(!p->nchars) return;
+    int count=0;
+    for(int i=0;i<p->nchars;i++) {
+        rdpq_paragraph_char_t c=p->chars[i];
+        c.y-=desc_y;
+        if(c.y-p->bbox.y0>=0 && c.y-p->bbox.y0<h) p->chars[count++]=c;
+    }
+    p->nchars=count; p->chars[count].sort_key=0;
+    rdpq_set_scissor(x,y,x+w,y+h);
+    if(count) rdpq_paragraph_render(p,x,y-p->bbox.y0);
+    rdpq_set_scissor(0,0,DISPLAY_WIDTH,DISPLAY_HEIGHT);
+    if(limit>0) {
+        int pos=y+(h-18)*desc_y/limit;
+        ui_components_box_draw(x+w+4,y,x+w+7,y+h,shelf->edge);
+        ui_components_box_draw(x+w+4,pos,x+w+7,pos+18,shelf->accent);
+    }
+}
+static void emu_card(menu_t *menu) {
+    char name[192],line[224];
+    const es_view_t *v=media;
+    const char *file=menu->browser.entry->name;
+    hub_literal(name,sizeof(name),file);
+    int l=VISIBLE_AREA_X0+9,r=VISIBLE_AREA_X1-9,t=VISIBLE_AREA_Y0+9,b=VISIBLE_AREA_Y1-57;
+    int x=l+280,w=r-x-19;
+    ui_components_box_draw(l,t,r,b,shelf->panel);
+    ui_components_box_draw(l,t,r,t+40,shelf->active);
+    shelf_icon(GL_HANDHELD,l+14,t+12,shelf->accent);
+    snprintf(line,sizeof(line),UI("Launch emulator  /  %s","Iniciar emulador  /  %s"),format_emulator_name(emu_type,file));
+    shelf_label(l+40,t+20,r-l-52,ALIGN_LEFT,STL_YELLOW,line);
+    int ah=b-t-96;
+    if(v && v->art.buffer) art_draw(&v->art,l+10,t+49,254,ah);
+    else {
+        shelf_icon(GL_HANDHELD,l+129,t+ah/2+21,shelf->accent);
+        shelf_label(l+8,t+ah/2+58,258,ALIGN_CENTER,STL_GRAY,
+                    v && v->busy?UI("Reading...","Leyendo..."):UI("Emulated ROM","ROM emulada"));
+    }
+    shelf_label(x,t+66,w,ALIGN_LEFT,STL_YELLOW,v && v->name && *v->name?v->name:name);
+    int yy=t+94;
+    if(v && v->name) {
+        const char *year=v->date;
+        bool valid=strlen(year)>=4 && strspn(year,"0123456789")>=4 && strncmp(year,"0000",4);
+        snprintf(line,sizeof(line),"%s%s%.4s",v->developer,*v->developer && valid?"  /  ":"",valid?year:"");
+        if(*line) { shelf_label(x,yy,w,ALIGN_LEFT,STL_BLUE,line); yy+=24; }
+        snprintf(line,sizeof(line),"%s%s%s%s",v->genre,*v->genre && *v->players?"  /  ":"",
+            *v->players?UI("Players  ","Jugadores  "):"",v->players);
+        if(*line) { shelf_label(x,yy,w,ALIGN_LEFT,STL_BLUE,line); yy+=24; }
+    }
+    ui_components_box_draw(x,yy-5,r-12,yy-4,shelf->edge);
+    if(v && v->description && *v->description) synopsis(menu,v->description,x,yy+9,w,b-yy-60);
+    else shelf_label(x,yy+32,w,ALIGN_LEFT,STL_GRAY,v && v->busy?UI("Reading...","Leyendo..."):UI("No description","Sin sinopsis"));
+    ui_components_box_draw(l+12,b-39,r-12,b-38,shelf->edge);
+    shelf_icon(GL_DOC,l+14,b-27,shelf->accent);
+    shelf_label(l+40,b-19,r-l-54,ALIGN_LEFT,STL_BLUE,name);
+    ui_components_actions_bar_buttons_draw(UI("A: Run","A: Iniciar"),UI("B: Back","B: Volver"),UI("S: Run","S: Iniciar"),
+        v && v->description && *v->description?UI("C: Text","C: Texto"):NULL,NULL);
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -52,31 +139,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (menu->load_pending.emulator_file) {
         ui_components_loader_draw(0.0f, NULL);
     } else {
-        ui_components_layout_draw();
-
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            UI("Load Emulated ROM\n", "Cargar ROM emulada\n")
-        );
-
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            UI(
-               "\n"
-            "\n"
-            "Emulated System: %s\n"
-            "Rom Name: %s",
-               "\n"
-            "\n"
-            "Sistema emulado: %s\n"
-            "Nombre de la ROM: %s"),
-            format_emulator_name(emu_type),
-            menu->browser.entry->name
-        );
-
-        ui_components_actions_bar_buttons_draw(UI("A: Run", "A: Iniciar"), UI("B: Back", "B: Volver"), NULL, NULL, NULL);
+        emu_card(menu);
     }
 
     rdpq_detach_show();
@@ -134,12 +197,18 @@ void view_load_emulator_init (menu_t *menu) {
     }
 
     path_free(path);
+    media=NULL;
+    desc_y=0;
+    if(menu->next_mode==MENU_MODE_LOAD_EMULATOR)
+        es_begin(path_get(menu->browser.directory),menu->browser.entry->name,menu->settings.emu_art,true,view_grid_preview_work());
 }
 
 void view_load_emulator_display (menu_t *menu, surface_t *display) {
     process(menu);
 
+    if(!menu->load_pending.emulator_file && menu->next_mode==MENU_MODE_LOAD_EMULATOR) media=es_step();
     draw(menu, display);
+    if(menu->load_pending.emulator_file || menu->next_mode!=MENU_MODE_LOAD_EMULATOR) { es_cancel(); media=NULL; }
 
     if (menu->load_pending.emulator_file) {
         menu->load_pending.emulator_file = false;

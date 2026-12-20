@@ -15,10 +15,20 @@ static void inspect_pak_mark(int x,int y,bool known,bool supported) {
 }
 
 static void inspect_pak_row(inspect_paks_t p,int x,int y,int w,unsigned players) {
-    shelf_icon(GL_RUMBLE,x+1,y-8,RGBA32(255,206,62,255));
+    bool rumble=false,memory=false;
+    int live=0;
+    JOYPAD_PORT_FOREACH(port) {
+        if(!joypad_is_connected(port)) continue;
+        live++;
+        joypad_accessory_type_t pak=joypad_get_accessory_type(port);
+        rumble|=pak==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
+        memory|=pak==JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
+    }
+    color_t ready=RGBA32(106,244,154,255);
+    shelf_icon(GL_RUMBLE,x+1,y-8,rumble && p.known && p.rumble?ready:RGBA32(255,206,62,255));
     int edge=inspect_line("Rumble Pak",x+22,y-12,112,24,STL_DEFAULT,ALIGN_LEFT,false);
     inspect_pak_mark(edge+5,y,p.known,p.rumble);
-    shelf_icon(GL_MEMORY,x+170,y-8,RGBA32(98,204,255,255));
+    shelf_icon(GL_MEMORY,x+170,y-8,memory && p.known && p.memory?ready:RGBA32(98,204,255,255));
     edge=inspect_line("Controller Pak",x+191,y-12,136,24,STL_DEFAULT,ALIGN_LEFT,false);
     inspect_pak_mark(edge+5,y,p.known,p.memory);
     if (players>=1 && players<=4) {
@@ -26,6 +36,12 @@ static void inspect_pak_row(inspect_paks_t p,int x,int y,int w,unsigned players)
             players==2 ? UI("Up to 2 players","Hasta 2 jugadores") :
             players==3 ? UI("Up to 3 players","Hasta 3 jugadores") :
                          UI("Up to 4 players","Hasta 4 jugadores");
+        char details[48];
+        if(live) {
+            snprintf(details,sizeof(details),UI("%d pads / Max %u","%d mandos / Máx. %u"),live,players);
+            if(live==1) snprintf(details,sizeof(details),UI("1 pad / Max %u","1 mando / Máx. %u"),players);
+            label=details;
+        }
         shelf_icon(GL_PAD,x+360,y-8,RGBA32(255,215,58,255));
         inspect_line(label,x+382,y-12,w-382,24,STL_DEFAULT,ALIGN_LEFT,false);
     }
@@ -63,6 +79,18 @@ static void inspect_ram_hint(inspect_paks_t p,int x,int row_top,int w,int conten
             style=STL_RED;
             break;
         default: break;
+    }
+    if(p.known) {
+        bool has8=get_memory_size()>=(8<<20);
+        if(p.expansion==EXPANSION_PAK_REQUIRED) {
+            label=has8?UI("8 MB required / OK","8 MB obligatorios / OK"):
+                UI("4 MB / Needs 8 MB","4 MB / Requiere 8 MB");
+            style=has8?STL_GREEN:STL_RED;
+        } else if(p.expansion==EXPANSION_PAK_RECOMMENDED) {
+            label=has8?UI("8 MB advised / OK","8 MB recomendados / OK"):
+                UI("4 MB / 8 MB advised","4 MB / 8 MB recomend.");
+            style=has8?STL_GREEN:STL_YELLOW;
+        }
     }
     /* Shape the label once in the idle decoder lane. Center the icon
        and the measured text together, including after a font change. */

@@ -83,7 +83,13 @@ void parse_cheat_code_string(cheat_file_code_t *code, const char *code_str) {
     if (code && code_str) {
         unsigned int addr = 0, val = 0;
         char description[32] = {0};
+        /* Integer-only newlib scanner avoids linking float/double conversion
+           code just for hexadecimal Datel addresses. */
+#ifdef __mips__
+        int parsed = siscanf(code_str, " %x %x %31[^\n]", &addr, &val, description);
+#else
         int parsed = sscanf(code_str, " %x %x %31[^\n]", &addr, &val, description);
+#endif
         if (parsed == 3) {
             code->address = (uint32_t)addr;
             code->value   = (uint32_t)val;

@@ -1,3 +1,4 @@
+#include "folder_tabs.h"
 #define main run_bookkeeping_legacy
 #include "bookkeeping_test.c"
 #undef main
@@ -30,6 +31,9 @@ static bookkeeping_item_t *grid_items;
 #define sound_play_effect(s) ((void)0)
 #define sound_checkpoint() ((void)0)
 #define rumble_favorite() (++pulses)
+static struct { int from,to; uint32_t signature; bool valid; } last_move;
+static bool flow_dirty;
+static uint32_t last_grid_sig;
 #define grid_note_signature(m) (++signatures)
 #define compute_flow() ((void)0)
 #define menu_show_error(m,s) (++errors)
@@ -51,11 +55,19 @@ static menu_t m;
 static bookkeeping_item_t lib[LIBRARY_ITEMS_MAX];
 #define KEY(k) do { m.actions=(keys_t){.k=true}; process_navigation(&m); m.actions=(keys_t){0}; } while(0)
 int main(void) {
-    for(int n=0;n<=8;n++){
-        assert(tab_destination(0,-1,n)==n+2 && tab_destination(n+1,1,n)==n+2);
-        for(int i=0;i<n+3;i++){
-            int next=tab_destination(i,1,n);
-            assert(next==(i+1)%(n+3) && tab_destination(next,-1,n)==i);
+    for(int n=0;n<=8;n++) for(int f=0;f<=FOLDER_TABS_MAX;f++) {
+        folder_tabs_t tabs={.count=f,.visible=f};
+        for(int i=0;i<f;i++) tabs.order[i]=i+1;
+        int files=(n?n+1:2)+f;
+        assert(tab_destination(0,-1,n,&tabs)==files && tab_destination(files-1,1,n,&tabs)==files);
+        for(int i=0;i<=files;i++){
+            int next=tab_destination(i,1,n,&tabs);
+            assert(next==(i+1)%(files+1) && tab_destination(next,-1,n,&tabs)==i);
+            if(i>=folder_first(n)) {
+                int slot=folder_tab_slot(&tabs,n,i);
+                assert(slot==(i==files?0:i-folder_first(n)+1));
+                assert(folder_tab_index(&tabs,n,slot)==i);
+            }
         }
     }
     bookkeeping_init(fav,hist,NULL);

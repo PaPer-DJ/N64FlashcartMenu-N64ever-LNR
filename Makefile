@@ -60,6 +60,8 @@ SRCS = \
 	menu/mp3_player.c \
 	menu/path.c \
 	menu/png_decoder.c \
+	menu/es_media.c \
+	menu/snapshots.c \
 	menu/rom_custom.c \
 	menu/rom_info.c \
 	menu/settings.c \
@@ -161,6 +163,11 @@ $(BUILD_DIR)/menu/game_metadata.o: .FORCE
 HOSTCC ?= cc
 ifeq ($(BAKE_BOXART),1)
 ifeq ($(MAKECMDGOALS),sc64)
+# SummerCart64 uses SD. The optional target avoids linking the two 16 KiB
+# NAND buffers used only by iQue Player. Other builds keep the SDK default.
+ifeq ($(SC64_SD_ONLY),1)
+$(BUILD_DIR)/flashcart/flashcart.o: FLAGS+=-DLNR_SC64_SD_ONLY
+endif
 $(BUILD_DIR)/flashcart/ed64/ed64_xseries.o: FLAGS+=-DLNR_SC64_FULL
 # Prefer compact code for secondary views, archive and PNG support.
 # Keep the renderer, loader, navigation, audio and hardware drivers at -O2.

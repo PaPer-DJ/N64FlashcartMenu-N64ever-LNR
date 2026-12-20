@@ -22,6 +22,7 @@
 #include "../rumble.h"
 #include "../sound.h"
 #include "../disclink.h"
+#include "../es_media.h"
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
@@ -131,23 +132,25 @@ static bool load_archive (menu_t *menu) {
     }
 
     menu->browser.archive = true;
-    menu->browser.entries = (int32_t)mz_zip_reader_get_num_files(&menu->browser.zip);
-    menu->browser.list = calloc(menu->browser.entries,sizeof(entry_t));
+    int32_t count=(int32_t)mz_zip_reader_get_num_files(&menu->browser.zip);
+    if(!count) return false;
+    menu->browser.list = calloc(count,sizeof(entry_t));
     if (!menu->browser.list) {
         menu->browser.entries=0;
         browser_list_free(menu);
         return true;
     }
 
-    for (int32_t i = 0; i < menu->browser.entries; i++) {
-        entry_t *entry = &menu->browser.list[i];
-
+    for (int32_t i = 0; i < count; i++) {
         mz_zip_archive_file_stat info;
         if (!mz_zip_reader_file_stat(&menu->browser.zip, i, &info)) {
             browser_list_free(menu);
             return true;
         }
 
+        /* Compact the visible list, retaining the real ZIP member index. */
+        if(!menu->settings.show_protected_entries && folder_dot_path(info.m_filename)) continue;
+        entry_t *entry=&menu->browser.list[menu->browser.entries++];
         entry->name = strdup(info.m_filename);
         if (!entry->name) {
             browser_list_free(menu);
@@ -165,13 +168,15 @@ static bool load_archive (menu_t *menu) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
+    if(menu->browser.entries>1) qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
 
     return false;
 }
 
+static bool media_dir;
 static bool load_directory (menu_t *menu) {
     int result, capacity=0, serviced=0;
+    media_dir=false;
     dir_t info;
 
     browser_list_free(menu);
@@ -183,9 +188,10 @@ static bool load_directory (menu_t *menu) {
 
     while (result == 0) {
         if((++serviced & 15)==0) sound_checkpoint();
-        bool hide = false;
+        bool hide=!strcmp(info.d_name,".") || !strcmp(info.d_name,"..");
+        if(info.d_type==DT_DIR && !strcasecmp(info.d_name,"media")) media_dir=true;
 
-        if (!menu->settings.show_protected_entries) {
+        if (!hide && !menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
             hide = path_is_hidden(path);
             path_pop(path);
@@ -287,7 +293,7 @@ static bool load_directory (menu_t *menu) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
+    if(menu->browser.entries>1) qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
 
     /* The old popup never consumed these overrides but opened up to two
        INIs for every ROM. Resolve the selected file after the dwell only. */
@@ -297,11 +303,12 @@ static bool load_directory (menu_t *menu) {
 static bool reload_directory (menu_t *menu) {
     int selected = menu->browser.selected;
 
-    if (load_directory(menu)) {
+    if (menu->browser.archive ? load_archive(menu) : load_directory(menu)) {
         return true;
     }
 
     menu->browser.selected = selected;
+    if(selected<0 && menu->browser.entries) menu->browser.selected=0;
     if (menu->browser.selected >= menu->browser.entries) {
         menu->browser.selected = menu->browser.entries - 1;
     }
@@ -470,9 +477,15 @@ static path_t *pin_target_folder(menu_t *menu) {
 
 static char pin_toggle_label[40] = "Pin as Library";
 
+static int target_folder_slot;
+static bool can_pin_directory;
 static void update_pin_label(menu_t *menu) {
     path_t *p = pin_target_folder(menu);
     bool pinned = library_find_by_path(p) >= 0;
+    target_folder_slot=folder_find(&menu->settings.folders,p->root);
+    can_pin_directory=!path_is_root(p);
+    if(menu->browser.folder_slot)
+        hub_literal(sd_hub.library,sizeof(sd_hub.library),menu->settings.folders.path[menu->browser.folder_slot-1]);
     path_free(p);
     strncpy(pin_toggle_label, pinned ? UI("Unpin Library", "Desfijar biblioteca") : UI("Pin as Library", "Fijar como biblioteca"), sizeof(pin_toggle_label) - 1);
     pin_toggle_label[sizeof(pin_toggle_label) - 1] = '\0';
@@ -1339,6 +1352,8 @@ static bool browser_at_root(menu_t *menu) {
     return (rest == NULL) || (*rest == '\0');
 }
 
+#include "folder_navigation.inc"
+
 /* Files uses its own full-height page, even on an empty card. */
 #define POPUP_MAX_VIS 11
 
@@ -1377,6 +1392,7 @@ static struct {
 } preview;
 static struct { int key; bool marked; } file_marks[POPUP_MAX_VIS];
 static void preview_reset(void) {
+    es_cancel();
     if(preview.image.buffer) rspq_wait();
     memset(&preview,0,sizeof(preview));
     preview.index=-1;
@@ -1396,11 +1412,25 @@ static bool file_star(menu_t *m,int index) {
 static void preview_step(menu_t *m) {
     entry_t *e=m->browser.entry;
     if(preview.index!=m->browser.selected) {
+        es_cancel();
         preview.index=m->browser.selected;
         preview.step=preview.variant=0;
         preview.since=get_ticks_ms();
         preview.code[0]=preview.code[3]=preview.title[0]=0;
         preview.image=(surface_t){0};
+    }
+    if(e && e->type==ENTRY_TYPE_EMULATOR) {
+        if(!media_dir || !m->settings.emu_art || preview.step<0 || b_hold || pop_multi ||
+           (uint32_t)(get_ticks_ms()-preview.since)<240) return;
+        if(!preview.step) {
+            if(!sound_before_art()) return;
+            es_begin(path_get(m->browser.directory),e->name,m->settings.emu_art,false,view_grid_preview_work());
+            preview.step=1;
+        }
+        const es_view_t *v=es_step();
+        if(v) preview.image=v->art;
+        if(!v || !v->busy) preview.step=-1;
+        return;
     }
     if(!e || e->type!=ENTRY_TYPE_ROM || preview.step<0 || b_hold || pop_multi ||
        (uint32_t)(get_ticks_ms()-preview.since)<240 || !sound_before_art()) return;
@@ -1479,6 +1509,8 @@ static const char *file_kind(entry_t *e) {
                 if(!strcasecmp(ext,".sfc")||!strcasecmp(ext,".smc")) return "Super Nintendo";
                 if(!strcasecmp(ext,".sms")) return "Master System";
                 if(!strcasecmp(ext,".gg")) return "Game Gear";
+                if(!strcasecmp(ext,".sg")) return "SG-1000";
+                if(!strcasecmp(ext,".chf")) return "Channel F";
             }
             return UI("Emulator","Emulador");
         }
@@ -1508,7 +1540,9 @@ static void preview_draw(menu_t *m,int x,int y,int w,int h) {
     snprintf(info,sizeof(info),"%s%s%s",region,*region && *size?" / ":"",size);
     shelf_label(x,y+h-53,w,ALIGN_CENTER,STL_GRAY,info);
     ui_components_box_draw(x+12,y+h-37,x+w-12,y+h-36,shelf->edge);
-    if(fav) {
+    if(e->type==ENTRY_TYPE_EMULATOR)
+        shelf_label(x,y+h-18,w,ALIGN_CENTER,STL_BLUE,UI("A   Emulator","A   Emulador"));
+    else if(fav) {
         shelf_icon(GL_STAR,x+20,y+h-27,RGBA32(255,215,58,255));
         shelf_label(x+44,y+h-18,w-46,ALIGN_LEFT,STL_DEFAULT,UI("Favorite","Favorito"));
     } else if(entry_is_favoritable(e->type)) {
@@ -1523,7 +1557,8 @@ static void draw_file_popup(menu_t *menu) {
     if(popup_scroll>n-POPUP_MAX_VIS) popup_scroll=n-POPUP_MAX_VIS;
     if(popup_scroll<0) popup_scroll=0;
 
-    shelf_header(menu,library_count()+2);
+    int tab=folder_tab_index(&menu->settings.folders,library_count(),menu->browser.folder_slot);
+    shelf_header(menu,tab<0?files_tab(&menu->settings.folders,library_count()):tab);
     int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1,top=SHELF_TOP,bottom=SHELF_BOTTOM-3;
     int split=r-196,t=top+33,ht=bottom-t;
     ui_components_box_draw(l,top,r,bottom,shelf->panel);
@@ -1547,7 +1582,12 @@ static void draw_file_popup(menu_t *menu) {
         shelf_label(r-161,top+15,153,ALIGN_RIGHT,STL_GRAY,label);
     }
     ui_components_box_draw(split,t,split+1,bottom,shelf->edge);
-    if(!n) shelf_label(l+10,t+28,split-l-26,ALIGN_LEFT,STL_GRAY,UI("Empty directory","Carpeta vacía"));
+    if(!n) {
+        shelf_label(l+10,t+28,split-l-26,ALIGN_LEFT,STL_GRAY,menu->browser.folder_missing?
+            UI("Folder unavailable","Carpeta no disponible"):UI("Empty directory","Carpeta vacía"));
+        if(menu->browser.folder_missing)
+            shelf_label(l+10,t+60,split-l-26,ALIGN_LEFT,STL_BLUE,UI("Z  Unpin folder","Z  Desfijar carpeta"));
+    }
     for(int i=0;i<POPUP_MAX_VIS && popup_scroll+i<n;i++) {
         int ei=popup_scroll+i;
         entry_t *e=menu->browser.list+ei;
@@ -1590,15 +1630,15 @@ static void draw_file_popup(menu_t *menu) {
         else if(link_pick_src_is_disc?et==ENTRY_TYPE_ROM:et==ENTRY_TYPE_DISK) a=UI("A: Link","A: Vincular");
         ui_components_actions_bar_buttons_draw(a,UI("B: Up","B: Subir"),NULL,UI("C: Page","C: Pág."),UI("Z: Cancel","Z: Cancelar"));
     } else {
-        ui_components_actions_bar_buttons_draw(UI("A: Open","A: Abrir"),UI("B: Back","B: Volver"),UI("S: Grid","S: Galería"),UI("C: Page","C: Pág."),UI("Z: Menu","Z: Menú"));
+        ui_components_actions_bar_buttons_draw(n?UI("A: Open","A: Abrir"):NULL,UI("B: Back","B: Volver"),UI("S: Grid","S: Galería"),n?UI("C: Page","C: Pág."):NULL,UI("Z: Menu","Z: Menú"));
     }
 }
 /* Build the SD tab from the current entry. Nothing points into a previous
  * listing when a directory is reloaded or a sub-view returns. */
 typedef void (*sd_fn_t)(menu_t *,void *);
-typedef struct { hub_context_t ctx; sd_fn_t fn[8]; } sd_actions_t;
+typedef struct { hub_context_t ctx; sd_fn_t fn[10]; } sd_actions_t;
 static void sd_add(sd_actions_t *a,const char *label,const char *hint,hub_cmd_t cmd,bool more,sd_fn_t fn) {
-    if(a->ctx.count>=8) return;
+    if(a->ctx.count>=10) return;
     int i=a->ctx.count++;
     a->ctx.entries[i]=(hub_action_t){label,hint,cmd,more};
     a->fn[i]=fn;
@@ -1624,6 +1664,10 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
 #define DO(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,false,f)
 #define NEXT(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,true,f)
     sd_hub.direct_files=!dir && !game;
+    if(m->browser.folder_missing) {
+        DO(UI("Unpin folder","Desfijar carpeta"),sd_hub.library,unpin_active_tab);
+        return;
+    }
     if(sd_hub.page==H_MANAGE || (sd_hub.page==H_GAME && sd_hub.direct_files)) {
         if(e) NEXT(UI("Properties","Ver propiedades"),UI("Size, date and path.","Tamaño, fecha y ruta."),show_properties);
         if(arc) {
@@ -1659,18 +1703,27 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
         } else if(dir && e) DO(UI("Open folder","Abrir carpeta"),sd_hub.title,sd_folder);
         if(!arc && (game || dir)) {
             const char *scope=dir && e ? sd_hub.title : UI("Current folder","Carpeta actual");
+            if(dir && can_pin_directory && (!target_folder_slot || target_folder_slot!=m->browser.folder_slot)) {
+                if(target_folder_slot)
+                    DO(UI("Unpin folder","Desfijar carpeta"),scope,toggle_folder_tab);
+                else
+                    DO(UI("Pin folder","Fijar carpeta"),UI("Add a Files tab for this folder.","Abre esta carpeta en su propia pestaña."),toggle_folder_tab);
+            }
             DO(pin_toggle_label,scope,toggle_pin_folder);
             DO(UI("Add folder to favorites","Añadir carpeta a favoritos"),scope,fav_inside_folder);
             sd_add(a,UI("Remove folder from favorites","Quitar carpeta de favoritos"),scope,HC_FOLDER_CLEAR,false,unfav_inside_folder);
         }
         NEXT(UI("Manage files","Gestionar archivos"),UI("Properties, folders and SD tools.","Propiedades, carpetas y opciones de la SD."),sd_manage);
     }
+    if(sd_hub.page==H_GAME && m->browser.folder_slot)
+        DO(UI("Unpin this tab","Desfijar esta pestaña"),sd_hub.library,unpin_active_tab);
 #undef NEXT
 #undef DO
 }
 static void sd_begin(menu_t *m) {
     entry_t *e=m->browser.entry;
     hub_begin(&sd_hub,true,e?e->name:path_get(m->browser.directory),NULL,NULL);
+    sd_hub.emulator=e && e->type==ENTRY_TYPE_EMULATOR;
     sd_open=true;
     update_dynamic_labels(m);
 }
@@ -1678,6 +1731,62 @@ static void sd_close(menu_t *m) {
     hub_leave(&sd_hub,m);
     sd_open=false;
     b_hold=0; pop_multi=false; b_skip_release=true;
+}
+static void shortcut(menu_t *m,bool edit) {
+    int row=sd_hub.row[H_QUICK];
+    int i=row?sd_hub.quick_map[row]:0;
+    char **list=m->settings.shortcuts;
+    if(edit) {
+        char *new_path=NULL;
+        if(!row) {
+            if(m->browser.archive) goto error;
+            path_t *dir=pin_target_folder(m);
+            if(!dir) goto error;
+            const char *path=dir->root;
+            for(i=0;i<6;i++) if(list[i] && !strcasecmp(list[i],path)) break;
+            if(i<6) {
+                path_free(dir);
+                strcpy(sd_hub.error,UI("Already saved","La carpeta ya tiene un acceso"));
+                return;
+            }
+            for(i=0;i<6 && list[i];i++) {}
+            if(i<6 && *path && strlen(path)<256 && !strstr(path,"..") && !strchr(path,':')) new_path=strdup(path);
+            path_free(dir);
+            if(!new_path) goto error;
+        }
+        char *old=list[i];
+        list[i]=new_path;
+        settings_save(&m->settings);
+        if(settings_write_failed()) { list[i]=old; free(new_path); goto error; }
+        free(old);
+        sd_hub.row[H_QUICK]=0;
+        sound_play_effect(SFX_SETTING);
+        return;
+    }
+    if(!row || i>=6 || !list[i]) goto error;
+    char *dir=list[i]; while(*dir=='/') dir++;
+    path_t *p=path_init(m->storage_prefix,dir);
+    if(!p || !directory_exists(path_get(p))) { path_free(p); goto error; }
+    sd_close(m);
+    leave_folder(m);
+    path_t *old=m->browser.directory;
+    m->browser.directory=p;
+    if(load_directory(m)) {
+        m->browser.directory=old;
+        path_free(p);
+        m->browser.valid=!load_directory(m);
+        menu_show_error(m,UI("Cannot open folder","No se pudo abrir la carpeta"));
+        return;
+    }
+    path_free(old);
+    m->browser.valid=true;
+    m->browser.reload=false;
+    popup_scroll=popup_hscroll=0;
+    sound_play_effect(SFX_ENTER);
+    return;
+error:
+    strcpy(sd_hub.error,UI("Check path, free slots and SD","Revisa ruta, accesos libres y SD"));
+    sound_play_effect(SFX_ERROR);
 }
 static void sd_process(menu_t *m) {
     sd_actions_t a;
@@ -1710,6 +1819,7 @@ static void sd_process(menu_t *m) {
     }
     if(target) path_free(target);
     switch(cmd) {
+    case HC_QUICK: case HC_MARK: shortcut(m,cmd==HC_MARK); break;
     case HC_EXTERNAL:
         sd_close(m);
         m->load.load_return_mode=MENU_MODE_BROWSER;
@@ -1722,6 +1832,9 @@ static void sd_process(menu_t *m) {
         break;
     case HC_BROWSER: case HC_CLOSE:
         sd_close(m);
+        if(cmd==HC_BROWSER) change_file_tab(m,0);
+        ensure_folder_visible(m);
+        if(m->browser.folder_missing) m->browser.reload=false;
         if(m->browser.reload) {
             m->browser.reload=false;
             if(reload_directory(m)) {
@@ -1743,14 +1856,15 @@ static void sd_process(menu_t *m) {
         if(i>=a.ctx.count || a.ctx.entries[i].command!=cmd || !a.fn[i]) break;
         sd_fn_t f=a.fn[i];
         if(f==sd_manage || f==sd_tools) { f(m,NULL); sound_play_effect(SFX_ENTER); break; }
-        bool stay=page==H_TOOLS || f==toggle_pin_folder || f==toggle_favorite;
+        bool pin=f==toggle_folder_tab || f==unpin_active_tab;
+        bool stay=page==H_TOOLS || f==toggle_pin_folder || f==toggle_favorite || pin;
         if(!stay) sd_close(m);
         if(f==open_game_settings) m->load.load_return_mode=MENU_MODE_BROWSER;
         if(f==toggle_pin_folder) view_grid_invalidate_settings();
         f(m,NULL);
-        if(stay) update_dynamic_labels(m);
+        if(stay && sd_open) update_dynamic_labels(m);
         if(f==launch_game) sound_play_effect(SFX_LAUNCH);
-        else if(f!=disk_launch_action && f!=toggle_pin_folder) sound_play_effect(SFX_SETTING);
+        else if(!pin && f!=disk_launch_action && f!=toggle_pin_folder) sound_play_effect(SFX_SETTING);
         break;
     }
     default: break;
@@ -1787,10 +1901,13 @@ static void process (menu_t *menu) {
     /* Do not let a tab transition interrupt a range selection or a link. */
     if (!link_pick_active && !b_hold && !pop_multi &&
         (menu->actions.settings || menu->actions.tab_prev || menu->actions.tab_next)) {
-        view_grid_from_browser(menu->actions.tab_next ? HC_FAVORITES :
-                               menu->actions.tab_prev ? HC_ADD_TAB : HC_NONE);
-        menu->next_mode = MENU_MODE_GAMES_GRID;
-        sound_play_effect(SFX_EXIT);
+        if(menu->actions.tab_prev || menu->actions.tab_next)
+            browse_adjacent_tab(menu,menu->actions.tab_next?1:-1);
+        else {
+            view_grid_from_browser(HC_NONE);
+            menu->next_mode=MENU_MODE_GAMES_GRID;
+            sound_play_effect(SFX_EXIT);
+        }
         return;
     }
 
@@ -1904,7 +2021,10 @@ static void process (menu_t *menu) {
         if (b_skip_release) {
             b_skip_release = false;
         } else if (b_hold > 0 && b_hold < 20) {
-            if (browser_at_root(menu)) {
+            if(folder_at_anchor(menu)) {
+                change_file_tab(menu,0);
+                sound_play_effect(SFX_EXIT);
+            } else if (browser_at_root(menu)) {
                 if (root_b_primed) {
                     root_b_primed = false; popup_scroll = 0;
                     menu->next_mode = MENU_MODE_GAMES_GRID;
@@ -1974,12 +2094,19 @@ void view_browser_history_return(menu_t *menu, bool reopen) {
     reopen_pending=reopen;
     menu->next_mode=MENU_MODE_BROWSER;
 }
-void view_browser_open_tab(menu_t *menu) {
+void view_browser_open_tab(menu_t *menu) { view_browser_open_folder_tab(menu,0); }
+void view_browser_open_folder_tab(menu_t *menu,int slot) {
+    requested_folder=slot;
     root_b_primed=false;
     menu->next_mode=MENU_MODE_BROWSER;
 }
 void view_browser_init (menu_t *menu) {
     preview_reset();
+    if(menu->browser.select_file || lp_pending) leave_folder(menu);
+    else if(requested_folder>=0) change_file_tab(menu,requested_folder);
+    else ensure_folder_visible(menu);
+    requested_folder=-1;
+    if(menu->browser.folder_missing) menu->browser.reload=false;
     cancel_link_pick();   /* never carry a stale link-pick across a browser (re)entry */
     if (lp_pending) {     /* grid hand-off: arm a disclink-mode link-pick for an expansion disc */
         link_pick_active      = true;
@@ -2044,6 +2171,7 @@ void view_browser_init (menu_t *menu) {
         reopen_pending=false;
         sd_open=true;
         hub_resume(&sd_hub);
+        sd_hub.emulator=menu->browser.entry && menu->browser.entry->type==ENTRY_TYPE_EMULATOR;
         update_dynamic_labels(menu);
     }
     if(fm_requested) {
@@ -2055,6 +2183,16 @@ void view_browser_init (menu_t *menu) {
 
 }
 
+void view_browser_open_path(menu_t *menu,path_t *folder) {
+    leave_folder(menu);
+    browser_list_free(menu);
+    path_free(menu->browser.directory);
+    menu->browser.directory=folder;
+    menu->browser.valid=false;
+    menu->browser.reload=false;
+    view_browser_open_tab(menu);
+}
+
 void view_browser_open_popup(menu_t *menu) {
 
     popup_scroll    = 0;
@@ -2064,10 +2202,7 @@ void view_browser_open_popup(menu_t *menu) {
     while (dd[0] == '/') dd++;
     path_t *d = path_init(menu->storage_prefix, (char *)dd);
     if (!directory_exists(path_get(d))) { path_free(d); d = path_init(menu->storage_prefix, ""); }
-    if (menu->browser.directory) path_free(menu->browser.directory);
-    menu->browser.directory = d;
-    menu->browser.reload    = true;
-    menu->next_mode = MENU_MODE_BROWSER;
+    view_browser_open_path(menu,d);
 }
 
 void view_browser_open_file_management(menu_t *menu, path_t *rom_path) {

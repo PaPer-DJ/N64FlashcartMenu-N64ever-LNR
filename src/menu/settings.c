@@ -54,7 +54,7 @@ static settings_t init = {
     .use_custom_files = false,
     .always_sort_az = false,
     .use_legacy_font = true,
-    .show_file_size    = true,
+    .show_file_size    = true,.emu_art=EMU_ART_FRONT,
     .theme=THEME_MODERN, .margin_x=CRT_X_BASE, .margin_y=CRT_Y_BASE,
     .show_hardware=true, .show_audio=true, .show_fps=false, .show_clock=true,
     .screensaver_mode  = SCREENSAVER_ON,
@@ -194,6 +194,25 @@ void settings_load (settings_t *settings) {
     settings->show_clock=!settings->show_fps && ini_get_bool(ini,"menu","show_clock",true);
     settings->offset_x=crt_limit(ini_get_int(ini,"menu","offset_x",0),-settings->margin_x,settings->margin_x,0);
     settings->offset_y=crt_limit(ini_get_int(ini,"menu","offset_y",0),-settings->margin_y,settings->margin_y,0);
+    settings->emu_art=crt_limit(ini_get_int(ini,"menu","emu_art",EMU_ART_FRONT),
+                                 EMU_ART_OFF,EMU_ART_COUNT-1,EMU_ART_FRONT);
+    for(int i=0;i<3;i++) settings->video_presets[i]=ini_get_int(ini,"profiles",(const char*[]){"crt","lcd","custom"}[i],0);
+    for(int i=0;i<6;i++) {
+        char key[2]={'1'+i,0};
+        free(settings->shortcuts[i]);
+        const char *folder=ini_get_string(ini,"quick",key,"");
+        settings->shortcuts[i]=(*folder && !strchr(folder,':') && !strstr(folder,"..")) ? strdup(folder) : NULL;
+    }
+    folder_tabs_clear(&settings->folders);
+    for(int i=0;i<FOLDER_TABS_MAX;i++) {
+        char key[]="tab1"; key[3]+=i;
+        const char *path=ini_get_string(ini,"quick",key,"");
+        if(!folder_path_valid(path) || folder_find(&settings->folders,path)) continue;
+        char *copy=strdup(path);
+        if(!copy) { failed=blocked=true; break; }
+        settings->folders.path[settings->folders.count++]=copy;
+    }
+    folder_tabs_refresh(&settings->folders,settings->show_protected_entries);
     settings->show_file_size    = first || ini_get_bool(ini, "menu", "show_file_size", init.show_file_size);
     settings->screensaver_mode  = (screensaver_mode_t)ini_get_int(ini, "menu", "screensaver_mode", (int)init.screensaver_mode);
     settings->screensaver_favorites_only = ini_get_bool(ini, "menu", "screensaver_favorites_only", init.screensaver_favorites_only);
@@ -274,6 +293,16 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini,"menu","show_audio",settings->show_audio);
     ini_set_bool(ini,"menu","show_clock",settings->show_clock);
     ini_set_bool(ini,"menu","show_fps",settings->show_fps);
+    ini_set_int(ini,"menu","emu_art",settings->emu_art);
+    for(int i=0;i<3;i++) ini_set_int(ini,"profiles",(const char*[]){"crt","lcd","custom"}[i],settings->video_presets[i]);
+    for(int i=0;i<6;i++) {
+        char key[2]={'1'+i,0};
+        if(settings->shortcuts[i]) ini_set_string(ini,"quick",key,settings->shortcuts[i]);
+    }
+    for(int i=0;i<settings->folders.count;i++) {
+        char key[]="tab1"; key[3]+=i;
+        ini_set_string(ini,"quick",key,settings->folders.path[i]);
+    }
     ini_set_bool(ini, "menu", "show_file_size",      settings->show_file_size);
     ini_set_int(ini,  "menu", "screensaver_mode",    (int)settings->screensaver_mode);
     ini_set_bool(ini, "menu", "screensaver_favorites_only", settings->screensaver_favorites_only);

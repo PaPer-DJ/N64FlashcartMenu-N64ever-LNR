@@ -197,29 +197,36 @@ static void status(menu_t *m) {
     if(s->show_fps || stamp) {
         if(s->show_fps) shelf_rate(r-78-STATUS_INSET,y);
         else draw_clock(r-SHOULDER_W-SHOULDER_GAP/2,y,stamp);
-        if(s->show_hardware || s->show_audio) box(r-75,y-9,1,18,shelf->edge);
-        r-=86;
+        r-=s->show_fps ? 80 : 65;
     }
     if(s->show_hardware) {
         bool exp=get_memory_size()>=(8<<20);
         shelf_icon(GL_RAM,r-47,y-8,exp?C(255,62,68):C(172,182,199));
         status_text(r-29,y,29,exp?STL_RED:STL_GRAY,exp?"8M":"4M");
-        r-=63;
+        r-=59;
     }
     if(s->show_audio) {
         shelf_icon(GL_NOTE,r-48,y-8,bgm_playing()?ROSE:GREY);
         shelf_icon(GL_SOUND,r-18,y-8,s->soundfx_enabled?C(104,245,189):GREY);
     }
 }
-static void tab(int i,int current,int x,int y,int w,int h) {
+static void tab(const folder_tabs_t *folders,int i,int current,int x,int y,int w,int h) {
     bool active=i==current;
     int n=library_count();
     const char *label;
     int g=-1;
     char safe[48];
     if(!i) { label=UI("Favorites","Favoritos"); g=GL_STAR; }
-    else if(i==n+1) label=UI("+ Library","+ Biblioteca");
-    else if(i==n+2) { label=UI("Files","Archivos"); g=GL_FOLDER; }
+    else if(!n && i==1) label=UI("+ Library","+ Biblioteca");
+    else if(i>=folder_first(n)) {
+        int slot=folder_tab_slot(folders,n,i);
+        g=GL_FOLDER;
+        if(slot) {
+            const char *name=strrchr(folders->path[slot-1],'/');
+            hub_literal(safe,sizeof(safe),name?name+1:folders->path[slot-1]);
+            label=safe;
+        } else label=UI("Files","Archivos");
+    }
     else {
         hub_literal(safe,sizeof(safe),library_get(i-1)->name);
         label=safe;
@@ -235,9 +242,12 @@ static void tab(int i,int current,int x,int y,int w,int h) {
         box(x+2,y+2,w-4,h-4,fill);
     }
     if(active) box(x,y+h-3,w-3,3,shelf->accent);
-    bool icon=g>=0 && w>=148;
-    if(icon) shelf_icon(g,x+14,y+h/2-9,active?shelf->accent:C(178,195,220));
-    shelf_label(x+(icon?25:5),y+h/2-1,w-(icon?35:10),ALIGN_CENTER,active?STL_DEFAULT:STL_GRAY,label);
+    /* Keep the Files glyph at four tabs per page, including CRT margins. */
+    bool compact=w<148;
+    bool icon=g==GL_FOLDER || (g>=0 && !compact);
+    if(icon) shelf_icon(g,x+(compact?5:12),y+h/2-9,active?shelf->accent:C(178,195,220));
+    int left=icon?(compact?23:30):5;
+    shelf_label(x+left,y+h/2-1,w-left-5,ALIGN_CENTER,active?STL_DEFAULT:STL_GRAY,label);
 }
 void shelf_header(menu_t *m,int selected) {
     int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1;
@@ -248,13 +258,13 @@ void shelf_header(menu_t *m,int selected) {
         int x=i?r-SHOULDER_W:l;
         shelf_shoulder(x,y+1,SHOULDER_W,h-2,i!=0);
     }
-    int total=library_count()+3,shown=total<4?total:4;
+    int total=files_tab(&m->settings.folders,library_count())+1,shown=total<4?total:4;
     int first=selected-1;
     if(first>total-shown) first=total-shown;
     if(first<0) first=0;
     int span=r-l-2*TAB_INSET+TAB_SPACING;
     for(int j=0;j<shown;j++)
-        tab(first+j,selected,l+TAB_INSET+j*span/shown,y,(j+1)*span/shown-j*span/shown-TAB_SPACING,h);
+        tab(&m->settings.folders,first+j,selected,l+TAB_INSET+j*span/shown,y,(j+1)*span/shown-j*span/shown-TAB_SPACING,h);
     int top=SHELF_TOP,ht=SHELF_BOTTOM-top;
     box(l,top,r-l,ht,shelf->base);
     if(theme==THEME_RETROWAVE) {

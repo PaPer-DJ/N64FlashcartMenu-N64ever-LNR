@@ -151,10 +151,14 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
     if (sys_bbplayer()) {
         // TODO: Add iQue callbacks
         *storage_prefix = "bbfs:/";
+#ifdef LNR_SC64_SD_ONLY
+        return FLASHCART_ERR_BBFS;
+#else
         if (bbfs_init()) {
             return FLASHCART_ERR_BBFS;
         }
         return FLASHCART_OK;
+#endif
     }
 
     *storage_prefix = "sd:/";

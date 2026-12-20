@@ -171,6 +171,8 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
 }
 static void sound_checkpoint(void) {}
 static bool sound_allow_prefetch(void) { return true; }
+static bool art_idle;
+static unsigned art_passes,slept;
 #include "cover_schedule.inc"
 #undef free
 
@@ -495,6 +497,11 @@ int main(void) {
     run(300); assert(fav_meta_dirty && writes==0);
     grid_tab=0; move_mode=true; run(300); assert(fav_meta_dirty && writes==0);
     move_mode=false; run(300); assert(!fav_meta_dirty && writes==1);
+    unsigned scans=art_passes, skips=slept;
+    run(1000);
+    assert(art_passes==scans && slept==skips+1000);
+    sel_fav++; run(3); assert(art_passes>scans);
+    printf("Idle optimization: 1000 settled frames, zero list scans. Changed selection woke scheduler.\n");
     clear();
     puts("A pending favorites write waits for library and drag mode to finish, then runs once.");
     printf("Cover regression OK: 164 memory/layout configurations x 18 stops, %d settled/popup frames. Zero recurring reads, heap probes, waits or evictions.\n",settled_frames);

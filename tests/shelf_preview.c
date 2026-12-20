@@ -98,7 +98,7 @@ static struct {char name[32];} lib[8]={{"Arcade"},{"Carreras"},{"Aventura"},{"Ac
 #define bgm_playing() 1
 static uint32_t ticks;
 #define get_ticks_ms() ticks
-#define display_get_fps() (ram_profile==4?30:60)
+#define display_get_fps() 30
 #define get_memory_size() (ram_profile<<20)
 #define JOYPAD_PORT_FOREACH(p) for(int p=0;p<4;p++)
 #define joypad_is_connected(i) (states<0 ? (i)<players : ((states>>(2*(i)))&3)!=0)
@@ -110,7 +110,7 @@ typedef struct {char *name;entry_type_t type;int size;} entry_t;
 #define RTC_SOURCE_NONE 0
 static int host_clock=1;
 #define rtc_get_source() host_clock
-typedef struct {time_t current_time;settings_t settings;struct {entry_t *list,*entry;int entries,selected;char *directory;} browser;} menu_t;
+typedef struct {time_t current_time;settings_t settings;struct {entry_t *list,*entry;int entries,selected;char *directory;int folder_slot;bool folder_missing;} browser;struct { bool go_down,go_up; } actions;} menu_t;
 void hub_literal(char *out,int capacity,const char *src);
 static void host_clock_run(const rdpq_paragraph_t *p,int x,int y) {
     assert(p->nchars==5 && p->chars[2].glyph==__rdpq_font_glyph(&font,':'));
@@ -189,7 +189,7 @@ static void ui_components_actions_bar_buttons_draw(const char *a,const char *b,c
 static int popup_hscroll,popup_hscroll_sel,popup_scroll,link_pick_active,link_pick_src_is_disc;
 static char link_pick_name[64];
 static struct {char title[21],code[5];surface_t image;int index;}preview;
-static bool file_star(menu_t *m,int i){return i==m->browser.selected;}
+static bool file_star(menu_t *m,int i){return m->browser.list[i].type==ENTRY_TYPE_ROM && i==m->browser.selected;}
 static int entry_is_favoritable(int t){return t==ENTRY_TYPE_ROM;}
 #include "file_frame.inc"
 static void check(const char *folder,int t,int f) {
@@ -198,13 +198,14 @@ static void check(const char *folder,int t,int f) {
             assert(!(rgb[y][x][0]|rgb[y][x][1]|rgb[y][x][2]));
     if(folder) {
         char file[512];
-        static const char *names[]={"Favoritos","Archivos","4P","AZ","Solo","1y3","Rumble","Mixto","Paks"};
+        static const char *names[]={"Favoritos","Archivos","4P","AZ","Solo","1y3","Rumble","Mixto","Paks","NES","Portada","Mix2","SinMedios","Buscar","UnaBiblioteca","Fijada","ArchivosFijada","Ocultos","Filtrados","Perdida","Wheel","Wheel-Archivos"};
         snprintf(file,sizeof(file),"%s/%s-%s%s.ppm",folder,((const char*[]){"Modern","Classic","Premium","Retrowave"})[t],names[f],ram_profile==4?"-4M":"");
         FILE *out=fopen(file,"wb"); assert(out);
         fprintf(out,"P6\n640 480\n255\n");fwrite(rgb,1,sizeof(rgb),out);fclose(out);
     }
     memset(rgb,0,sizeof(rgb));
 }
+#include "preview_150.inc"
 static void check_status(void) {
     menu_t m={.current_time=1767225600+67500,.settings={.margin_x=32,.margin_y=24}};
     testing_status=true;
@@ -244,8 +245,8 @@ static void check_status(void) {
             assert(seen==pak_count);
             bool fps=bits&4,clock=!fps && (bits&8) && host_clock;
             assert(fps_x==(fps?r-82:-1) && clock_x==(clock?r-27:-1));
-            assert(ram_x==(bits&1?r-29-(fps||clock?86:0):-1));
-            assert(logo_x+100<r-86-63-48);
+            assert(ram_x==(bits&1?r-29-(fps?80:clock?65:0):-1));
+            assert(logo_x+100<r-(fps?80:clock?65:0)-59-48);
         }
     }
     host_clock=1;states=-1;testing_status=false;
@@ -348,7 +349,14 @@ static void capture(char **argv){
             check(argv[2],t,scene-2);
             continue;
         }
-        if(!pass && !t) progressive(argv[2]);
+        if(!pass && !t) {
+            progressive(argv[2]);
+            uint8_t *copy=malloc(sizeof(rgb)); assert(copy); memcpy(copy,rgb,sizeof(rgb));
+            libs=1; shelf_header(&m,0);
+            memcpy(rgb[SHELF_TOP],copy+sizeof(rgb[0])*SHELF_TOP,sizeof(rgb[0])*(480-SHELF_TOP));
+            check(argv[2],t,14);
+            libs=0; memcpy(rgb,copy,sizeof(rgb)); free(copy);
+        }
         if(pass==1) check(argv[2],t,2);
         else check(libs?NULL:argv[2],t,0);
         draw_file_popup(&m);
@@ -356,6 +364,6 @@ static void capture(char **argv){
     }
 }
 int main(int argc,char **argv) {
-    assert(argc==18); read_font(argv[1]);capture(argv);
+    assert(argc==18); read_font(argv[1]);capture(argv);more_views(argv[2]);
     puts("Host frames with real font, file-list and dashboard routines, both locales, 1/2/4 pads, 4/8 MiB, 0/8 libraries, 4 themes. Margins and logo gap OK.");
 }

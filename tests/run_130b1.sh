@@ -8,7 +8,6 @@ g=src/menu/views/games_grid.c
   sed -n '
     /^static int favorite_slot(/,/^}/p
     /^static bool library_star(/,/^}/p
-    /^static int tab_destination(/,/^}/p
     /^static void preview_move(/,/^}/p
     /^static void swap_global_favs(/,/^}/p
     /^static void move_to(/,/^}/p

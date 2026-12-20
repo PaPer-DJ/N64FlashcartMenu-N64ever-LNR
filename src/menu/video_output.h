@@ -32,6 +32,23 @@ static inline const char *video_signal(video_output_t v) {
     return progressive ? "240p" : "480i";
 }
 
+/* Nonzero marker and bounds allow old or edited INI files to be read safely. */
+static inline uint32_t preset_pack(const settings_t *s) {
+    video_output_t v=video_saved(s);
+    return (1u<<27) | v.mode | (v.pal60<<2) | (s->margin_x<<3) | (s->margin_y<<9)
+        | ((s->offset_x+32)<<14) | ((s->offset_y+24)<<21);
+}
+static inline bool preset_read(uint32_t p,settings_t *s) {
+    int x=(p>>3)&63,y=(p>>9)&31,dx=((p>>14)&127)-32,dy=((p>>21)&63)-24;
+    if((p>>27)!=1 || (p&3)>=VIDEO_MODES || x<CRT_X_MIN || x>CRT_X_MAX ||
+       y<CRT_Y_MIN || y>CRT_Y_MAX || dx < -x || dx>x || dy < -y || dy>y) return false;
+    if(s) {
+        video_store(s,(video_output_t){p&3,!!(p&4)});
+        s->margin_x=x; s->margin_y=y; s->offset_x=dx; s->offset_y=dy;
+    }
+    return true;
+}
+
 /* Keep both RGBA16 surfaces and the 640x480 drawing coordinates live.
  * HALF and OFF both swap at every vblank in our pinned display driver.
  * The VI handler maintains the separate odd/even field offsets. vi_show()

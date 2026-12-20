@@ -8,19 +8,22 @@
 typedef enum {
     H_GAME, H_COLLECTION, H_SETTINGS, H_LANG, H_ART, H_LOCAL, H_LAYOUT,
     H_AUDIO, H_START, H_FILES, H_SYSTEM, H_HW, H_MAINT, H_SORT, H_OPTIONS,
-    H_MANAGE, H_TOOLS, H_DISPLAY, H_CRT, H_VIDEO, H_COUNT
+    H_MANAGE, H_TOOLS, H_DISPLAY, H_CRT, H_VIDEO, H_PROFILES, H_QUICK, H_BACKUP, H_COUNT
 } hub_page_t;
 typedef enum {
     HC_NONE, HC_CLOSE, HC_PLAY, HC_INSPECT, HC_FAV, HC_ROM, HC_META,
     HC_FAVORITES, HC_LIBRARY, HC_HISTORY, HC_BROWSER, HC_SORT, HC_AUTO,
     HC_SCAN, HC_CLEAR, HC_HISTORY_CLEAR, HC_RESET, HC_EXTERNAL,
-    HC_LAYOUT, HC_LOCAL, HC_UI, HC_BROWSER_ROW, HC_FOLDER_CLEAR, HC_VIDEO, HC_LOOK, HC_MORE, HC_DELETE, HC_LINKS, HC_SAVE, HC_TV, HC_CHEATS, HC_ADD_TAB, HC_UNPIN, HC_OPEN_LIB
+    HC_LAYOUT, HC_LOCAL, HC_UI, HC_BROWSER_ROW, HC_FOLDER_CLEAR, HC_VIDEO, HC_LOOK, HC_MORE, HC_DELETE, HC_LINKS, HC_SAVE, HC_TV, HC_CHEATS, HC_ADD_TAB, HC_UNPIN, HC_OPEN_LIB, HC_PRESET, HC_STORE, HC_QUICK, HC_MARK,
+    HC_FIND, HC_DICE, HC_TEMP, HC_UNDO, HC_AUDIT, HC_EXPORT, HC_IMPORT, HC_STATS
 } hub_cmd_t;
 typedef struct {
     uint8_t page, row[H_COUNT], confirm, browser_index, choice;
-    bool from_sd, fav, music_dirty, disk, empty_library, missing_folder, direct_files;
+    bool from_sd, fav, music_dirty, disk, empty_library, missing_folder, direct_files, emulator;
     int8_t art[3], region;
     video_output_t trial;
+    uint32_t trial_preset;
+    int8_t quick_map[7];
     uint32_t deadline;
     uint8_t crt_x, crt_y;
     int8_t crt_dx, crt_dy;
@@ -37,7 +40,7 @@ typedef struct {
 typedef struct {
     const char *title;
     int count;
-    hub_action_t entries[8];
+    hub_action_t entries[10];
 } hub_context_t;
 void hub_literal(char *out,int capacity,const char *src);
 void view_load_rom_option(hub_cmd_t command);

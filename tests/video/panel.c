@@ -66,6 +66,35 @@ void panels(bool is_classic) {
         expected_indicator=UI("Off","Desactivado");
         FRAME("oculto");assert(!expected_indicator);
         m.settings.show_clock=true;
+        m.settings.smooth_interlaced=true;
+        h.row[H_DISPLAY]=5; FRAME("pantalla-suavizado");
+        h.page=H_COLLECTION;h.row[H_COLLECTION]=4; FRAME("coleccion");
+        h.page=H_FILES; FRAME("archivos-opciones");
+        m.settings.emu_art=EMU_ART_WHEEL;FRAME("wheel");
+        m.settings.emu_art=EMU_ART_FRONT;
+        h.row[H_FILES]=2; FRAME("mostrar-ocultos");
+        {
+            hub_t prev=h;
+            hub_context_t old=ctx;
+            entry_t d={ENTRY_TYPE_DIR,"ROMS"};
+            m.browser.entry=&d;
+            hub_begin(&sd_hub,true,"ROMS",NULL,NULL);
+            sd_actions_t act;
+            pin_toggle_label=UI("Pin as Library","Fijar como biblioteca");
+            target_folder_slot=0; can_pin_directory=true;
+            sd_actions(&m,&act);ctx=act.ctx;
+            h=sd_hub; h.row[H_GAME]=1; FRAME("fijar-carpeta");
+            target_folder_slot=1;
+            sd_actions(&m,&act);ctx=act.ctx;
+            FRAME("desfijar-carpeta");
+            target_folder_slot=0;
+            m.browser.entry=NULL;ctx=old;h=prev;
+        }
+        h.page=H_SORT; FRAME("gestion");
+        h.page=H_BACKUP; FRAME("copia");
+        h.page=H_PROFILES; m.settings.video_presets[0]=preset_pack(&m.settings);
+        FRAME("perfiles");
+        m.settings.smooth_interlaced=false;
         h.page=H_VIDEO;
         h.row[H_VIDEO]=1;FRAME("ntsc");
         video_try(&h,&m,1);ticks+=1200;FRAME("suavizado");

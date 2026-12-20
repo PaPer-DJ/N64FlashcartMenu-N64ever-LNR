@@ -22,6 +22,16 @@ Classic uses Firple Bold by negset. Atkinson uses an adaptation of Atkinson Hype
 
 The source tree contains the original [Google Fonts Atkinson file](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) (Git blob `ca3f613847de62b8da83d2dab500ec391c8fe477`), the original Firple, the derived TTF and `assets/fonts/menu-latin.txt`. To regenerate the adaptation, use fontTools 4.61.1 and `python3 tools/build_menu_font.py`. Normal builds use the prepared TTF. The optional full Classic is the unmodified Firple-Bold.font64 asset from the v1.1.0 menu. The release checks its SHA-256 before packaging it as `Opcional/Classic-JP.font64`.
 
+## Reproduce v1.5.0-beta.3
+
+Extract the [complete beta source package](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.0-beta.3/N64ever-LNR-v1.5.0-beta.3-source.tar.gz). Use the toolchain linked in the v1.4.0 instructions below. Its SHA-256 must be `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`. In a clean Linux environment, leave `/tmp/lnr-150b3` and `/tmp/lnr-150b3-sdk` available. From the extracted source directory, run the following command. The second argument is optional and compares all embedded assets to the original v1.4.0 binary.
+
+```sh
+bash tests/reproduce_150b3.sh /path/to/toolchain.deb /path/to/v1.4.0/sc64menu.n64
+```
+
+Check `/tmp/lnr-150b3/srcbase/output/sc64menu.n64` against SHA-256 `11e9db63d3244c72bb642f865f96f2cd6346b618a4107f05f6ef4dcfb0b54102`. The pinned artwork is unchanged. The separate `docs/Ejemplo` folder contains geometric test illustrations and local metadata for the emulator artwork demonstration. The generation commands are in `tests/run_150.sh`.
+
 ## Reproduce v1.4.0
 
 Extract the [complete stable source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-source.tar.gz) with its submodules, artwork, generated filesystem and `BUILD-SOURCE.txt`. Use a fresh Linux x86-64 environment with GNU build tools, Python 3, Git, dpkg and the [pinned GCC package](https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb) (SHA-256 `fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d`). The continuous download may change. The script checks the exact package before building.

@@ -1,0 +1,78 @@
+/* Program-generated fixtures, also used to test the SD readers. */
+#define view_grid_preview_work() (&grid_work.draw)
+#define format_emulator_name(type,file) "Nintendo Famicom (NES)"
+#define FAVORITES_COUNT 2048
+static int fav_indices[4]={0,1,2,3};
+static void grid_display_title(int i,char *text,int n) {
+    const char *names[]={"Mario Kart 64","Mario Party","Mario Tennis","Paper Mario"};
+    snprintf(text,n,"%s",names[i]);
+}
+#include "preview150.inc"
+static void load_raw(surface_t *s,const char *name) {
+    char f[900];snprintf(f,sizeof(f),"%s/%s.raw",getenv("SHELF_DIR"),name);
+    FILE *p=fopen(f,"rb"); assert(p);
+    assert(fread(&s->width,4,1,p)==1 && fread(&s->height,4,1,p)==1);
+    int area=s->width*s->height;assert(area>0 && area<=40000);
+    s->fmt=42; s->buffer=malloc(area*2);
+    assert(fread(s->buffer,2,area,p)==(size_t)area);
+    fclose(p);
+}
+static void more_views(const char *out) {
+    if(!getenv("LNR_ES_SHOTS")) return;
+    ui_spanish=true; ram_profile=4;players=2;states=6;libs=1;
+    strcpy(lib[0].name,"Mis juegos");
+    entry_t data_list[]={
+        {"media",ENTRY_TYPE_DIR,0},{"Aventura.nes",ENTRY_TYPE_EMULATOR,65536},
+        {"Demo.nes",ENTRY_TYPE_EMULATOR,131072},{"Luna.nes",ENTRY_TYPE_EMULATOR,262144},
+        {"Nebulosa.nes",ENTRY_TYPE_EMULATOR,131072},{"Orbit.nes",ENTRY_TYPE_EMULATOR,65536},
+        {"gamelist.xml",ENTRY_TYPE_TEXT,52499}};
+    menu_t m={.current_time=1767225600+67500,.settings={.show_clock=true,.margin_x=32,.margin_y=24,
+        .show_hardware=true,.show_audio=true,.soundfx_enabled=true,.show_file_size=true},
+        .browser={data_list,data_list+2,7,2,"/roms/nes/"}};
+    shelf_configure(&m.settings);
+    memset(&preview,0,sizeof(preview));preview.index=2;
+    load_raw(&preview.image,"preview");
+    draw_file_popup(&m);
+    check(out,0,9);free(preview.image.buffer);
+    load_raw(&preview.image,"wheel-preview");
+    draw_file_popup(&m);
+    check(out,0,21);free(preview.image.buffer);
+    es_view_t v={.name="Demo & LNR",.genre="Aventura",.developer="LaNaveRETRO",.date="19900503",.players="1-2",
+        .description="Una aventura de ejemplo para probar Portada, Mix2 y Wheel. El nombre del archivo se conserva en el pie."};
+    media=&v;
+    for(int i=0;i<3;i++) {
+        load_raw(&v.art,i==2?"wheel":i?"mix":"front");
+        emu_card(&m);check(out,0,i==2?20:10+i);
+        free(v.art.buffer);
+    }
+    media=NULL;
+    emu_card(&m);check(out,0,12);
+    strcpy(search.text,"MAR");search.checked=fav_count=4;search.matches=4;search.hit[0]=15;search.row=1;search.results=true;
+    ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
+    ui_components_box_draw(45,37,595,404,shelf->panel);
+    ui_components_box_draw(45,37,595,73,shelf->active);
+    pick_text(55,STL_YELLOW,"Buscar juego");
+    find_draw();check(out,0,13);
+    /* The same Files renderer, first at a pinned anchor, then at root,
+       including dot-prefixed entries with the visibility setting changed. */
+    m.settings.folders=(folder_tabs_t){.count=1,.path={"/ROMS"}};
+    folder_tabs_refresh(&m.settings.folders,false);
+    entry_t systems[]={{"gameboy",ENTRY_TYPE_DIR,0},{"nes",ENTRY_TYPE_DIR,0},{"snes",ENTRY_TYPE_DIR,0}};
+    memset(&preview,0,sizeof(preview));preview.index=-1;
+    m.browser=(typeof(m.browser)){.list=systems,.entry=systems+1,.entries=3,.selected=1,
+                                    .directory="/ROMS",.folder_slot=1};
+    draw_file_popup(&m);check(out,0,15);
+    entry_t root[]={{".BAK",ENTRY_TYPE_DIR,0},{"ROMS",ENTRY_TYPE_DIR,0},{"Tools",ENTRY_TYPE_DIR,0}};
+    m.browser=(typeof(m.browser)){.list=root+1,.entry=root+1,.entries=2,.directory="/"};
+    draw_file_popup(&m);check(out,0,16);
+    entry_t dot[]={{".BAK",ENTRY_TYPE_DIR,0},{"media",ENTRY_TYPE_DIR,0},
+                   {".config.txt",ENTRY_TYPE_TEXT,160},{"gamelist.xml",ENTRY_TYPE_TEXT,52499}};
+    m.settings.show_protected_entries=true;
+    m.browser=(typeof(m.browser)){.list=dot,.entry=dot,.entries=4,.directory="/ROMS/nes",.folder_slot=1};
+    draw_file_popup(&m);check(out,0,17);
+    m.settings.show_protected_entries=false;
+    dot[2]=dot[3];m.browser.list=m.browser.entry=dot+1;m.browser.entries=2;
+    draw_file_popup(&m);check(out,0,18);
+    m.browser=(typeof(m.browser)){.directory="/ROMS",.folder_slot=1,.folder_missing=true,.selected=-1};
+    draw_file_popup(&m);check(out,0,19);
+}

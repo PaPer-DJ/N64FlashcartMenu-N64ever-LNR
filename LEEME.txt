@@ -1,44 +1,28 @@
 N64ever-LNR · PaPer-DJ / LaNaveRETRO · SummerCart64
-v1.4.0 ESTABLE / STABLE · 20.12.2026
-Identificación interna / Internal label   v1.4.0-beta.4-FULL
+v1.5.0-beta.3 · Beta pública / Public pre-release · 20.12.2026
+Identificación interna / Internal label   v1.5.0-beta.3-FULL
 
 ES
 
-Mismo menú probado en CRT con Jumper Pak (4 MB) y Expansion Pak (8 MB).
-Si ya tienes la beta.4, estás al día. El nombre interno se conserva para
-que el archivo sea idéntico al probado en la consola.
-
-1. Apaga la consola y guarda una copia del menú, la carpeta menu y las partidas.
-2. Descomprime en el ordenador y sustituye solo sc64menu.n64 en la raíz
-   de la microSD. Conserva la carpeta menu. LNR usa /menu/config-lnr.ini.
-3. En la bienvenida abre Archivos con Z. Mantén B sobre un juego para
-   añadirlo a Favoritos y vuelve con START. A abre la ficha. START juega.
-4. En la galería abre Z y pasa a Ajustes con L. En Pantalla y tema puedes
-   probar Entrelazado suavizado. Confirma la imagen con START en cinco
-   segundos. Si no se ve, espera a que vuelva el modo anterior.
-5. Para volver atrás, apaga la consola y repón el menú anterior.
-
-Consulta GUIA-1.4.0.md para el recorrido completo. El conversor opcional
-para Windows x64 está en Conversor-Windows. No necesitas copiarlo a la SD.
+1. Apaga la consola. Guarda una copia de sc64menu.n64, la carpeta menu
+   y las partidas del cartucho.
+2. Descomprime en el PC y sustituye solo sc64menu.n64 en la raíz de tu microSD.
+   Se mantienen los ajustes de /menu/config-lnr.ini.
+3. En Archivos, pulsa Z sobre una ROM emulada. En Carátulas de emuladores
+   elige Portada, Mix2, Wheel o No. A abre la ficha. B vuelve al explorador.
+4. Encontrarás un ejemplo sin ROMs en Ejemplo y la guía en GUIA-1.5.0-beta.3.md.
+   El conversor opcional de audio se ejecuta en Windows x64.
+5. Para volver a la estable, restaura el menú anterior. Conserva tus partidas
+   recientes y una copia de los ajustes de la beta antes de volver atrás.
 
 EN
 
-This exact binary passed CRT tests with the 4 MB Jumper Pak and the 8 MB
-Expansion Pak. Its credits retain beta.4. If you have beta.4, you are current.
+Switch off and back up your existing menu, settings and saves. Replace only
+sc64menu.n64 in the microSD root. In Files, press Z on an emulated ROM and
+choose Front, Mix2, Wheel or Off under Emulator artwork. A opens the launch
+card. B returns to Files. The Ejemplo folder contains sample media and XML.
+Keep your own ROMs and emulators. Restore the previous binary to roll back.
 
-1. Switch off and back up your existing menu, settings and saves.
-2. Extract on your computer. Replace only sc64menu.n64 at the microSD root.
-   Keep the menu folder. LNR saves settings in /menu/config-lnr.ini.
-3. On the welcome screen press Z to browse, hold B on a game to add it
-   to Favorites and return with START. A opens the card. START launches.
-4. In the gallery press Z and then L for Settings. Select Screen and theme
-   to try smoothed interlacing. Confirm video changes with START within five
-   seconds or wait to restore the previous signal.
-5. To roll back, switch off and restore your previous menu file.
-
-See GUIA-1.4.0.md for the full guide. The optional Windows x64 converter
-is in Conversor-Windows. Keep that folder on your PC.
-
-sc64menu.n64   45,858,816 bytes   SHA-256
-7039001944e36413359f5cf1f7e46717911d00185a768cec31799a35a769f6bd
-https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.4.0
+sc64menu.n64   45,875,200 bytes   SHA-256
+11e9db63d3244c72bb642f865f96f2cd6346b618a4107f05f6ef4dcfb0b54102
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.0-beta.3

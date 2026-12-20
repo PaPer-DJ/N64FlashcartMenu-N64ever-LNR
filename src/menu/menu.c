@@ -19,6 +19,8 @@
 #include "hdmi.h"
 #include "library.h"
 #include "menu_state.h"
+#include "es_media.h"
+#include "snapshots.h"
 #include "menu.h"
 #include "bgm.h"
 #include "png_decoder.h"
@@ -135,6 +137,7 @@ static void menu_init (boot_params_t *boot_params) {
        /menu/n64ever is created below (so a fresh upgrade renames straight across). */
     migrate_legacy_layout(menu->storage_prefix);
 
+    bool restored=menu->flashcart_err!=FLASHCART_OK || strcmp(menu->storage_prefix,"sd:/") || snapshot_apply(menu->storage_prefix);
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
@@ -258,6 +261,10 @@ static void menu_init (boot_params_t *boot_params) {
         menu->browser.directory = path_init(menu->storage_prefix, "");
     }
 
+    if(!restored) {
+        menu->error_return_mode=MENU_MODE_STARTUP;
+        menu_show_error(menu,UI("Cannot restore backup. Check SD.","Fallo de recuperación. Comprueba la SD."));
+    }
     debugf("N64FlashcartMenu debugging...\n");
 }
 
@@ -286,6 +293,9 @@ static void menu_deinit (menu_t *menu) {
     }
     free(menu->browser.list);
     path_free(menu->browser.directory);
+    for(int k=0;k<6;k++) free(menu->settings.shortcuts[k]);
+    folder_tabs_clear(&menu->settings.folders);
+    path_free(menu->browser.files_path);
     free(menu);
 
     display_close();
@@ -384,6 +394,7 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             while (menu->mode != menu->next_mode) {
+                if(menu->mode==MENU_MODE_LOAD_EMULATOR || menu->mode==MENU_MODE_BROWSER) es_cancel();
                 /* Even an unexpected view change must release the marquee. */
                 if (menu->mode == MENU_MODE_GAMES_GRID || menu->mode == MENU_MODE_CREDITS ||
                     menu->mode == MENU_MODE_STARTUP)

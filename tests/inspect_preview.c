@@ -33,6 +33,13 @@ static void file_clip(int x,int y,int r,int b) {
 #undef rdpq_set_scissor
 #define rdpq_set_scissor file_clip
 #include "ui_components/title_line.h"
+/* Two connected controllers, a Rumble Pak and a Controller Pak, 4 MiB. */
+static int mem_mib=4;
+#define get_memory_size() (mem_mib<<20)
+#define JOYPAD_PORT_FOREACH(port) for(int port=0;port<4;port++)
+#define joypad_is_connected(port) ((port)<2)
+typedef enum { JOYPAD_ACCESSORY_TYPE_NONE, JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK, JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK } joypad_accessory_type_t;
+#define joypad_get_accessory_type(port) ((port)==0?JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK:JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK)
 #include "inspect_paks.h"
 static const struct { char code[5]; uint64_t check; unsigned cap; } limits[]={
 #include "../tools/player_limits.inc"
@@ -49,7 +56,8 @@ static void check_paks(int id) {
         }
         inspect_pak_row((inspect_paks_t){0},44,383,552,0);
         minx=326;maxx=596;miny=57;maxy=305;
-        for(int p=-1;p<=EXPANSION_PAK_FAULTY;p++) {
+        for(int m=4;m<=8;m+=4) for(int p=-1;p<=EXPANSION_PAK_FAULTY;p++) {
+            mem_mib=m;
             inspect_paks_t caps={.known=p>=0,.expansion=p<0?0:p};
             for(int bottom=100;bottom<=281;bottom+=181) {
                 inspect_ram_hint(caps,326,281,270,bottom);
@@ -60,6 +68,7 @@ static void check_paks(int id) {
                 assert(ram_y==(bottom==100 ? 122 : 292));
             }
         }
+        mem_mib=4;
         for(int i=0;i<GAME_DB_COUNT;i++) {
             const char *desc=UI(game_db[i].description,catalog_es[i].description);
             draw(desc,0);

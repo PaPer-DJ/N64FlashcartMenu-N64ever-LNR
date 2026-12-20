@@ -1,41 +1,39 @@
-## N64ever-LNR v1.4.0 · Estable para SummerCart64
+# N64ever-LNR v1.5.0-beta.3 · SummerCart64 FULL
 
-**[⬇ Descargar el menú FULL para 4 y 8 MB](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-FULL-SC64.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-Conversor-Windows-x64.zip) · [Guía visual](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.4.0/GUIA-1.4.0.md) · [English](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.4.0/GUIA-1.4.0.md#english)
+**[Descargar el menú para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.0-beta.3/N64ever-LNR-v1.5.0-beta.3-FULL-SC64.zip)** · [Guía con capturas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.0-beta.3/GUIA-1.5.0-beta.3.md) · [Versión estable v1.4.0](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.4.0)
 
-En mi tele de tubo, con el área de imagen al mínimo, aún se perdía un trocito del mando y el último dígito del reloj. Ahora cabe todo, hasta con los cuatro accesorios conectados. He probado la versión final en el CRT con **Jumper Pak y Expansion Pak**. Y si venís de la v1.3.0, probad dos cosas antes de arrancar vuestro primer juego. Poned el **entrelazado suavizado** y abrid una ficha con la nueva **Atkinson**.
+## ¿Qué quieres ver al elegir una ROM?
 
-| Favoritos · 5 × 3 | Perfect Dark · Ficha de juego |
-| --- | --- |
-| ![Favoritos y cuatro accesorios](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.4.0/screenshots/v1.4.0/cuatro-paks.png) | ![Ficha de Perfect Dark con Atkinson](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.4.0/screenshots/v1.4.0/perfect-dark.png) |
+Pulsa **Z** sobre una ROM en **Archivos** y entra en **Carátulas de emuladores**. Puedes elegir **Portada**, **Mix2** o **Wheel**. La vista previa y la ficha muestran una sola imagen cada una. Con **No** se mantienen los datos del juego y la sinopsis.
 
-### Qué cambia desde la v1.3.0
+| Portada | Mix2 | Wheel |
+|---|---|---|
+| ![Portada](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.5.0-beta.3/screenshots/v1.5.0-beta.3/portada.png) | ![Mix2](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.5.0-beta.3/screenshots/v1.5.0-beta.3/mix2.png) | ![Wheel](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.5.0-beta.3/screenshots/v1.5.0-beta.3/wheel.png) |
 
-- **Galería y mandos.** Puertos compactos, accesorios junto a cada número, logo de 100 × 26 y reloj o FPS en la esquina. El título se lee sin repetir la región. C arriba y abajo pasa páginas. C izquierda y derecha va a los extremos o salta entre letras según el orden.
-- **Favoritos.** B recoge una caja, B cancela y A o START guardan la nueva posición. Desde la pestaña de una biblioteca, Z permite desfijarla sin borrar los juegos.
-- **Fichas.** Atkinson a 17 puntos, compatibilidad de Rumble Pak y Controller Pak, requisitos de memoria bajo la sinopsis y máximo de jugadores locales cuando la edición está identificada. Se han contrastado 779 claves correspondientes a 338 títulos.
-- **Vídeo.** Entrelazado original, suavizado y progresivo. PAL60 en consolas PAL. Probad con A y confirmad con START en cinco segundos. La calibración CRT permite desplazar y redimensionar la imagen.
-- **Archivos y ajustes.** Tamaños visibles de partida, acciones directas con Z y preferencias propias en `/menu/config-lnr.ini`. La carga de juegos muestra los mandos, la fecha disponible y una imagen mayor.
+Con Portada y Mix2 basta con guardar `media/Demo.png` en la carpeta que contiene `Demo.nes`. También se admiten JPG y JPEG. Wheel da prioridad al logotipo de `media/wheel/`. Si la imagen elegida falta o falla, se prueba la siguiente disponible. El lector de `gamelist.xml` solo se activa al abrir la ficha.
 
-| Salida de vídeo | Reloj, FPS o desactivado |
-| --- | --- |
-| ![Selector de vídeo](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.4.0/screenshots/v1.4.0/ntsc.png) | ![Indicador superior derecho](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.4.0/screenshots/v1.4.0/pantalla.png) |
+## Desde la v1.4.0
 
-*Vistas generadas en PC con el código y los recursos de la versión final. La hora, los FPS y los mandos son ejemplos.*
+- **Archivos.** Fija hasta ocho carpetas como pestañas. Al desactivar Mostrar ocultos también se ocultan archivos y carpetas que empiezan por punto, como `.BAK`.
+- **Galería.** La pestaña + Biblioteca deja sitio a tus bibliotecas. La cabecera conserva el reloj o los FPS junto a la memoria, sin separador.
+- **Colección.** Busca un juego, prueba Sorpréndeme, ordena Favoritos temporalmente, deshaz el último movimiento o comprueba las rutas de las ROMs.
+- **Pantalla.** Identifica 480i Suavizado de un vistazo y guarda perfiles para CRT, LCD y Personal.
+- **Mantenimiento.** Exporta ajustes, favoritos y bibliotecas. Las partidas necesitan su propia copia.
 
-### Instalación y comprobación
+![Carpeta ROMS fijada](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v1.5.0-beta.3/screenshots/v1.5.0-beta.3/carpetas.png)
 
-Con la consola apagada, guardad una copia de vuestro menú, ajustes y partidas. Extraed el FULL y sustituid **solo `sc64menu.n64` en la raíz de la microSD**. Conservad la carpeta `menu`. En los créditos veréis **v1.4.0-beta.4-FULL** porque hemos conservado cada byte de la versión probada. Si ya tenéis esa beta, la actualización del menú está hecha.
+## Cómo probarla
 
-**sc64menu.n64** · 45.858.816 bytes · SHA-256
+1. Apaga la consola y guarda una copia del menú, la carpeta `menu` y tus partidas.
+2. Descarga el ZIP **FULL-SC64** y sustituye solo `sc64menu.n64` en la raíz de la microSD. Conserva el resto de la tarjeta.
+3. En **Ejemplo** tienes tres imágenes y un XML para probar con tu propia ROM. Los juegos y los emuladores los aporta cada usuario.
 
-`7039001944e36413359f5cf1f7e46717911d00185a768cec31799a35a769f6bd`
+Beta pública para pruebas con Jumper Pak y Expansion Pak. Las capturas son vistas generadas en PC con datos de ejemplo. Nos interesa especialmente cómo va la música al recorrer carpetas grandes y cómo se ve cada imagen en el CRT.
 
-[Fuentes completas con recursos y dependencias](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-source.tar.gz) · [Huellas de las descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/SHA256SUMS.txt) · [Cómo reproducir el menú](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.4.0/ARTWORK.md#reproduce-v140)
+**SHA-256 de sc64menu.n64** · `11e9db63d3244c72bb642f865f96f2cd6346b618a4107f05f6ef4dcfb0b54102`
+
+[Conversor para Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.0-beta.3/N64ever-LNR-v1.5.0-beta.3-Conversor-Windows-x64.zip) · [Código completo con dependencias](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.0-beta.3/N64ever-LNR-v1.5.0-beta.3-source.tar.gz) · [Sumas de verificación](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.0-beta.3/SHA256SUMS.txt)
 
 ## English
 
-**[Download the stable FULL menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-FULL-SC64.zip)** · [Windows x64 converter](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-Conversor-Windows-x64.zip) · [Visual guide](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.4.0/GUIA-1.4.0.md#english)
-
-The same binary passed CRT testing with the 4 MB Jumper Pak and the 8 MB Expansion Pak. This release adds smoothed interlacing, progressive output and a five-second video confirmation, CRT positioning, a larger Atkinson font, page and letter navigation, compact connected-device indicators and game cards with verified local player counts where available. B cancels a Favorites move, A or START saves. Unpin libraries with Z. Preferences now live in `/menu/config-lnr.ini`.
-
-Power off, back up your previous menu and saves, and copy only `sc64menu.n64` to the microSD root. Credits retain **v1.4.0-beta.4-FULL** to preserve the tested bytes. Beta.4 users are already up to date. The converter is included in FULL and separately. For a reproducible build, use the [complete source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.4.0/N64ever-LNR-v1.4.0-source.tar.gz) with assets and dependencies.
+Public test build for SummerCart64. Choose **Front**, **Mix2**, **Wheel** or **Off** under **Files → Z → Emulator artwork**. Each view shows at most one image. Front and Mix2 prefer a direct filename match under `media/`. Wheel prefers the logo. The launch card reads local XML metadata. This beta also adds pinned folders, dotfile filtering, collection tools, backup and video profiles. Back up your menu and saves, then replace only `sc64menu.n64` on your microSD. Games and emulators are supplied separately. The stable download remains v1.4.0.

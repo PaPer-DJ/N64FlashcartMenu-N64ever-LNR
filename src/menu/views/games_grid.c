@@ -5,6 +5,7 @@
 #include <string.h>
 #include <strings.h>
 #include <malloc.h>
+#include <fatfs/ff.h>
 
 #include "../bookkeeping.h"
 #include "../cover_cache.h"
@@ -31,7 +32,7 @@
 #include "../ui_components/shelf.h"
 #include "../ui_components/title_line.h"
 
-/* Favorites, zero or more libraries, Add library, Files. Files owns its
+/* Favorites, pinned libraries (or the empty guide), Files. Files owns its
    own view, so the grid owner's index never changes while it is open. */
 #define GRID_X0             (VISIBLE_AREA_X0)
 #define GRID_Y0             (grid_y0())
@@ -326,6 +327,7 @@ static float ss_off[SS_ROWS];
 static bool ss_index_unavailable = false;
 
 
+static bool surprise,temp_order;
 static bool    move_mode     = false;
 static int     move_origin, move_scroll;   /* position and viewport at pickup */
 
@@ -572,6 +574,25 @@ static int grid_cell_h(int art, int cap) {
 /* Only large boxes change column count by region. Small boxes share a
    column width and bound the height including titles. The blitter preserves
    the source aspect ratio, even for a regional fallback. */
+static bool flow_dirty=true,art_idle;
+static uint32_t flow_passes,art_passes,slept;
+static uint32_t frame_last,frame_slow,frame_total,frame_samples,min_free;
+static bool sample_heap;
+static void measure_frame(bool active) {
+    if(!active) { frame_last=0; return; }
+    uint32_t now=get_ticks_ms();
+    if(frame_last && frame_samples<1000000) {
+        uint32_t dt=now-frame_last;
+        if(dt>frame_slow) frame_slow=dt;
+        frame_total+=dt; frame_samples++;
+        if(sample_heap && !(frame_samples&63)) {
+            heap_stats_t hs; sys_get_heap_stats(&hs);
+            uint32_t free_bytes=hs.total-hs.used;
+            if(!min_free || free_bytes<min_free) min_free=free_bytes;
+        }
+    }
+    frame_last=now;
+}
 static void compute_flow(void) {
     int left  = GRID_X0 + G_PADX;
     int right = GRID_X1 - G_PADX;
@@ -611,6 +632,17 @@ static void compute_flow(void) {
     }
 }
 
+/* The same geometry runs through input, drawing and prefetch. Invalidate
+   on a new array/order, a resolved orientation or a change to the frame. */
+static void current_flow(void) {
+    static int l,r,t,b,cap;
+    int c=grid_captions_on()?caption_strip_h():0;
+    if(!flow_dirty && l==GRID_X0 && r==GRID_X1 && t==TILE_AREA_Y0 && b==GRID_Y1 && c==cap) return;
+    l=GRID_X0; r=GRID_X1; t=TILE_AREA_Y0; b=GRID_Y1; cap=c;
+    flow_dirty=false; art_idle=false;
+    flow_passes++;
+    compute_flow();
+}
 /* Gallery dimensions depend only on tile geometry, on either RAM size. */
 
 static int visible_last_row(void) {
@@ -838,6 +870,7 @@ static void grid_display_title(int fi,char *out,int size) {
 }
 
 static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
+    flow_dirty=true;
     bookkeeping_item_t *bk = &grid_items[fav_i];
     e->grid_view_cached = false;
     e->title_id = 0;
@@ -1004,10 +1037,13 @@ enum { ART_FOCUS, ART_VISIBLE, ART_AHEAD, ART_BEHIND,
 _Static_assert(COVER_NATIVE_DEPTH >= COVER_COMPACT_DEPTH, "art priority range");
 static struct {
     bool valid, blocked, reclaim, recheck;
+    unsigned moving;
     int first, last, row, rows, direction;
 } art_window;
 
 static void gm_track_window(int first, int last) {
+    if(!art_window.valid) { art_idle=false; art_window.moving=0; }
+    else if(art_window.moving) --art_window.moving;
     int row = row_of[sel_fav];
     if (!art_window.valid || art_window.first != first || art_window.last != last ||
         art_window.rows != total_rows) art_window.recheck = true;
@@ -1017,11 +1053,16 @@ static void gm_track_window(int first, int last) {
         int prev = art_window.row;
         if (row == prev && first == art_window.first && last == art_window.last) return;
         if (row != prev) {
+            /* On repeated row changes or a multi-row jump, wait two frames
+               before committing a header read or decoding a new texture. */
+            int shift=row-prev;
+            art_window.moving=(art_window.moving || shift>1 || shift< -1)?9:7;
             if (prev == 0 && row == total_rows-1) art_window.direction = -1;
             else if (row == 0 && prev == total_rows-1) art_window.direction = 1;
             else art_window.direction = row > prev ? 1 : -1;
         }
     }
+    art_idle=false;
     art_window.first = first;
     art_window.last = last;
     art_window.row = row;
@@ -1055,6 +1096,7 @@ static int gm_grid_art_distance(int gi, int first, int last) {
    4 MiB display copies own plain, 64-byte-aligned pixel buffers. PNG and
    native sprite allocations always go back through their normal destructors. */
 static void gm_release_tile(int fi, cover_reuse_t *reuse) {
+    art_idle=false;
     component_boxart_t *b = boxart_cache[fi];
     if (reuse && b->source_path && b->image && b->image->buffer) {
         reuse->pixels = b->image->buffer;
@@ -1101,6 +1143,7 @@ static void maybe_background_load(menu_t *menu) {
     const int art_cap = compact ? COVER_GRID_LIMIT : COVER_NATIVE_LIMIT;
     const int depth = compact ? COVER_COMPACT_DEPTH : COVER_NATIVE_DEPTH;
     gm_track_window(first, last);
+    if(!show_inspect && art_window.moving>=8 && sel_enter_t<0.5f) return;
     if (compact) {
         if (sel_enter_t < 0.3f && !show_inspect) return;
         component_boxart_t *selected = boxart_cache[fav_indices[sel_fav]];
@@ -1111,6 +1154,14 @@ static void maybe_background_load(menu_t *menu) {
        focus preparation share a single unit of work per presented frame. */
     bool speculate = !art_window.blocked && !show_inspect && !move_mode &&
                      !splash_active && sel_enter_t >= 0.95f && sound_allow_prefetch();
+    static int idle_selection;
+    if(art_idle && !art_window.recheck && !fav_meta_dirty && idle_selection==sel_fav && !move_mode && !show_inspect) {
+        slept++;
+        return;
+    }
+    art_idle=false;
+    art_passes++;
+    bool retry=false;
     const uint32_t frame = ++grid_art_clock;
     int need = -1, priority = speculate ? ART_FAR : ART_AHEAD;
     int info = -1, info_p = ART_AHEAD;
@@ -1140,6 +1191,7 @@ static void maybe_background_load(menu_t *menu) {
         }
         if (!b) {
             if (fav_entry_cache[fi].retry_frames) {
+                retry=true;
                 --fav_entry_cache[fi].retry_frames;
             } else if (p < priority && (!boxart_cache_attempted[fi] ||
                        (p <= ART_VISIBLE && fav_entry_cache[fi].art_status == COVER_DEFER))) {
@@ -1249,6 +1301,10 @@ static void maybe_background_load(menu_t *menu) {
     if (fav_meta_dirty && grid_tab == 0 && !move_mode) {
         bookkeeping_save_favorites(&menu->bookkeeping);
         fav_meta_dirty = false;
+    }
+    if((speculate || art_window.blocked) && !retry && !png_busy && missing<0 && !fav_meta_dirty && !move_mode) {
+        art_idle=true;
+        idle_selection=sel_fav;
     }
 }
 
@@ -1385,7 +1441,7 @@ static void refresh_grid(menu_t *menu);   /* fwd decl (defined below; grid_switc
    stale one, so it must not fall through to Favorites. */
 static void grid_repoint_items(menu_t *menu) {
     if (grid_tab > 0) {
-        if (grid_tab == library_count()+1) {
+        if (!library_count() && grid_tab == 1) {
             grid_items     = NULL;   /* placeholder tab: no gallery, cap = 0 keeps it unreachable */
             grid_items_cap = 0;
             return;
@@ -1439,7 +1495,7 @@ static uint32_t grid_favorites_signature(menu_t *menu) {
 }
 
 static bool grid_is_placeholder(void) {
-    return grid_tab == library_count()+1;
+    return !library_count() && grid_tab == 1;
 }
 
 static void grid_note_signature(menu_t *menu) {
@@ -1449,6 +1505,7 @@ static void grid_note_signature(menu_t *menu) {
     grid_sig_valid = true;
 }
 
+static struct { int from,to; uint32_t signature; bool valid; } last_move;
 /* Restore the slot map before applying the move to the real list. If the
    atomic write fails, keep the preview available for retry or cancellation. */
 static bool place_move(menu_t *menu) {
@@ -1466,12 +1523,18 @@ static bool place_move(menu_t *menu) {
     inspect_fav_i_cached = inspect_logo_fav = -1;
     az_letter_ready = false;
     grid_note_signature(menu);
+    last_move.from=move_origin;
+    last_move.to=to;
+    last_move.valid=true;
+    last_move.signature=last_grid_sig;
+    flow_dirty=true;
     return true;
 }
 
 /* Real libraries use different slot indices, so a change of actual owner
    still flushes the cache. Wait for queued texture reads before freeing RAM. */
 static void grid_flush_caches(void) {
+    flow_dirty=true; art_idle=false;
     art_window.valid = false;
     for (int i = 0; i < FAVORITES_COUNT; i++) {
         if (boxart_cache[i]) { rspq_wait(); break; }
@@ -1491,16 +1554,12 @@ static void grid_flush_caches(void) {
 /* Switch tabs (dir = +1 for R/tab_next, -1 for L/tab_prev).
    Preserve Favorites while the other tab is only the empty + Library page;
    do not duplicate any buffers or share slot-indexed art with real libraries. */
-static int tab_destination(int current,int dir,int libs) {
-    int count=libs+3;
-    return (current+dir+count)%count;
-}
-
 static void grid_switch_tab(menu_t *menu, int dir) {
     int lib_n = library_count();
-    int destination=tab_destination(grid_tab,dir,lib_n);
-    if(destination==lib_n+2) {
-        view_browser_open_tab(menu);
+    const folder_tabs_t *tabs=&menu->settings.folders;
+    int destination=tab_destination(grid_tab,dir,lib_n,tabs);
+    if(destination>=folder_first(lib_n)) {
+        view_browser_open_folder_tab(menu,folder_tab_slot(tabs,lib_n,destination));
         return;
     }
     if(grid_tab>0 && grid_tab<=lib_n) {
@@ -1571,6 +1630,7 @@ static void grid_switch_tab(menu_t *menu, int dir) {
 }
 
 static void refresh_grid(menu_t *menu) {
+    flow_dirty=true; art_idle=false;
     memset(library_mark,0,sizeof(library_mark));
     /* Slots may now refer to other files after a sort, edit or library change. */
     inspect_fav_i_cached = -1;
@@ -2187,7 +2247,7 @@ static void draw_inspect(menu_t *menu) {
     inspect_ram_hint(inspect_paks,right_x,right_y+right_h,right_w,desc_bottom);
 
     /* The button guide remains outside the card. */
-    ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Back", "B: Volver"), UI("S: Launch", "S: Jugar"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
+    ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Back", "B: Volver"), UI("S: Launch", "S: Jugar"), UI("C: Scroll", "C: Avanzar"), temp_order||surprise?UI("Z: End","Z: Salir"):UI("Z: Menu", "Z: Menú"));
 }
 
 /* Destructive-action confirmation drawn on top of the inspect dialog.
@@ -2419,6 +2479,7 @@ static int gm_target_grid_index(menu_t *menu) {
 /* Drop one game's cached info+cover so it re-fetches at once (region/per-game view
    changes affect both the destination_code orientation and the art). */
 static void gm_invalidate_one_art(int fav_i, bool keep_info) {
+    flow_dirty=true; art_idle=false;
     if (fav_i < 0 || fav_i >= FAVORITES_COUNT) return;
     if (boxart_cache[fav_i]) rspq_wait();
     ui_components_boxart_free(boxart_cache[fav_i]);
@@ -2517,7 +2578,7 @@ void view_grid_pin_change(int index,bool removed) {
         memset(lib_pos+LIBRARIES_MAX-1,0,sizeof(*lib_pos));
         if(grid_tab==index+1) grid_tab=0;
         else if(grid_tab>index+1) grid_tab--;
-    } else if(grid_tab==index+1) grid_tab++;
+    } /* The first real folder takes the guide’s slot. */
 }
 void view_grid_from_browser(int destination) {
     requested_grid_action=destination;
@@ -2572,6 +2633,7 @@ static bool gm_hist_is_fav(menu_t *menu, int display_row) {
 /* Drop all cached covers so maybe_background_load re-fetches them with the current
    grid image-view setting — the grid updates live, before the submenu even closes. */
 static void gm_invalidate_all_art(void) {
+    flow_dirty=true;
     art_window.valid = false;
     rspq_wait();
     for (int i = 0; i < FAVORITES_COUNT; i++) {
@@ -2962,8 +3024,9 @@ bool view_grid_input_active(void) {
 }
 
 /* Do not enter over an active dialog, a move or a scan/sort. */
+static int picker;
 static bool ss_plain_grid(void) {
-    return !splash_active && !fav_working && !lib_scan_working &&
+    return !picker && !surprise && !temp_order && !splash_active && !fav_working && !lib_scan_working &&
            !show_inspect && !show_history && !show_metadata && !grid_more_active &&
            !show_confirm_remove && !show_confirm_sort && !show_confirm_clear &&
            !show_confirm_autosort && !move_mode;
@@ -3282,6 +3345,11 @@ static void ss_step(menu_t *menu) {
 static char az_initial(menu_t *menu, int gi) {
     int fav_i = fav_indices[gi];
     /* Persisted initial from the last sort (survives boots that skipped the re-sort). */
+    if(temp_order) {
+        char label[48];
+        grid_display_title(fav_i,label,sizeof(label));
+        return first_initial(label);
+    }
     if (fav_i >= 0 && fav_i < grid_items_cap &&
         grid_items[fav_i].sort_initial) {
         return grid_items[fav_i].sort_initial;
@@ -3457,7 +3525,7 @@ static void grid_collection_action(menu_t *menu,int cmd) {
     if(cmd==HC_HISTORY) { history_from_sd=true; gm_open_history(menu,NULL); return; }
     bool lib=cmd==HC_LIBRARY || cmd==HC_SCAN;
     int to=lib ? (grid_tab>0 && !grid_is_placeholder()?grid_tab:1) : 0;
-    if(cmd==HC_ADD_TAB) to=library_count()+1;
+    if(cmd==HC_ADD_TAB) to=library_count()?library_count():1;
     if(grid_tab!=to) grid_switch_tab(menu,to-grid_tab);
     if(cmd==HC_SCAN && !lib_scan_working) gm_rescan_library(menu,NULL);
     if(cmd==HC_AUTO) {
@@ -3473,6 +3541,8 @@ static void grid_collection_action(menu_t *menu,int cmd) {
     }
 }
 
+#include "discovery.inc"
+
 static void grid_panel_input(menu_t *menu) {
     hub_context_t ctx=grid_actions();
     hub_cmd_t command=hub_input(&grid_hub,menu,&ctx,grid_more_target);
@@ -3480,6 +3550,9 @@ static void grid_panel_input(menu_t *menu) {
     int fi=gm_target_grid_index(menu);
     switch(command) {
     case HC_NONE: return;
+    case HC_FIND: case HC_DICE: case HC_TEMP: case HC_UNDO: case HC_AUDIT: case HC_STATS:
+        picker_begin(menu,command);
+        return;
     case HC_CLOSE:
         hub_leave(&grid_hub,menu); gm_close(); return;
     case HC_OPEN_LIB: {
@@ -3492,10 +3565,7 @@ static void grid_panel_input(menu_t *menu) {
         if(!folder) return;
         hub_leave(&grid_hub,menu);
         gm_close();
-        path_free(menu->browser.directory);
-        menu->browser.directory=folder;
-        menu->browser.reload=true;
-        view_browser_open_tab(menu);
+        view_browser_open_path(menu,folder);
         return;
     }
     case HC_UNPIN: {
@@ -3536,6 +3606,7 @@ static void grid_panel_input(menu_t *menu) {
         for(int i=0;i<FAVORITES_COUNT;i++) fav_entry_cache[i].info_loaded=false;
         /* fall through */
     case HC_UI:
+        flow_dirty=true;
         inspect_fav_i_cached=-1; insp_boxart_fav=-1;
         memset(caption_h_cached,0,sizeof(caption_h_cached));
         break;
@@ -3602,7 +3673,20 @@ static void grid_panel_input(menu_t *menu) {
 }
 
 static void process(menu_t *menu) {
-    compute_flow();
+    current_flow();
+    if(picker) { picker_process(menu); ss_timer_reset(&ss_timer); return; }
+    if(!show_inspect && !grid_more_active && (temp_order || surprise)) {
+        if(menu->actions.back || (temp_order && menu->actions.options)) {
+            normal_order(menu); sound_play_effect(SFX_EXIT); return;
+        }
+        if(surprise && menu->actions.options) { roll_game(); return; }
+        if(menu->actions.tab_next || menu->actions.tab_prev) normal_order(menu);
+        else if(surprise && (menu->actions.go_left || menu->actions.go_right ||
+                            menu->actions.go_up || menu->actions.go_down)) surprise=false;
+    }
+    if(show_inspect && (temp_order || surprise) && menu->actions.options) {
+        show_inspect=false; inspect_cancel(&inspect_intro); normal_order(menu); return;
+    }
     if (consume_intro_input(menu)) return;
     /* A newly resolved Japanese cover may have changed a row's height. */
     if (!ss_active && fav_count > 0) ensure_visible();
@@ -4019,6 +4103,8 @@ void view_grid_release_boxart (void) {
 void view_grid_screensaver_begin (menu_t *menu) { if (!ss_active) ss_activate(menu, -1); }
 void view_grid_screensaver_frame (menu_t *menu) { if (ss_active) { ss_step(menu); draw_screensaver(menu); } }
 void view_grid_screensaver_end   (menu_t *menu) {
+    if(picker==PICK_AUDIT) audit_clear();
+    picker=0; surprise=false; temp_order=false;
     (void)menu;
     if (ss_active) ss_deactivate();
     else ss_free_resources();  /* also clean up any interrupted initialization */
@@ -4135,6 +4221,7 @@ static void draw_shelves(menu_t *menu) {
 }
 
 static void draw(menu_t *menu, surface_t *d) {
+    if(picker) { rdpq_attach(d,NULL); picker_draw(); rdpq_detach_show(); return; }
     if(grid_more_active || fav_working) {
         if(!fav_working) hub_prepare(&grid_hub,menu);
         rdpq_attach(d,NULL);
@@ -4152,7 +4239,7 @@ static void draw(menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
     ui_components_background_draw();
 
-    compute_flow();
+    current_flow();
     ensure_visible();
 
     if (ss_active) {
@@ -4190,6 +4277,9 @@ static void draw(menu_t *menu, surface_t *d) {
         if (show_confirm_remove) {
             draw_confirm_remove(menu);
         }
+    } else if(surprise || temp_order) {
+        ui_components_actions_bar_buttons_draw(UI("A: View","A: Ver"),UI("B: Back","B: Volver"),UI("S: Play","S: Jugar"),NULL,
+            surprise?UI("Z: Another","Z: Otro"):UI("Z: End A-Z","Z: Salir A-Z"));
     } else if (move_mode) {
         ui_components_actions_bar_buttons_draw(UI("A: Place", "A: Colocar"), UI("B: Cancel", "B: Cancelar"), UI("S: Place", "S: Colocar"), NULL, UI("R: Unfav (hold)", "R: Quitar (mant.)"));
     } else if (fav_count == 0) {
@@ -4416,6 +4506,7 @@ static void gs_popup_draw(void) {
 
 /* ------------------------------------------------------------------ */
 void view_games_grid_init(menu_t *menu) {
+    flow_dirty=true; art_idle=false; frame_last=0;
     ss_free_resources();  /* re-entry must not orphan a screensaver allocation */
     ss_active = false;
     /* Set before anything below reads it (e.g. the cache signature). Restores whichever
@@ -4532,6 +4623,11 @@ void view_games_grid_init(menu_t *menu) {
         grid_collection_action(menu,cmd);
     }
 
+    /* The first pin may have replaced the active guide without a tab
+       transition. Do not leave an unscanned folder looking empty. */
+    library_t *pending=grid_tab?library_get(grid_tab-1):NULL;
+    if(pending && !pending->scanned && !lib_scan_working) gm_rescan_library(menu,NULL);
+
     sel_enter_t  = 1.0f;
     prev_sel_fav = sel_fav;
 
@@ -4545,6 +4641,7 @@ void view_games_grid_init(menu_t *menu) {
 
 void view_games_grid_display(menu_t *menu, surface_t *display) {
     process(menu);
+    measure_frame(!ss_active && fav_count>0 && ss_plain_grid());
     /* Render runs at 60fps for smooth motion, but the integer hue counters can't be halved
        cleanly, so advance them only every OTHER frame -> same cycle speed as the old 30fps. */
     static bool anim_tick = false;
@@ -4557,6 +4654,7 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
     }
     if (move_mode) {
         move_tick += 1;
+        art_idle=false;
     }
 
     /* Selection change → kick off the grow transition */
@@ -4588,7 +4686,7 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
             menu->next_mode == MENU_MODE_LOAD_DISK) gm_free_inspect_boxart();
         gm_trim_prefetch();
     }
-    if (menu->mode != menu->next_mode || ss_active || fav_working) return;
+    if (menu->mode != menu->next_mode || ss_active || fav_working || picker) return;
     if(grid_more_active) {
         /* After preview mode borrowed the focus lane or settings invalidated
            the visible tile, only rebuild the single selected game. */

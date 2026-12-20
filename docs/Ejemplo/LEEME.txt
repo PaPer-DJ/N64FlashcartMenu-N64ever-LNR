@@ -1,0 +1,20 @@
+N64ever-LNR · Prueba de imágenes de emuladores
+
+1. Copia roms/nes a una carpeta de prueba vacía en la microSD.
+   Conserva tu gamelist.xml original en su sitio.
+2. Añade tu propia ROM de NES con el nombre Demo.nes. Usa una copia.
+3. En Archivos, selecciona Demo.nes. Pulsa Z y ve a Carátulas de emuladores.
+   Prueba Portada, Mix2, Wheel y No. Al pulsar A desde Archivos verás la
+   ficha con un solo dibujo o con los datos del juego si eliges No.
+4. Si quieres probar la búsqueda directa, copia también el archivo Demo.png
+   situado junto a este texto a roms/nes/media/Demo.png. Portada y Mix2
+   usarán esa imagen. Wheel seguirá buscando primero el logotipo.
+5. Pulsa B para volver. El emulador y los juegos los aporta cada usuario.
+
+English
+
+Copy roms/nes to an empty test folder. Add a copy of your own NES ROM as
+Demo.nes. In Files, press Z on the ROM and switch Emulator artwork between
+Front, Mix2, Wheel and Off. Press A in Files to see each result. Copy the
+extra Demo.png next to this file into roms/nes/media/ to test direct matches.
+Keep your existing gamelist.xml safe. Games and emulators are not bundled.

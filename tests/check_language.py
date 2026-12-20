@@ -8,7 +8,7 @@ pair = re.compile(r'\bUI\(\s*((?:'+literal+r'\s*)+),\s*((?:'+literal+r'\s*)+)\)'
 item = re.compile(r'\.text\s*=\s*('+literal+r'),\s*\.text_es\s*=\s*('+literal+r')')
 arg = re.compile(r'%(?:%|[-+ #0]*[\d*]*(?:\.[\d*]+)?(?:hh|h|ll|l|z)?[discuXxfg])')
 button = re.compile(r'^[ABCLRZS]: ')
-files = [*Path("src/menu").rglob("*.c"), Path("src/flashcart/flashcart.c")]
+files = [*Path("src/menu").rglob("*.c"), Path("src/flashcart/flashcart.c"), Path("src/menu/views/discovery.inc"), Path("src/menu/inspect_paks.h")]
 pairs = set()
 labels = 0
 

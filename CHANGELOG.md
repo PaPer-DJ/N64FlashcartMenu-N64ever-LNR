@@ -1,5 +1,16 @@
 # Changelog — N64ever-LNR
 
+## v1.5.0-beta.3 · Beta pública / Public pre-release · 2026-12-20
+
+[Guía y capturas](GUIA-1.5.0-beta.3.md) · [Notas y descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.0-beta.3)
+
+- Carátulas de emuladores permite elegir Portada, Mix2, Wheel o No desde Archivos y Ajustes. Se muestra una imagen por vista. El lector conserva la prioridad de las imágenes sueltas para Portada y Mix2. Wheel busca primero el logotipo. La ficha consulta el XML bajo demanda.
+- Se pueden fijar hasta ocho carpetas, ocultar elementos que empiezan por punto y acceder a las bibliotecas directamente desde las pestañas. Se retira el separador entre memoria y reloj.
+- Búsqueda, Sorpréndeme, vista temporal A-Z, deshacer un movimiento, revisión de rutas, accesos rápidos, copia de la colección y diagnóstico de galería.
+- Perfiles de imagen, iconos en Pantalla y tema y etiqueta 480i Suavizado.
+
+**English.** Single-image artwork previews and launch cards for emulated ROMs, local XML, pinned folders, hidden dotfiles, collection search, backup, diagnostics and video profiles.
+
 ## v1.4.0 · Estable / Stable · 2026-12-20
 
 [Guía y capturas](GUIA-1.4.0.md) · [English](GUIA-1.4.0.md#english) · [Notas y descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.4.0)

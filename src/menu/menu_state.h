@@ -143,6 +143,12 @@ typedef struct {
         entry_t *entry;
         int32_t selected;
         path_t* select_file;
+        /* Only the current file list is resident. Keep the ordinary Files
+           path and cursor while looking inside a pinned folder. */
+        path_t *files_path;
+        int files_cursor;
+        uint8_t folder_slot;
+        bool folder_missing, files_archive;
     } browser;
 
     struct {

@@ -12,7 +12,7 @@
 int ui_margin_x=16,ui_margin_y=12,ui_offset_x,ui_offset_y;
 static int scroll_row, fav_count, total_rows, grid_tab, sel_fav, orientation;
 static int row_of[2048],xof[2048],wof[2048],hof[2048],row_first[2048],row_h[2048],fav_indices[2048];
-static bool grid_sq,grid_large,grid_caption_favs,library_az,az_letter_ready;
+static bool temp_order,grid_sq,grid_large,grid_caption_favs,library_az,az_letter_ready;
 static int grid_items_cap=2048, page_slot=-1,page_offset,page_center,page_top,jump_selection;
 static char jump_letter;
 static uint32_t jump_tick,fake_ms;

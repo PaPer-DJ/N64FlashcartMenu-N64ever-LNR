@@ -46,11 +46,6 @@ static const struct fs_filter_substr hidden_basenames[] = {
 };
 #define HIDDEN_BASENAMES_COUNT (sizeof(hidden_basenames) / sizeof(hidden_basenames[0]))
 
-static const struct fs_filter_substr hidden_prefixes[] = {
-    FS_FILTER_SUBSTR("._"), // macOS "AppleDouble" metadata files
-};
-#define HIDDEN_PREFIXES_COUNT (sizeof(hidden_prefixes) / sizeof(hidden_prefixes[0]))
-
 static bool path_is_hidden (path_t *path) {
     char *stripped_path = strip_fs_prefix(path_get(path));
 
@@ -72,15 +67,8 @@ static bool path_is_hidden (path_t *path) {
         }
     }
 
-    // Check for hidden files based on filename prefix
-    for (size_t i = 0; i < HIDDEN_PREFIXES_COUNT; i++) {
-        if (basename_len > hidden_prefixes[i].len &&
-            strncmp(basename, hidden_prefixes[i].str, hidden_prefixes[i].len) == 0) {
-            return true;
-        }
-    }
-
-    return false;
+    /* Applies at every depth, to directories as well as regular files. */
+    return basename[0]=='.';
 }
 
 #endif // FS_FILTER_H__
