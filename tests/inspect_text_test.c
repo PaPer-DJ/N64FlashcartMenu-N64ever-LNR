@@ -85,7 +85,7 @@ static struct { cover_work_t draw; } grid_work;
 static int caption_h_cached[TEXT_LINES_MAX+1], desc_scroll;
 static int inspect_desc_top, inspect_desc_last;
 static int track,first,last_y,rendered,draws;
-enum { W = INSPECT_W-3*INSPECT_PAD-INSPECT_LEFT_W-2, H = INSPECT_BOXART_H - INSPECT_SYN_H };
+enum { W = INSPECT_W-3*INSPECT_PAD-INSPECT_LEFT_W-2, H = INSPECT_BOXART_H - INSPECT_SYN_H - INSPECT_RAM_H };
 #define RGBA32(r,g,b,a) 0
 static void ui_components_box_draw(int x,int y,int r,int b,int color) {
     (void)color;
@@ -113,7 +113,9 @@ static void draw(const char *d,int line) {
     memset(grid_work.draw.next.bytes,0xa5,sizeof grid_work.draw.next);
     track=rendered=draws=0;
     desc_scroll=line;
-    draw_inspect_description(d,0,0,W,H);
+    int bottom=draw_inspect_description(d,0,0,W,H);
+    rdpq_paragraph_t *p=(rdpq_paragraph_t *)(void *)grid_work.draw.next.bytes;
+    assert(inspect_desc_top>=0 && bottom<=H && bottom==inspect_desc_top+p->bbox.y1-p->bbox.y0);
     assert(draws==1 && (track==0 || track==2));
 }
 static int height(const char *d,int w,int *count) {
@@ -127,7 +129,10 @@ static int height(const char *d,int w,int *count) {
 static void test_footer(const char *name) {
     const char *bars[][5]={
         {"A: Inspect","B: Move (hold)","S: Launch","C: Page","Z: Menu"},
-        {"A: Ver","B: Añadir *","S: Jugar","C: Pág.","Z: Menú"},
+        {"A: Ver","B: Añadir *","S: Jugar","C: ▲▼ Pág. ◀▶ Ini/Fin","Z: Menú"},
+        {"A: Ver","B: Quitar *","S: Jugar","C: ▲▼ Pág. ◀▶ A-Z","Z: Menú"},
+        {"A: View","B: Remove *","S: Launch","C: ▲▼ Page ◀▶ Ends","Z: Menu"},
+        {"A: View","B: Remove *","S: Launch","C: ▲▼ Page ◀▶ A-Z","Z: Menu"},
         {"A: Ver","B: Quitar *","S: Jugar","C: Pág.","Z: Menú"},
         {"A: Ver","B: Mover","S: Jugar","C: Pág.","Z: Menú"},
         {"A: Colocar","B: Cancelar","S: Colocar",NULL,"R: Quitar (mant.)"},
@@ -197,12 +202,12 @@ static void test_footer(const char *name) {
         }
         if(row.count>1) assert(right==edge);
     }
-    assert(first_gap>=KEY_MIN_SPACE && first_gap==(font.point_size==15 ? 29 : 39));
+    assert(first_gap>=KEY_MIN_SPACE && first_gap==(font.point_size==15 ? 29 : 26));
     const char *huge[]={"A: Select item in this folder","B: Long label for an action",
         "S: Launch your selected item","C: Go to the previous page","Z: Go to the settings menu"};
     key_bar_layout(&row,huge,42);
     assert(row.hints[4].clipped && row.hints[4].x+KEY_D+KEY_GAP+row.hints[4].width<=edge);
-    printf("%s footer: A/B gap %dpx, minimum gap %dpx over 27 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
+    printf("%s footer: A/B gap %dpx, minimum gap %dpx over 30 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
             name,first_gap,min_gap);
 }
 /* Run the actual popup renderer with each resident face. Check
@@ -317,7 +322,7 @@ static void test_welcome(void) {
 int main(int argc,char **argv) {
     assert(argc==3);
     read_font(argv[1]);
-    assert(font.point_size==(!strcmp(argv[2],"Atkinson") ? 14 : 15));
+    assert(font.point_size==(!strcmp(argv[2],"Atkinson") ? 17 : 15));
     FILE *chars=fopen("assets/fonts/menu-latin.txt","rb");
     assert(chars);
     char glyphs_in_menu[2048]={0};
@@ -341,7 +346,7 @@ int main(int argc,char **argv) {
     ui_spanish=true;
     test_menu();
     ui_spanish=false;
-    assert(W==270 && H==272 && INSPECT_BOXART_H==296 && INSPECT_BOXART_W==272);
+    assert(W==270 && H==200 && INSPECT_RAM_H==24 && INSPECT_BOXART_H==248 && INSPECT_BOXART_W==272);
     assert(INSPECT_W==568 && INSPECT_H==392);
     /* Even the largest possible Extra Large tile has less room in both axes.
        Compare fitted image sizes across landscape, square and JP art. */
@@ -354,10 +359,10 @@ int main(int argc,char **argv) {
     assert(INSPECT_CENTER_X+INSPECT_W/2+GLOW_OUTER==GRID_X1);
     assert(INSPECT_CENTER_Y-INSPECT_H/2-GLOW_OUTER==VISIBLE_AREA_Y0);
     assert(INSPECT_CENTER_Y+INSPECT_H/2+GLOW_OUTER==VISIBLE_AREA_Y1-KEY_D-8);
-    int meta=INSPECT_H-INSPECT_HEAD_H-INSPECT_BOXART_H-7;
+    int meta=INSPECT_H-INSPECT_HEAD_H-INSPECT_BOXART_H-INSPECT_INFO_H-7;
     printf("Footer %dpx, single row min %dpx, 3 lines: %dpx.\n",meta,caption_box_h(1)-2,caption_box_h(3)-2);
     assert(meta==60 && meta/3>=caption_box_h(1)-2 && text_lines_that_fit(meta)>=3);
-    int before=0,after=0,checked=0;
+    int before=0,after=0,checked=0,tallest=0;
     int pitch=caption_box_h(2)-caption_box_h(1);
     assert(pitch==font.ascent-font.descent+font.line_gap);
     memset(&grid_work.draw.focus,0x55,sizeof grid_work.draw.focus);
@@ -367,6 +372,7 @@ int main(int argc,char **argv) {
         int n;
         before+=height(d,164,&n)<=160;
         int size=height(d,W,&n);
+        if(size>tallest)tallest=size;
         /* Count the drawable glyphs in the source independently. A too-long
            word must not silently turn a supposedly complete story into "…". */
         int glyphs_expected=0;
@@ -400,6 +406,6 @@ int main(int argc,char **argv) {
     draw("Short description",1);
     assert(!track && !desc_scroll && rendered>0);
     for(int i=0;i<COVER_WORK_BYTES;i++)assert(grid_work.draw.focus.bytes[i]==0x55);
-    printf("%s: %d descriptions, %d fit at 164x160, %d fit at 270x272. %d complete lines. Scroll and focus OK.\n",
-        argv[2],checked,before,after,(H-1)/pitch);
+    printf("%s: %d descriptions, %d fit at 164x160, %d fit at 270x200, max %d px plus RAM row. %d complete lines. Scroll and focus OK.\n",
+        argv[2],checked,before,after,tallest,(H-1)/pitch);
 }

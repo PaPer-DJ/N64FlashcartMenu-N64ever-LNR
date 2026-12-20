@@ -157,6 +157,7 @@ typedef struct {
     } boot_override;                /**< Overrides the auto-detected CIC/save/TV types during ROM boot */
 
     struct {
+        bool known;                 /**< A cartridge record matched, not a generic header. */
         bool controller_pak;        /**< Supports Controller Pak */
         bool rumble_pak;            /**< Supports Rumble Pak */
         bool transfer_pak;          /**< Supports Transfer Pak */

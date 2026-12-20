@@ -29,6 +29,7 @@
 #include "../inspect_heading.h"
 
 #include "../ui_components/shelf.h"
+#include "../ui_components/title_line.h"
 
 /* Favorites, zero or more libraries, Add library, Files. Files owns its
    own view, so the grid owner's index never changes while it is open. */
@@ -74,9 +75,11 @@ static int grid_y0(void) {
 #define INSPECT_CENTER_Y    ((VISIBLE_AREA_Y0 + INSPECT_BOTTOM) / 2)
 #define INSPECT_LEFT_W      272
 #define INSPECT_BOXART_W    INSPECT_LEFT_W
-#define INSPECT_BOXART_H    296
+#define INSPECT_INFO_H       48
+#define INSPECT_BOXART_H    (INSPECT_H - INSPECT_HEAD_H - INSPECT_INFO_H - 67)
 #define INSPECT_HEAD_H       29
 #define INSPECT_SYN_H        24
+#define INSPECT_RAM_H        24
 #define INSPECT_FIELD_SPLIT 317
 #define INSPECT_KEY_LEFT    108
 #define INSPECT_KEY_RIGHT   118
@@ -227,6 +230,10 @@ static int  scroll_row = 0;     /* first visible flow row */
 static int  sel_fav    = 0;     /* selected favorite (index into fav order) */
 static int  prev_sel_fav = -1;  /* drives the selection-grow animation */
 
+static bool library_az;
+static char jump_letter;
+static int jump_selection, page_slot=-1, page_offset, page_center, page_top;
+static uint32_t jump_tick;
 static bool    show_inspect  = false;
 static bool    show_confirm_remove = false; /* Z: remove-favorite confirmation popup */
 static bool    show_confirm_sort   = false; /* Favorites submenu: confirm Sort A-Z */
@@ -791,13 +798,7 @@ static void fav_name_from_filename(path_t *p, char *out, size_t outsz) {
     strncpy(out, buf, outsz - 1); out[outsz - 1] = '\0';
 }
 
-/* The item's filename with the extension stripped -- the ONLY string that tells ROM hacks and
-   homebrew apart. They carry their base game's game code, so the metadata DB (which keys on
-   the first three code chars) hands them the base game's title, and the boxart loader hands
-   them its cover. Everything user-facing in the grid names the file instead.
-
-   Unlike fav_name_from_filename() this keeps " (region)"/" [tag]" suffixes: they're often the
-   only difference between two builds of the same hack. */
+/* Keep the literal filename for file operations and unrecognized titles. */
 static void grid_file_label(int fav_i, char *out, size_t outsz) {
     out[0] = '\0';
     if (fav_i < 0 || fav_i >= grid_items_cap) return;
@@ -808,6 +809,32 @@ static void grid_file_label(int fav_i, char *out, size_t outsz) {
     hub_literal(out,(int)outsz,fn);
     char *dot = strrchr(out, '.');
     if (dot) *dot = '\0';
+}
+
+/* Only the built-in title index is queried. No per-game storage or description
+   lookup is allowed in the gallery, including when captions are enabled. */
+static void grid_display_title(int fi,char *out,int size) {
+    const grid_entry_t *entry=&fav_entry_cache[fi];
+    const bookkeeping_item_t *it=&grid_items[fi];
+    const char *code=entry->info_loaded?entry->game_code:it->game_code;
+    int special=entry->info_loaded?entry->special:
+        it->primary_path?game_special_match(path_last_get(it->primary_path)):-1;
+    const game_special_t *sp=game_special_get(special);
+    game_meta_t meta;
+    if(sp && sp->title) {
+        hub_literal(out,size,sp->title);
+    } else if(game_metadata_db_lookup(code,&meta) && meta.title && *meta.title) {
+        hub_literal(out,size,meta.title);
+    } else {
+        grid_file_label(fi,out,size);
+        /* Keep edition/revision tags on unknown games. Remove only a region
+           already shown in the dedicated field. */
+        const char *r=shelf_region(code[0]?code[3]:0);
+        const char *tag=!strcmp(r,"USA")?" (USA)":!strcmp(r,"JAP")?" (Japan)":
+                        !strcmp(r,"EUR")?" (Europe)":NULL;
+        char *p=tag?strstr(out,tag):NULL;
+        if(p && p!=out) memmove(p,p+strlen(tag),strlen(p+strlen(tag))+1);
+    }
 }
 
 static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
@@ -1292,17 +1319,9 @@ static void cache_compact_after_remove(int fav_i) {
     boxart_cache_attempted[FAVORITES_COUNT - 1] = false;
 }
 
-/* Rebuild the favorites list and clamp selection/scroll to it. */
-/* Per-favorite initial letter for A-Z section jumps (C-left/right). Captured from the SORT
-   KEY -- the same name source the A-Z sort uses -- so EVERY tile, including off-screen and
-   non-DB games, has a correct letter without a per-jump SD read. Indexed by (sorted)
-   bookkeeping slot; valid only while the list stays sorted (set by gm_run_sort_az, cleared
-   on any list change). Without this, az_initial fell back to "Unknown"->'U' for unloaded
-   non-DB games, so the letter jump found no letter boundary and only nudged one tile. */
-static char az_letter[FAVORITES_COUNT];
-static bool az_letter_ready = false;
-static int  az_letter_count = -1;   /* fav_count when az_letter was built; mismatch = stale */
-
+/* Use the per-item initial stored with the sort key. Duplicating the same
+   2,048 letters in a second array risks stale jumps after a slot moves. */
+static bool az_letter_ready;
 static char first_initial(const char *nm) {
     for (const char *p = nm; p && *p; p++) {
         char c = *p;
@@ -1312,10 +1331,34 @@ static char first_initial(const char *nm) {
     return '#';
 }
 
-/* A-Z section order: letters A..Z = 0..25, numbers/symbols after Z = 26 (matches gm_sort_cmp). */
+/* Must match gm_sort_cmp: digits, letters, then unmatched symbols. */
 static int az_order(char c) {
-    if (c >= 'A' && c <= 'Z') return c - 'A';
-    return 26;
+    if(c>='0' && c<='9') return c-'0';
+    if(c>='A' && c<='Z') return 10+c-'A';
+    return 36;
+}
+
+/* A pinned folder retains its original order, including nested folders.
+   Enable letter keys only for collections already grouped A-Z. Use the
+   resident basename that determined the order, never open off-screen ROMs. */
+static bool library_letters(void) {
+    if(!grid_tab || fav_count<2) return false;
+    int first=-1,last=-1;
+    for(int gi=0;gi<fav_count;gi++) {
+        bookkeeping_item_t *it=&grid_items[fav_indices[gi]];
+        if(!it->primary_path) return false;
+        char c=first_initial(path_last_get(it->primary_path));
+        int order=az_order(c);
+        if(order<last) return false;
+        if(!gi) first=order;
+        it->sort_initial=c;
+        last=order;
+    }
+    return last>first;
+}
+
+static bool letter_mode(const menu_t *menu) {
+    return grid_tab ? library_az : (az_letter_ready || menu->settings.always_sort_az);
 }
 
 /* True when the favorites need a (re)sort: any has no cached initial (freshly added) or the
@@ -1517,7 +1560,7 @@ static void grid_switch_tab(menu_t *menu, int dir) {
         scroll_row=lib_pos[grid_tab-1].scroll;
     }
     refresh_grid(menu);
-    if(!grid_tab && menu->settings.always_sort_az && fav_count>1 && fav_needs_resort(menu)) {
+    if(!grid_tab && menu->settings.always_sort_az && fav_count>1 && !az_letter_ready) {
         fav_working=true;
         fav_working_phase=0;
     }
@@ -1534,6 +1577,10 @@ static void refresh_grid(menu_t *menu) {
     inspect_logo_fav = -1;
     grid_repoint_items(menu);
     rebuild_fav_list(menu);
+    library_az=library_letters();
+    az_letter_ready=!grid_tab && fav_count>1 && !fav_needs_resort(menu);
+    jump_letter=0;
+    page_slot=-1;
     if (sel_fav > fav_count - 1) sel_fav = fav_count - 1;
     if (sel_fav < 0) sel_fav = 0;
     compute_flow();
@@ -1541,12 +1588,10 @@ static void refresh_grid(menu_t *menu) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Draw the ROM's filename (extension stripped) into the caption strip at the bottom of a
-   tile. This is the only thing that tells ROM hacks apart: they share their base game's
-   game code, so they resolve to the same cover art AND the same metadata DB name. */
+/* Optional captions and the selected footer use the same title. */
 static void draw_tile_caption(int fav_i, int x0, int y, int w, int h, int lines) {
     char cap[64];
-    grid_file_label(fav_i, cap, sizeof(cap));
+    grid_display_title(fav_i,cap,sizeof(cap));
     if (!cap[0]) return;
 
     /* WRAP_ELLIPSES cannot wrap: rdpq draws the "..." and then abandons the rest of the
@@ -1653,7 +1698,7 @@ static void draw_selected_name_footer(void) {
     char name[128];
     int fi = fav_indices[sel_fav];
     const grid_entry_t *entry = &fav_entry_cache[fi];
-    grid_file_label(fi, name, sizeof(name));
+    grid_display_title(fi,name,sizeof(name));
     if (grid_decoder() && !boxart_cache[fi] && entry->art_status != COVER_OK) {
         const char *why = entry->art_status == COVER_RAM ? "RAM" :
                           entry->art_status == COVER_READ ? UI("READ", "LECTURA") :
@@ -1665,7 +1710,10 @@ static void draw_selected_name_footer(void) {
         strcpy(name, label);
     }
     for(char *p=name;*p;p++) if(*p=='$' || *p=='^') *p=' ';
-    shelf_footer(name,shelf_region(entry->game_code[3]),sel_fav+1,fav_count);
+    const char *id=entry->info_loaded?entry->game_code:grid_items[fi].game_code;
+    shelf_footer(NULL,shelf_region(id[0]?id[3]:0),sel_fav+1,fav_count);
+    title_line(grid_work.draw.next.bytes,name,VISIBLE_AREA_X0+85,SHELF_BOTTOM+14,
+               VISIBLE_AREA_WIDTH-188,STL_YELLOW,sel_fav,true);
 }
 
 /* The grid itself displays filenames. Only Inspect, Metadata and letter
@@ -1738,16 +1786,17 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
 
 /* Build literal, single-line spans in the idle lane. A title/field
    containing '$' or '^' must never be treated as font/style markup. */
-static void inspect_line(const char *text, int x, int y, int w, int h,
+static int inspect_line(const char *text, int x, int y, int w, int h,
                          int style, int align, bool heading) {
-    if (!text || !*text || w<=0 || h<=0) return;
+    if (!text || !*text || w<=0 || h<=0) return x;
     rdpq_paragraph_t *p = (rdpq_paragraph_t *)(void *)grid_work.draw.next.bytes;
     p->flags=0;
     p->capacity=512;
     size_t n=strcspn(text,"\r\n");
     if (n>255) n=255;
     /* A handful of catalog titles/studio names need tighter tracking. */
-    int tracking=((heading && n>=59) || (style==STL_DEFAULT && n>=29)) ? -1 : 0;
+    int tracking=((heading && n>=59) || (style==STL_DEFAULT && (n>=26 || (n>=10 && w<=112))) ||
+                  (w<=195 && n>=15)) ? -1 : 0;
     rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
         .style_id=style, .width=w, .height=h, .align=align,
         .valign=VALIGN_CENTER, .wrap=WRAP_ELLIPSES, .char_spacing=tracking
@@ -1756,6 +1805,10 @@ static void inspect_line(const char *text, int x, int y, int w, int h,
     p=rdpq_paragraph_builder_end();
     if (p->nchars && !(heading && inspect_enlarged(p,x,y,w,h)))
         rdpq_paragraph_render(p,x,y);
+    /* Reuse the rendered extent. In particular custom faces have different
+       advances, and a second measurement would duplicate shaping work. */
+    if(!p->nchars) return x;
+    return x+(int)(align==ALIGN_RIGHT?p->bbox.x0:p->bbox.x1);
 }
 
 static bool inspect_name_field(const char *s) {
@@ -1763,8 +1816,7 @@ static bool inspect_name_field(const char *s) {
            !strcasecmp(s,"título") || !strcasecmp(s,"titulo") || !strcmp(s,"TÍTULO");
 }
 
-/* Keep the filename visible on the shelf and in destructive prompts.
-   Explicit user titles and filename-keyed editions take precedence here. */
+/* Explicit user titles and filename-keyed editions take precedence here. */
 static const char *inspect_title(int fav_i, char fallback[128]) {
     if (inspect_has_custom) {
         for (int i=0;i<inspect_custom.field_count;++i) {
@@ -1823,7 +1875,7 @@ static void inspect_fields(const grid_entry_t *e, int x, int y, int w, int h) {
         int ww=(right ? w-split : split)-6;
         int key=custom ? 108 : right ? INSPECT_KEY_RIGHT : INSPECT_KEY_LEFT;
         /* Short ROM label leaves room for the longest studio names. */
-        if (!custom && !platform && i==0) ww+=94;
+        if (!custom && !platform && i==0) ww+=105;
         const char *v=fields[i].value;
         inspect_line(fields[i].label,xx,y+row*row_h,key-5,row_h,STL_BLUE,
                      right && !custom ? ALIGN_RIGHT : ALIGN_LEFT,false);
@@ -1834,8 +1886,9 @@ static void inspect_fields(const grid_entry_t *e, int x, int y, int w, int h) {
 /* Lay out literal text in the transient half of grid_work. It is idle during
    drawing, unlike the focused original. The RDP consumes font textures, not
    the paragraph, so background loads can reuse this space after the draw.
-   Literal spans also keep '$' and '^' from being interpreted as markup. */
-static void draw_inspect_description(const char *desc, int x, int y, int w, int h) {
+   Literal spans also keep '$' and '^' from being interpreted as markup.
+   Return the bottom of the visible text for the memory hint below it. */
+static int draw_inspect_description(const char *desc, int x, int y, int w, int h) {
     inspect_desc_top=y;
     inspect_desc_last=0;
     enum { CAPACITY = 2048 };  /* DB < 1024 bytes, custom descriptions < 512 */
@@ -1859,7 +1912,7 @@ static void draw_inspect_description(const char *desc, int x, int y, int w, int 
         desc = nl + 1;
     }
     p = rdpq_paragraph_builder_end();
-    if (!p->nchars) { desc_scroll = 0; return; }
+    if (!p->nchars) { desc_scroll = 0; return y; }
 
     /* Use the actual word wrapping and the current font's line spacing.
        Show only complete lines and keep the last line reachable. */
@@ -1869,7 +1922,10 @@ static void draw_inspect_description(const char *desc, int x, int y, int w, int 
     int last = height > h ? (height - h + pitch - 1) / pitch : 0;
     if (desc_scroll > last) desc_scroll = last;
     int visible = height - last * pitch;
-    inspect_desc_top=y+(h-visible)/2;
+    /* Balance the heading and the hint around short descriptions. Keep
+       the original clip and scrollbar bounds for full-height text. */
+    int slack=h-visible;
+    inspect_desc_top=y+slack/2+(slack>=10?5:0);
     inspect_desc_last=last;
     int offset = desc_scroll * pitch;
     if (last) {
@@ -1894,10 +1950,14 @@ static void draw_inspect_description(const char *desc, int x, int y, int w, int 
         ui_components_box_draw(x+w+3, top, x+w+6, top+thumb, RGBA32(130, 212, 255, 255));
     }
     rdpq_set_scissor(x, y, x + w, y + h);
-    rdpq_paragraph_render(p, x, y + (h - visible) / 2 - p->bbox.y0);
+    rdpq_paragraph_render(p, x, inspect_desc_top - p->bbox.y0);
     rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    return inspect_desc_top+visible;
 }
 
+#include "../inspect_paks.h"
+static inspect_paks_t inspect_paks;
+static unsigned char inspect_players;
 static void draw_inspect(menu_t *menu) {
     if (fav_count == 0 || sel_fav < 0 || sel_fav >= fav_count) return;
     int fav_i = fav_indices[sel_fav];
@@ -1913,6 +1973,10 @@ static void draw_inspect(menu_t *menu) {
     if (fav_i != inspect_fav_i_cached || inspect_spanish != ui_spanish) {
         inspect_spanish=ui_spanish;
         inspect_bytes=0;
+        inspect_paks=(inspect_paks_t){0};
+        inspect_players=0;
+        uint64_t player_check=0;
+        char player_market=0;
         memset(&inspect_meta,0,sizeof(inspect_meta));
         inspect_fav_i_cached = fav_i;
         desc_scroll = 0;
@@ -1936,7 +2000,16 @@ static void draw_inspect(menu_t *menu) {
                    or a conversion (header NDDJ) always looks "changed" vs the remapped cache
                    (e.g. DKDJ) -- which clobbered the remap and broke the metadata lookup. */
                 char hc[5]; memcpy(hc, hi.game_code, 4); hc[4] = '\0';
-                remap_64dd_code(item->primary_path, hc);
+                if (!remap_64dd_code(item->primary_path, hc)) {
+                    player_check=(uint64_t)hi.check_code;
+                    player_market=hc[3];
+                }
+                inspect_paks=(inspect_paks_t){
+                    .known=hi.features.known,
+                    .rumble=hi.features.rumble_pak,
+                    .memory=hi.features.controller_pak,
+                    .expansion=hi.features.expansion_pak
+                };
                 grid_set_title(&fav_entry_cache[fav_i], (const char *)hi.title);
                 if (memcmp(hc, item->game_code, 4) != 0) {
                     memcpy(item->game_code, hc, 4); item->game_code[4] = '\0';
@@ -1945,7 +2018,7 @@ static void draw_inspect(menu_t *menu) {
                     fav_entry_cache[fav_i].info_loaded = false;
                     inspect_cancel(&inspect_intro);
                     gm_invalidate_one_art(fav_i, false);
-                    bookkeeping_save_favorites(&menu->bookkeeping);
+                    if(!grid_tab) bookkeeping_save_favorites(&menu->bookkeeping);
                 }
                 rom_info_free_meta(&hi);
             }
@@ -1954,8 +2027,6 @@ static void draw_inspect(menu_t *menu) {
         }
         grid_entry_t *ec = &fav_entry_cache[fav_i];
         inspect_has_meta = gm_meta_lookup(menu, ec->game_code, ec->special, &inspect_meta);
-        if (inspect_has_meta)
-            game_metadata_resolve_description(&inspect_meta);
         /* Flag non-N64 hardware variants (may not run on a stock N64 / SC64). Filename first;
            a 'Z'-media game code (Seta Aleck64) is a reliable secondary signal. */
         inspect_platform = game_platform_classify(
@@ -1966,6 +2037,11 @@ static void draw_inspect(menu_t *menu) {
            reads as expected (these rarely have their own art). */
         inspect_build = game_build_classify(
             path_last_get(grid_items[fav_i].primary_path));
+        if (inspect_has_meta) {
+            if (inspect_platform!=GAME_PLATFORM_N64 || inspect_build!=GAME_BUILD_RETAIL ||
+                ec->special>=0 || ec->game_code[3]!=player_market) player_check=0;
+            inspect_players=game_metadata_resolve_card(&inspect_meta,player_market,player_check);
+        }
     }
     grid_entry_t *e = &fav_entry_cache[fav_i];
 
@@ -2024,14 +2100,21 @@ static void draw_inspect(menu_t *menu) {
     int right_x=art_x+INSPECT_LEFT_W+INSPECT_PAD+2;
     int right_w=dlg_x1-INSPECT_PAD-right_x;
     int right_y=art_y;
-    int right_h=art_h;
+    int right_h=art_h-INSPECT_RAM_H;
+    int desc_bottom=right_y+right_h;
     int hdiv_y=art_y+art_h+2;
     char fallback[128];
     if(menu->settings.show_fps) shelf_rate(dlg_x1-INSPECT_PAD-78,dlg_y0+14);
     inspect_line(inspect_title(fav_i,fallback),art_x,dlg_y0,INSPECT_W-2*INSPECT_PAD-(menu->settings.show_fps?86:0),
                  INSPECT_HEAD_H,STL_YELLOW,ALIGN_CENTER,true);
     ui_components_box_draw(art_x,hdiv_y,dlg_x1-INSPECT_PAD,hdiv_y+1,RGBA32(54,73,96,255));
-    inspect_fields(e,art_x,hdiv_y+3,INSPECT_W-2*INSPECT_PAD,dlg_y1-hdiv_y-5);
+    int content_w=INSPECT_W-2*INSPECT_PAD;
+    int bottom=dlg_y1-INSPECT_INFO_H-2;
+    inspect_fields(e,art_x,hdiv_y+3,content_w,bottom-hdiv_y-3);
+    ui_components_box_draw(art_x,bottom,art_x+content_w,bottom+1,RGBA32(54,73,96,255));
+    inspect_pak_row(inspect_paks,art_x,bottom+13,content_w,inspect_players);
+    path_t *source=grid_items[fav_i].primary_path;
+    inspect_file_row(art_x,bottom+37,content_w,source?path_last_get(source):NULL,fav_i);
 
     /* ---- Right column: scrollable description (top band) ---- */
 
@@ -2073,6 +2156,7 @@ static void draw_inspect(menu_t *menu) {
             if (scale > 1.0f) scale = 1.0f;
             int dw = (int)(s.width * scale), dh = (int)(s.height * scale);
             int lx = right_x + (right_w - dw) / 2, ly = right_y + (right_h - dh) / 2;
+            desc_bottom=ly+dh;
             rdpq_mode_push();
                 rdpq_set_mode_standard();
                 rdpq_mode_filter(FILTER_BILINEAR);
@@ -2084,9 +2168,11 @@ static void draw_inspect(menu_t *menu) {
                 &(rdpq_textparms_t){ .width = right_w, .align = ALIGN_CENTER },
                 FNT_DEFAULT, right_x, right_y + right_h / 2, UI("No description available.", "Sin descripción disponible.")
             );
+            desc_bottom=right_y+right_h/2+caption_box_h(1)/2;
         }
     } else {
-        draw_inspect_description(desc,right_x,right_y+INSPECT_SYN_H,right_w,right_h-INSPECT_SYN_H);
+        desc_bottom=draw_inspect_description(desc,right_x,right_y+INSPECT_SYN_H,
+                                             right_w,right_h-INSPECT_SYN_H);
         int heading_y=inspect_desc_top-INSPECT_SYN_H;
         inspect_line(UI("Synopsis","Sinopsis"),right_x,heading_y,right_w/2,INSPECT_SYN_H,
                      STL_BLUE,ALIGN_LEFT,false);
@@ -2097,6 +2183,8 @@ static void draw_inspect(menu_t *menu) {
                          STL_GRAY,ALIGN_RIGHT,false);
         }
     }
+
+    inspect_ram_hint(inspect_paks,right_x,right_y+right_h,right_w,desc_bottom);
 
     /* The button guide remains outside the card. */
     ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Back", "B: Volver"), UI("S: Launch", "S: Jugar"), UI("C: Scroll", "C: Avanzar"), UI("Z: Menu", "Z: Menú"));
@@ -2622,7 +2710,6 @@ static void gm_run_sort_az(menu_t *menu) {
        item replaces a permanent second copy of the entire favorites array.
        Mark each visited index as fixed, keeping the sorted keys intact. */
     for (int i = 0; i < FAVORITES_COUNT; ++i) {
-        az_letter[i] = gm_sort_ents[i].empty ? '#' : first_initial(gm_sort_ents[i].key);
         if (gm_sort_ents[i].idx == i) continue;
         bookkeeping_item_t saved = bk->favorite_items[i];
         int dst = i;
@@ -2635,15 +2722,10 @@ static void gm_run_sort_az(menu_t *menu) {
         bk->favorite_items[dst] = saved;
         gm_sort_ents[dst].idx = dst;
     }
-    /* Persist each favorite's initial (so later boots skip the re-sort + re-reads) and count
-       the real entries for the in-session cache-validity check. */
-    az_letter_count = 0;
-    for (int i = 0; i < FAVORITES_COUNT; i++) {
-        if (bk->favorite_items[i].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) break;
-        bk->favorite_items[i].sort_initial = az_letter[i];
-        az_letter_count++;
-    }
-    az_letter_ready = true;
+    /* The permutation changes indices only. All sorted keys are still live. */
+    for (int i=0; i<FAVORITES_COUNT && !gm_sort_ents[i].empty; ++i)
+        bk->favorite_items[i].sort_initial=first_initial(gm_sort_ents[i].key);
+    az_letter_ready=true;
     bookkeeping_save_favorites(bk);
 }
 
@@ -2885,6 +2967,9 @@ static bool ss_plain_grid(void) {
            !show_inspect && !show_history && !show_metadata && !grid_more_active &&
            !show_confirm_remove && !show_confirm_sort && !show_confirm_clear &&
            !show_confirm_autosort && !move_mode;
+}
+bool view_grid_paging(void) {
+    return !ss_active && fav_count>0 && ss_plain_grid();
 }
 
 /* A compact catalog of exact, existing integrated sprites is generated by
@@ -3196,13 +3281,6 @@ static void ss_step(menu_t *menu) {
    off-screen favorites, so reading that gave wrong jumps). DB lookup is in-memory. */
 static char az_initial(menu_t *menu, int gi) {
     int fav_i = fav_indices[gi];
-    /* Fast + reliable path: the letter captured from the sort key (covers off-screen and
-       non-DB games, which the lookups below can't resolve without an SD read). Valid only
-       while the favorite count matches the sorted set (an add/remove desyncs it). */
-    if (az_letter_ready && fav_count == az_letter_count &&
-        fav_i >= 0 && fav_i < grid_items_cap && az_letter[fav_i]) {
-        return az_letter[fav_i];
-    }
     /* Persisted initial from the last sort (survives boots that skipped the re-sort). */
     if (fav_i >= 0 && fav_i < grid_items_cap &&
         grid_items[fav_i].sort_initial) {
@@ -3221,29 +3299,85 @@ static char az_initial(menu_t *menu, int gi) {
     return first_initial(nm);
 }
 
-/* In A-Z mode, jump to the start of the next (dir>0) or previous (dir<0) letter group
-   (iOS section-scroll style). Returns the target favorite index. */
-static int az_jump(menu_t *menu, int dir) {
-    if (fav_count <= 0) return sel_fav;
-    char ci = az_initial(menu, sel_fav);
-    if (dir > 0) {
-        int j = sel_fav + 1;
-        while (j < fav_count && az_initial(menu, j) == ci) j++;   /* end of current group */
-        return (j < fav_count) ? j : 0;                           /* next group, or wrap to the first */
+/* Never wrap a held fast key. C-left goes to the previous distinct
+   initial, even when starting midway through the selected group. */
+static int az_jump(menu_t *menu,int dir) {
+    int i=sel_fav;
+    char c=az_initial(menu,i);
+    while(i+dir>=0 && i+dir<fav_count && az_initial(menu,i+dir)==c) i+=dir;
+    i+=dir;
+    if(i<0 || i>=fav_count) return sel_fav;
+    c=az_initial(menu,i);
+    if(dir<0) while(i>0 && az_initial(menu,i-1)==c) --i;
+    return i;
+}
+
+/* The previous page can contain a different number of rows in Large mode. */
+static int page_above(int top) {
+    int h=GRID_Y1-G_PADY-TILE_AREA_Y0;
+    int i=top;
+    while(i>0 && row_h[i-1]<=h) {
+        h-=row_h[--i]+G_GAP;
     }
-    int s = sel_fav;
-    while (s > 0 && az_initial(menu, s - 1) == ci) s--;           /* start of current group */
-    if (s < sel_fav) return s;                                    /* mid-group: jump to its start */
-    if (s > 0) {                                                  /* at a group start: go to previous group */
-        int p = s - 1; char pc = az_initial(menu, p);
-        while (p > 0 && az_initial(menu, p - 1) == pc) p--;
-        return p;
+    return i;
+}
+
+/* Move the viewport as a unit. Retain the requested horizontal centre and
+   row offset across a short final page, so reversing the jump restores both. */
+static void page_jump(int dir) {
+    if(page_slot!=sel_fav || page_top!=scroll_row) {
+        page_offset=row_of[sel_fav]-scroll_row;
+        page_center=xof[sel_fav]+wof[sel_fav]/2;
     }
-    /* already at the very first group's start: wrap to the start of the LAST group */
-    char lc = az_initial(menu, fav_count - 1);
-    int q = fav_count - 1;
-    while (q > 0 && az_initial(menu, q - 1) == lc) q--;
-    return q;
+    int last=visible_last_row(),target;
+    if(dir>0 && last+1<total_rows) {
+        scroll_row=last+1;
+        last=visible_last_row();
+        target=scroll_row+page_offset;
+        if(target>last) target=last;
+    } else if(dir<0 && scroll_row>0) {
+        scroll_row=page_above(scroll_row);
+        last=visible_last_row();
+        target=scroll_row+page_offset;
+        if(target>last) target=last;
+    } else {
+        target=dir>0?last:0;
+        if(row_of[sel_fav]==target) return;
+        page_offset=target-scroll_row;
+    }
+    int t=nearest_in_row(target,page_center);
+    if(t>=0) sel_fav=t;
+    page_slot=sel_fav;
+    page_top=scroll_row;
+}
+
+static void jump_group(menu_t *menu,int dir) {
+    page_slot=-1;
+    int t=letter_mode(menu)?az_jump(menu,dir):(dir>0?fav_count-1:0);
+    if(t==sel_fav) return;
+    sel_fav=t;
+    int last_top=page_above(total_rows);
+    scroll_row=row_of[t]<last_top?row_of[t]:last_top;
+    ensure_visible();
+    if(letter_mode(menu)) {
+        jump_letter=az_initial(menu,t);
+        jump_tick=get_ticks_ms();
+        jump_selection=t;
+    }
+}
+
+static void draw_letter_jump(void) {
+    if(!jump_letter) return;
+    if(sel_fav!=jump_selection || (uint32_t)(get_ticks_ms()-jump_tick)>=1000u) {
+        jump_letter=0;
+        return;
+    }
+    char text[32];
+    snprintf(text,sizeof(text),"%c · %d/%d",jump_letter,sel_fav+1,fav_count);
+    int x=DISPLAY_CENTER_X-77,y=(SHELF_TOP+SHELF_BOTTOM)/2;
+    ui_components_box_draw(x,y-17,x+154,y+17,shelf->focus);
+    ui_components_box_draw(x+2,y-15,x+152,y+15,shelf->panel);
+    shelf_label(x+3,y,148,ALIGN_CENTER,STL_YELLOW,text);
 }
 
 /* Greeting opt-in /Favorites import — state shared by process()/draw(); the scan/step/
@@ -3692,6 +3826,10 @@ static void process(menu_t *menu) {
         return;
     }
 
+    if(!menu->actions.go_fast && (menu->actions.go_up || menu->actions.go_down ||
+       menu->actions.go_left || menu->actions.go_right || menu->actions.back)) page_slot=-1;
+    if(menu->actions.back || menu->actions.enter || menu->actions.options) jump_letter=0;
+
     /* -------- EMPTY LIST -------- */
     if (fav_count == 0) {
         process_empty_grid(menu);
@@ -3805,31 +3943,12 @@ static void process(menu_t *menu) {
             sound_play_effect(SFX_SETTING);
             gm_open(menu, false);
         }
-    } else if (menu->actions.go_fast && (menu->actions.go_up || menu->actions.go_down)) {
-        /* C-up/down: page scroll by a visible page -- SAME in A-Z and normal modes.
-           Clamps to the edge row first; pressing again AT the edge wraps around the grid
-           (top<->bottom), matching the d-pad up/down wrap. */
-        int span = visible_last_row() - scroll_row + 1;
-        if (span < 1) span = 1;
-        int dir = menu->actions.go_down ? 1 : -1;
-        int cur = row_of[sel_fav];
-        int tr  = cur + dir * span;
-        if (tr < 0)              tr = (cur == 0) ? total_rows - 1 : 0;
-        if (tr > total_rows - 1) tr = (cur == total_rows - 1) ? 0 : total_rows - 1;
-        int t = nearest_in_row(tr, xof[sel_fav] + wof[sel_fav] / 2);
-        if (t >= 0 && t != sel_fav) { sel_fav = t; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
-    } else if (menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right)) {
-        if (!grid_tab && menu->settings.always_sort_az) {
-            /* A-Z mode: C-right/left jump to the next/previous initial-letter group. */
-            int t = az_jump(menu, menu->actions.go_right ? 1 : -1);
-            if (t >= 0 && t != sel_fav) { sel_fav = t; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
-        } else {
-            /* Normal mode: C-left/right jump to the first / last tile in the current row. */
-            int r = row_of[sel_fav], t = sel_fav;
-            if (menu->actions.go_left)  { while (t > 0           && row_of[t - 1] == r) t--; }
-            else                        { while (t + 1 < fav_count && row_of[t + 1] == r) t++; }
-            if (t != sel_fav) { sel_fav = t; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
-        }
+    } else if (menu->actions.go_fast && (menu->actions.go_up || menu->actions.go_down ||
+                                         menu->actions.go_left || menu->actions.go_right)) {
+        int before=sel_fav;
+        if(menu->actions.go_up || menu->actions.go_down) page_jump(menu->actions.go_down?1:-1);
+        else jump_group(menu,menu->actions.go_right?1:-1);
+        if(before!=sel_fav) sound_play_effect(SFX_GRID_MOVE);
     } else if (menu->actions.go_up) {
         int r = row_of[sel_fav] - 1; if (r < 0) r = total_rows - 1;   /* wrap to bottom */
         int t = nearest_in_row(r, xof[sel_fav] + wof[sel_fav] / 2);
@@ -4058,6 +4177,7 @@ static void draw(menu_t *menu, surface_t *d) {
        screensaver and the library-scan messagebox already returned above.) */
     if (!show_history && !show_metadata && !grid_more_active && !show_inspect) {
         draw_selected_name_footer();
+        if(!move_mode) draw_letter_jump();
     }
 
     if (show_history) {
@@ -4079,15 +4199,14 @@ static void draw(menu_t *menu, surface_t *d) {
             editable && gs_can_scan ? UI("S: Import", "S: Importar") : NULL,
             NULL, library_get(grid_tab-1)?UI("Z: Menu","Z: Menú"):UI("Z: Browse", "Z: Explorar"));
     } else {
-        /* Only the currently available actions share the footer: A inspect, B move, S launch, C page, Z menu. In A-Z
-           mode C does letter jumps ("C: A-Z") and manual Move is disabled (B hidden). */
-        bool az = !grid_tab && menu->settings.always_sort_az;
-        const char *b=az ? NULL : UI("B: Move","B: Mover");
+        bool az=letter_mode(menu);
+        const char *b=menu->settings.always_sort_az ? NULL : UI("B: Move","B: Mover");
         if(grid_tab) b=library_star(menu,fav_indices[sel_fav]) ? UI("B: Remove *","B: Quitar *") : UI("B: Add *","B: Añadir *");
         ui_components_actions_bar_buttons_draw(
             UI("A: View", "A: Ver"), b,
             UI("S: Launch", "S: Jugar"),
-            az ? "C: A-Z" : UI("C: Page", "C: Pág."),
+            az ? UI("C: ▲▼ Page ◀▶ A-Z","C: ▲▼ Pág. ◀▶ A-Z") :
+                 UI("C: ▲▼ Page ◀▶ Ends","C: ▲▼ Pág. ◀▶ Ini/Fin"),
             UI("Z: Menu", "Z: Menú"));
     }
 
@@ -4386,22 +4505,10 @@ void view_games_grid_init(menu_t *menu) {
         }
     }
 
-    /* "Always sort A-Z": keep the grid alphabetized. Only actually re-sort when something
-       changed (a favorite added, or the saved order isn't sorted) -- otherwise the list was
-       saved sorted last time, so we skip the sort (and its per-non-DB-game ROM-header reads,
-       the few-seconds-every-boot cost) and just rebuild the A-Z letter cache from the saved
-       initials. This is also what removes the boot black-gap: no blocking sort before the
-       first frame on a normal launch. */
-    if (grid_tab == 0 && menu->settings.always_sort_az && fav_count > 1) {
-        if (fav_needs_resort(menu)) {
-            gm_run_sort_az(menu);
-            gm_reset_all_caches(menu);
-        } else {
-            for (int gi = 0; gi < fav_count; gi++)
-                az_letter[fav_indices[gi]] = grid_items[fav_indices[gi]].sort_initial;
-            az_letter_ready = true;
-            az_letter_count = fav_count;
-        }
+    /* The persisted initials survive reboots. Only sort if the order changed. */
+    if (!grid_tab && menu->settings.always_sort_az && fav_count>1 && !az_letter_ready) {
+        gm_run_sort_az(menu);
+        gm_reset_all_caches(menu);
     }
 
     /* Returning from Game settings — reopen this game's More menu instead of the

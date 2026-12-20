@@ -30,10 +30,11 @@ int main(void) {
     assert(s.show_file_size && s.bgm_enabled && ui_spanish && s.theme==3 && !s.first_run && s.margin_x==22);
     check("config.ini",legacy);
     put("config.ini",other);
+    assert(s.show_clock); s.show_clock=false;
     s.offset_x=-20; s.offset_y=17; s.show_file_size=false;
     settings_save(&s); settings_load(&s);
     assert(!settings_write_failed() && file_exists(bak) && s.offset_x==-20 && s.offset_y==17 && !s.show_file_size);
-    assert(s.theme==3 && ui_spanish);
+    assert(s.theme==3 && ui_spanish && !s.show_clock);
     s.offset_x=31;s.offset_y=-18;settings_save(&s);settings_load(&s);
     assert(!s.offset_x && !s.offset_y);
     put(name,"[menu]\nlanguage=en\n");
@@ -68,6 +69,18 @@ int main(void) {
     settings_load(&s);
     assert(s.force_progressive_scan && !s.smooth_interlaced && !s.pal60_enabled && ui_spanish);
     ui_spanish=false;
+    for(int bits=0;bits<4;bits++) {
+        char old[256];
+        snprintf(old,sizeof(old),"[menu]\nlanguage=es\nshow_file_size=true\nshow_clock=%s\nshow_fps=%s\nsmooth_interlaced=true\n[rom_boot]\ncountdown_sec=5\n[lnr]\ncomplete=1\n",
+                 bits&1?"true":"false",bits&2?"true":"false");
+        put(name,old);
+        settings_load(&s);
+        assert(s.show_clock==(bits==1) && s.show_fps==!!(bits&2) && s.smooth_interlaced);
+        settings_save(&s);settings_load(&s);
+        assert(s.show_clock==(bits==1) && s.show_fps==!!(bits&2) && s.smooth_interlaced);
+    }
+    ui_spanish=false;
+    puts("Corner indicator: 4 old INI combinations, FPS priority, smooth 480i and persistence OK.");
     puts("Video INI: defaults, smooth, progressive, PAL60 and legacy migration OK.");
     puts("config-lnr.ini: import once, independent writes, clean install, signed offsets, interrupted writes, backup, reset and blocked writes OK.");
     struct tm t={.tm_year=126,.tm_mon=11,.tm_wday=6,.tm_mday=19};

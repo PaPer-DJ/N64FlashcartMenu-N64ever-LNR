@@ -54,7 +54,7 @@ static void card_text(const rdpq_paragraph_t *p,float x,float y) {
     x+=p->x0; y+=p->y0;
     assert(p->nchars>0);
     if (p->chars->style_id==STL_YELLOW) header++;
-    else if (y>=355) field_count++;
+    else if (y>=307) field_count++;
     else caption++;
     for(int i=0;i<p->nchars;i++) {
         rdpq_paragraph_char_t c=p->chars[i];
@@ -78,7 +78,9 @@ static void test_card(int i,char market) {
     grid_entry_t e={0};
     memcpy(e.game_code,g->base,3);
     e.game_code[3]=market;
-    inspect_bytes=12582912;inspect_has_meta=true;
+    inspect_bytes=(!strcmp(g->base,"NGE")||!strcmp(g->base,"NCF"))?12582912:
+                  (!strcmp(g->base,"NSM")||!strcmp(g->base,"NWR"))?8388608:33554432;
+    inspect_has_meta=true;
     char fallback[128];
     scaled=header=field_count=caption=0;
     minx=44;maxx=596;miny=28;maxy=57;
@@ -86,8 +88,8 @@ static void test_card(int i,char market) {
     inspect_line(inspect_title(0,fallback),44,28,552,INSPECT_HEAD_H,STL_YELLOW,ALIGN_CENTER,true);
     assert((scaled>0)+header==1);
     if (!strcmp(g->base,"NGE")) assert(scaled);
-    miny=357;maxy=419;
-    inspect_fields(&e,44,358,552,60);
+    miny=309;maxy=371;
+    inspect_fields(&e,44,310,552,60);
     assert(field_count==12);
 }
 int main(int argc,char **argv) {
@@ -120,7 +122,7 @@ int main(int argc,char **argv) {
     }
     strcpy(inspect_custom.fields[0].label,"Título");
     assert(!strcmp(inspect_title(0,fallback),inspect_custom.fields[0].value));
-    field_count=0; inspect_fields(&(grid_entry_t){0},44,358,552,60);
+    field_count=0; inspect_fields(&(grid_entry_t){0},44,310,552,60);
     assert(field_count==10);
     inspect_has_custom=false;
     #ifdef LNR_CAPTURE

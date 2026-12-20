@@ -32,7 +32,7 @@ ld=libdragon/src/rdpq
 (
     extract 'static int caption_box_h'
     extract 'static int text_lines_that_fit'
-    extract 'static void draw_inspect_description'
+    extract 'static int draw_inspect_description'
 ) > "$tmp/inspect.inc"
 sed -n '/^void ui_components_context_menu_draw(/,/^}/p' src/menu/ui_components/context_menu.c > "$tmp/context.inc"
 cat > "$tmp/unpack.c" <<'EOF'
@@ -69,7 +69,7 @@ expected=2a3b556ec471f4cc4f068fab03c0328991ed6c287469931b048a9dde2331e4cb
 test "$(sha256sum "$tmp/menu.pixels" | cut -d' ' -f1)" = "$expected"
 echo "Classic reference checksum OK."
 
-sed -n '/^static void inspect_line(/,/^static void draw_inspect_description(/{ /^static void draw_inspect_description(/!p; }' "$grid" > "$tmp/card.inc"
+sed -n '/^static int inspect_line(/,/^static int draw_inspect_description(/{ /^static int draw_inspect_description(/!p; }' "$grid" > "$tmp/card.inc"
 cc "${flags[@]}" -idirafter libdragon/include tests/inspect_card_test.c src/menu/game_special.c -o "$tmp/card" -lm
 "$tmp/card" "$tmp/classic" Classic
 "$tmp/card" "$tmp/atkinson" Atkinson
@@ -81,16 +81,21 @@ if [ -n "${PREVIEW_DIR:-}" ]; then
     (
         extract 'static color_t rainbow_color'
         sed -n '/^static void draw_glow_layer(/,/^}/p' "$grid"
-        extract 'static void draw_inspect_description'
+        extract 'static int draw_inspect_description'
         sed -n '/^static const uint8_t key_disc\[/,/^};/p; /^static color_t key_color(/,/^}/p' src/menu/ui_components/common.c
     ) > "$tmp/preview.inc"
+    source tests/rom_fixture.sh
+    {
+        sed -n '/^enum { GL_STAR/p' src/menu/ui_components/shelf.h
+        sed -n '/^#define BIT(/,/^};/p' src/menu/ui_components/shelf.c
+    } > "$tmp/icon_masks.inc"
     cc "${flags[@]}" -idirafter libdragon/include tests/inspect_preview.c src/menu/game_special.c -o "$tmp/preview" -lm
-    for art in box3d front; do
-        "$tmp/unpack" "filesystem/boxart/NGEE/$art.sprite" > "$tmp/art"
+    for code in NGEE NDOE NPDE NSME NWRE NCFE; do
+        "$tmp/unpack" "filesystem/boxart/$code/box3d.sprite" > "$tmp/art"
         for font in classic atkinson; do
-            "$tmp/preview" "$tmp/$font" "$font" "$tmp/art" 1 NGEE "$tmp/view.ppm" >/dev/null
-            convert "$tmp/view.ppm" -strip "$PREVIEW_DIR/$font-NGEE-$art.png"
+            "$tmp/preview" "$tmp/$font" "$font" "$tmp/art" 1 "$code" "$tmp/view.ppm" >/dev/null
+            convert "$tmp/view.ppm" -strip "$PREVIEW_DIR/$font-$code-box3d.png"
         done
     done
-    echo "Generated 4 reference layouts on the host. Filter, background and RDP output are approximate."
+    echo "Generated 12 reference layouts on the host. Filter, background and RDP output are approximate."
 fi

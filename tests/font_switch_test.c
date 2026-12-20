@@ -80,7 +80,7 @@ static void check_case(int ram, bool legacy, bool custom, bool oom) {
     fonts_init(custom ? path : NULL,legacy);
     assert(bound && fonts_revision()==1 && registrations==1);
     assert(fonts_is_custom()==(custom && !oom));
-    assert(bound->pt==(legacy || custom || oom ? 15 : 14));
+    assert(bound->pt==(legacy || custom || oom ? 15 : 17));
     int nalloc=allocs,nopen=opens,styles=style_calls;
     switching=true;
     if(custom || oom) {
@@ -95,7 +95,7 @@ static void check_case(int ram, bool legacy, bool custom, bool oom) {
             assert(saves==i && m.settings.use_legacy_font==fonts_is_classic());
             assert(m.settings.use_legacy_font==(legacy ^ (i&1)));
             assert(bound==&faces[m.settings.use_legacy_font ? 0 : 1]);
-            assert(bound->pt==(m.settings.use_legacy_font ? 15 : 14));
+            assert(bound->pt==(m.settings.use_legacy_font ? 15 : 17));
             assert(fonts_revision()==(unsigned)i+1 && registrations==i+1);
             /* Selecting the same face must be a no-op. */
             assert(fonts_select(m.settings.use_legacy_font) && registrations==i+1);
@@ -121,7 +121,9 @@ static int requirement(const char *p){
 int main(void) {
     init_host_assets();
     int a=requirement("rom:/Firple-Bold.font64"), b=requirement("rom:/LNRAccess-Bold.font64");
-    assert(a>0 && b>0 && a+b<120*1024);
+    /* 17 pt retains all 339 glyphs and the one-pixel outline. Lock the
+       actual two allocation limits, including alignment and load margin. */
+    assert(a>0 && a<=66224 && b>0 && b<=72240);
     printf("Embedded buffers including alignment: Classic %d, Atkinson %d, total %d bytes.\n",a,b,a+b);
     for(int ram=4;ram<=8;ram+=4)for(int start=0;start<2;start++)
         for(int sd=0;sd<2;sd++)for(int fail=0;fail<2;fail++)check_case(ram,start,sd,fail);

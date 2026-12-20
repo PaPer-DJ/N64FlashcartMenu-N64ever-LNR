@@ -747,6 +747,8 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->save_type = match->data.save;
     rom_info->tv_type = determine_tv_type(rom_info->destination_code);
 
+    rom_info->features.known = match->type != MATCH_TYPE_END &&
+                               match->type != MATCH_TYPE_HOMEBREW_HEADER;
     rom_info->features.controller_pak = (match->data.feat & FEAT_CPAK);
     rom_info->features.rumble_pak = (match->data.feat & FEAT_RPAK);
     rom_info->features.transfer_pak = (match->data.feat & FEAT_TPAK);

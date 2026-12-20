@@ -31,6 +31,7 @@
 #define GAME_METADATA_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /** @brief Metadata for a single game (all pointer fields may be NULL). */
 typedef struct {
@@ -46,7 +47,12 @@ typedef struct {
 
 /** Resolve deferred developer, dates, genre and description in the current language. Text is valid
  *  until the next such call. Ordinary title lookups do not access DragonFS. */
-void game_metadata_resolve_description(game_meta_t *meta);
+/* Inspect passes the original market and header pair captured during its
+ * normal quick read. Return the checked local player limit or zero. */
+unsigned game_metadata_resolve_card(game_meta_t *meta, char market, uint64_t check);
+static inline void game_metadata_resolve_description(game_meta_t *meta) {
+    (void)game_metadata_resolve_card(meta,0,0);
+}
 
 /**
  * @brief Look up metadata for a game.

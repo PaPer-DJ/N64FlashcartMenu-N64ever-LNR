@@ -1,42 +1,44 @@
-N64ever-LNR  ·  PaPer-DJ / LaNaveRETRO  ·  SummerCart64
-v1.3.1-beta.3 PUBLIC PRE-RELEASE / BETA PÚBLICA  ·  19/12/2026
-v1.3.1-b2-move.1-FULL  ·  Identificación interna / Internal label
+N64ever-LNR · PaPer-DJ / LaNaveRETRO · SummerCart64
+v1.4.0 ESTABLE / STABLE · 20.12.2026
+Identificación interna / Internal label   v1.4.0-beta.4-FULL
 
 ES
-El mismo sc64menu.n64 está probado en consola con Jumper Pak (4 MB) y
-Expansion Pak (8 MB). Si ya tienes la prueba v1.3.1-b2-move.1-FULL, el
-menú es idéntico. La última versión estable sigue siendo la v1.3.0.
 
-1. Apaga la consola. Guarda el menú anterior, la carpeta menu y las partidas.
-2. Descomprime en el PC. Copia solo sc64menu.n64 a la raíz de la microSD.
-3. En Favoritos con orden manual, pulsa B una vez para mover una carátula.
-   Desplázala con la cruceta. B cancela y recupera el orden y la fila original.
-   A o START colocan y guardan. La S roja del menú representa START.
-4. Si falla la escritura, puedes reintentar o cancelar. Mantener R sigue
-   quitando el juego de Favoritos. B no deshace esa acción.
-5. Con orden automático A-Z no se pueden mover las cajas. En una biblioteca,
-   pulsa B para añadir o quitar la estrella.
-6. Conserva /menu/config-lnr.ini. En Ajustes > Pantalla y tema > Salida de
-   vídeo, confirma con START en 5 segundos para guardar el cambio de señal.
-7. Para volver atrás, apaga la consola y restaura el menú anterior. El orden
-   guardado se comparte. La lista está en /menu/n64ever/favorites.ini.
+Mismo menú probado en CRT con Jumper Pak (4 MB) y Expansion Pak (8 MB).
+Si ya tienes la beta.4, estás al día. El nombre interno se conserva para
+que el archivo sea idéntico al probado en la consola.
+
+1. Apaga la consola y guarda una copia del menú, la carpeta menu y las partidas.
+2. Descomprime en el ordenador y sustituye solo sc64menu.n64 en la raíz
+   de la microSD. Conserva la carpeta menu. LNR usa /menu/config-lnr.ini.
+3. En la bienvenida abre Archivos con Z. Mantén B sobre un juego para
+   añadirlo a Favoritos y vuelve con START. A abre la ficha. START juega.
+4. En la galería abre Z y pasa a Ajustes con L. En Pantalla y tema puedes
+   probar Entrelazado suavizado. Confirma la imagen con START en cinco
+   segundos. Si no se ve, espera a que vuelva el modo anterior.
+5. Para volver atrás, apaga la consola y repón el menú anterior.
+
+Consulta GUIA-1.4.0.md para el recorrido completo. El conversor opcional
+para Windows x64 está en Conversor-Windows. No necesitas copiarlo a la SD.
 
 EN
-PaPer-DJ tested this exact ROM on a Nintendo 64 with both Paks. It retains
-its internal build label. If you have that build, you can skip reinstalling.
-Power off, back up your previous menu, menu folder and saves, and copy only
-sc64menu.n64 to the microSD root. Keep /menu/config-lnr.ini.
 
-With manual sorting in Favorites, press B to pick up a cover and use the D-pad
-to move it. Press B to cancel and return to the original position, or A or
-START to place and save. If writing fails, retry or cancel. Holding R removes
-a favorite. B still toggles the star in a library. Auto A-Z locks manual moves.
-Restore your old menu with power off. Confirmed order changes are shared.
+This exact binary passed CRT tests with the 4 MB Jumper Pak and the 8 MB
+Expansion Pak. Its credits retain beta.4. If you have beta.4, you are current.
 
-Favoritos / Favorites                    GUIA-1.3.1-beta.3.md
-Vídeo y botones / Video output and L/R   GUIA-1.3.1-beta.2.md
-Bibliotecas, carga y CRT / Previous work GUIA-1.3.1-beta.1.md
-Conversor opcional / Optional converter  Conversor-Windows/LNR-Music.exe
+1. Switch off and back up your existing menu, settings and saves.
+2. Extract on your computer. Replace only sc64menu.n64 at the microSD root.
+   Keep the menu folder. LNR saves settings in /menu/config-lnr.ini.
+3. On the welcome screen press Z to browse, hold B on a game to add it
+   to Favorites and return with START. A opens the card. START launches.
+4. In the gallery press Z and then L for Settings. Select Screen and theme
+   to try smoothed interlacing. Confirm video changes with START within five
+   seconds or wait to restore the previous signal.
+5. To roll back, switch off and restore your previous menu file.
 
-sc64menu.n64  SHA-256
-6c38056a0dbb79a5026f81e8032472330b7ea8fb295439eb07d5549c94c3b3ae
+See GUIA-1.4.0.md for the full guide. The optional Windows x64 converter
+is in Conversor-Windows. Keep that folder on your PC.
+
+sc64menu.n64   45,858,816 bytes   SHA-256
+7039001944e36413359f5cf1f7e46717911d00185a768cec31799a35a769f6bd
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.4.0

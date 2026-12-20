@@ -31,7 +31,14 @@ extern void host_dialog(int w,int h);
 typedef struct {int style_id,width,align,wrap;} rdpq_textparms_t;
 #define WRAP_ELLIPSES 0
 #define FNT_DEFAULT 1
-static void rdpq_text_print(const rdpq_textparms_t *p,int font,int x,int y,const char *label) { drawtxt(x,y,p->width,p->align,p->style_id,label); }
+static const char *expected_indicator;
+static void rdpq_text_print(const rdpq_textparms_t *p,int font,int x,int y,const char *label) {
+    if(expected_indicator && p->style_id==STL_YELLOW && !strcmp(label,expected_indicator)) {
+        assert(p->align==ALIGN_RIGHT && x+p->width==553+ui_offset_x);
+        expected_indicator=NULL;
+    }
+    drawtxt(x,y,p->width,p->align,p->style_id,label);
+}
 static const char *song="Andén de neón";
 const char *bgm_playing(void){return song;}
 music_status_t bgm_status(void){return MUSIC_OK;}
@@ -49,7 +56,16 @@ void panels(bool is_classic) {
 #define FRAME(name) do { hub_draw(&h,&m,&ctx,NULL); snprintf(f,sizeof(f),"%s%s",name,es?"":"-en");dump(f); } while(0)
         h.row[H_SETTINGS]=6;
         FRAME("ajustes");
-        h.page=H_DISPLAY;h.row[H_DISPLAY]=5;FRAME("pantalla");
+        h.page=H_DISPLAY;h.row[H_DISPLAY]=3;
+        expected_indicator=UI("Clock","Hora");
+        FRAME("pantalla");assert(!expected_indicator);
+        m.settings.show_clock=false;m.settings.show_fps=true;
+        expected_indicator="FPS";
+        FRAME("contador");assert(!expected_indicator);
+        m.settings.show_fps=false;
+        expected_indicator=UI("Off","Desactivado");
+        FRAME("oculto");assert(!expected_indicator);
+        m.settings.show_clock=true;
         h.page=H_VIDEO;
         h.row[H_VIDEO]=1;FRAME("ntsc");
         video_try(&h,&m,1);ticks+=1200;FRAME("suavizado");

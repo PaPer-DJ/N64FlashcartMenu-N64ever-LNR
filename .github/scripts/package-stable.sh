@@ -8,7 +8,7 @@ dist="$RUNNER_TEMP/dist"
 name="N64ever-LNR-$LNR_VERSION"
 mkdir "$dist" "$release"
 echo "$ROM_SHA  $rom" | sha256sum -c -
-test "$(stat -c %s "$rom")" = 45826048
+test "$(stat -c %s "$rom")" = 45858816
 grep -Fx "Release commit: $GITHUB_SHA" BUILD-SOURCE.txt
 grep -Fx "Menu SHA256: $ROM_SHA" BUILD-SOURCE.txt
 
@@ -18,6 +18,10 @@ tar --exclude='./.git' --exclude='*/.git' --exclude='./output' --exclude='./buil
     -czf "$release/$name-source.tar.gz" .
 tar -tzf "$release/$name-source.tar.gz" > "$RUNNER_TEMP/files.txt"
 for path in src/menu/ui_components/shelf.c src/menu/ui_components/shelf.h src/menu/ui_components/brand.inc \
+    GUIA-1.4.0.md docs/players-140b2.md tests/reproduce_140b4.sh tests/verify_140b4.py tests/run_140b1.sh \
+    tests/run_131b1.sh tests/run_131b3.sh tools/player_limits.inc tools/curate_players.py src/menu/inspect_paks.h \
+    screenshots/v1.4.0/modern-favoritos.png screenshots/v1.4.0/retrowave-archivos.png screenshots/v1.4.0/cuatro-paks.png \
+    screenshots/v1.4.0/perfect-dark.png screenshots/v1.4.0/suavizado.png screenshots/v1.4.0/contador.png \
     tests/run_130b1.sh tests/navigation_test.c tests/files_preview_test.c tests/reproduce_130b1.sh \
     tests/verify_130b1.py tests/shelf_preview.c tests/shelf_frames.sh GUIA-1.3.0.md \
     screenshots/v1.3.0/modern-favoritos.png screenshots/v1.3.0/retrowave-archivos.png \
@@ -60,7 +64,7 @@ zip -qr "$conv/Fuentes-LNR-Music.zip" LICENSE.md tools/lnr-music/{build.sh,engin
 )
 cp "$rom" "$dist/sc64menu.n64"
 cp LICENSE.md NOTICE ARTWORK.md ART_SOURCE_NOTICE.txt CHANGELOG.md BUILD-VERSIONS.md \
-   LEEME.txt GUIA-1.2.0.md GUIA-1.3.0.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
+   LEEME.txt GUIA-*.md RELEASE-NOTES.md README.md README-upstream.md README-N64ever.md \
    assets/fonts/Atkinson-LICENSE.txt assets/fonts/Firple-LICENSE.txt "$dist/"
 mkdir "$dist/Opcional"
 cp "$RUNNER_TEMP/Classic-JP.font64" "$dist/Opcional/"
@@ -69,9 +73,11 @@ mkdir -p "$dist/tools/lnr-music" "$dist/assets/fonts"
 cp tools/lnr-music/{BUILD.txt,LEEME.txt} "$dist/tools/lnr-music/"
 cp assets/fonts/*-LICENSE.txt "$dist/assets/fonts/"
 cp -R screenshots "$dist/"
+mkdir -p "$dist/docs"
+cp docs/players-140b2.md "$dist/docs/"
 cp BUILD-SOURCE.txt "$dist/SOURCE_COMMIT.txt"
 cp "$RUNNER_TEMP/host-tests.txt" "$dist/HOST-TESTS.txt"
-printf 'N64ever-LNR %s stable FULL SC64\nInternal version: v1.3.0-beta.1-FULL\nSource: %s\n' \
+printf 'N64ever-LNR %s stable FULL SC64\nInternal version: v1.4.0-beta.4-FULL\nSource: %s\n' \
     "$LNR_VERSION" "$GITHUB_SHA" > "$dist/VERSION.txt"
 (
     cd "$dist"

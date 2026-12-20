@@ -41,13 +41,14 @@ static void attach_details(game_meta_t *meta, const game_db_entry_t *item) {
 #endif
 }
 
-void game_metadata_resolve_description(game_meta_t *meta) {
+unsigned game_metadata_resolve_card(game_meta_t *meta, char market, uint64_t check) {
+    unsigned limit=0;
 #ifdef LNR_SC64_FULL
     /* One active card. The same 1 KiB as the original English-only buffer. */
     static char text[1024];
-    if (!meta || !meta->description_offset) return;
+    if (!meta || !meta->description_offset) return 0;
     FILE *f = fopen("rom:/descriptions.bin", "rb");
-    if (!f) return;
+    if (!f) return 0;
     setbuf(f, NULL);
     unsigned char len[4];
     if (fseek(f, meta->description_offset, SEEK_SET) || fread(len,1,4,f)!=4) goto out;
@@ -63,7 +64,20 @@ void game_metadata_resolve_description(game_meta_t *meta) {
         fields[i] = p==end ? NULL : p;
         p = end+1;
     }
-    if (p!=text+n) goto out;
+    /* The base code already selected this record. Compare the two header
+       words in network byte order without assuming aligned storage. */
+    size_t tail=(size_t)(text+n-p);
+    if (market && check && tail%10==0) {
+        for (;p<text+n;p+=10) {
+            if (p[0]!=market) continue;
+            uint64_t value=0;
+            for (int j=2;j<10;j++) value=(value<<8)|(unsigned char)p[j];
+            if (value==check) {
+                if (p[1]>=1 && p[1]<=4) limit=p[1];
+                break;
+            }
+        }
+    }
     /* Preserve partial user overrides. Never replace a custom description. */
     if (!meta->developer)   meta->developer = fields[0];
     if (!meta->release_jp)  meta->release_jp = fields[1];
@@ -76,7 +90,10 @@ out:
     fclose(f);
 #else
     (void)meta;
+    (void)market;
+    (void)check;
 #endif
+    return limit;
 }
 
 static int db_compare(const void *key, const void *entry) {

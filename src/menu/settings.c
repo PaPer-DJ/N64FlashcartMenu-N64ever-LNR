@@ -56,7 +56,7 @@ static settings_t init = {
     .use_legacy_font = true,
     .show_file_size    = true,
     .theme=THEME_MODERN, .margin_x=CRT_X_BASE, .margin_y=CRT_Y_BASE,
-    .show_hardware=true, .show_audio=true, .show_fps=false,
+    .show_hardware=true, .show_audio=true, .show_fps=false, .show_clock=true,
     .screensaver_mode  = SCREENSAVER_ON,
     .screensaver_favorites_only = false,
     .screensaver_timeout_sec    = 60,
@@ -189,7 +189,9 @@ void settings_load (settings_t *settings) {
     settings->margin_y=crt_limit(ini_get_int(ini,"menu","margin_y",init.margin_y),CRT_Y_MIN,CRT_Y_MAX,CRT_Y_BASE);
     settings->show_hardware=ini_get_bool(ini,"menu","show_hardware",true);
     settings->show_audio=ini_get_bool(ini,"menu","show_audio",true);
+    /* Keep both INI keys readable by beta.1. Its dual-on state maps to FPS. */
     settings->show_fps=ini_get_bool(ini,"menu","show_fps",false);
+    settings->show_clock=!settings->show_fps && ini_get_bool(ini,"menu","show_clock",true);
     settings->offset_x=crt_limit(ini_get_int(ini,"menu","offset_x",0),-settings->margin_x,settings->margin_x,0);
     settings->offset_y=crt_limit(ini_get_int(ini,"menu","offset_y",0),-settings->margin_y,settings->margin_y,0);
     settings->show_file_size    = first || ini_get_bool(ini, "menu", "show_file_size", init.show_file_size);
@@ -270,6 +272,7 @@ void settings_save (settings_t *settings) {
     ini_set_int(ini,"menu","offset_y",settings->offset_y);
     ini_set_bool(ini,"menu","show_hardware",settings->show_hardware);
     ini_set_bool(ini,"menu","show_audio",settings->show_audio);
+    ini_set_bool(ini,"menu","show_clock",settings->show_clock);
     ini_set_bool(ini,"menu","show_fps",settings->show_fps);
     ini_set_bool(ini, "menu", "show_file_size",      settings->show_file_size);
     ini_set_int(ini,  "menu", "screensaver_mode",    (int)settings->screensaver_mode);

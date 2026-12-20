@@ -176,7 +176,7 @@ typedef struct {
     /* Independent of the selected typeface and grid zoom. */
     uint8_t theme, margin_x, margin_y;
     int8_t offset_x, offset_y;
-    bool show_hardware, show_audio, show_fps;
+    bool show_hardware, show_audio, show_fps, show_clock;
 
     /** @brief Idle screensaver mode on the games grid (Off / Drift / Spotlight). */
     screensaver_mode_t screensaver_mode;

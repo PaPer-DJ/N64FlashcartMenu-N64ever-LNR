@@ -21,7 +21,7 @@ typedef enum {
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST,
-    K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_FPS
+    K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR
 } key_t_lnr;
 typedef struct {
     const char *name, *value, *help;
@@ -155,7 +155,9 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         OPT(K_THEME,UI("Theme","Tema"),theme_name(s->theme),UI("Gallery and file browser.","Galería y explorador de archivos."));
         OPT(K_HARDWARE,UI("Hardware indicators","Indicadores de hardware"),on_off(s->show_hardware),UI("RAM, controllers and accessories.","Memoria, mandos y accesorios."));
         OPT(K_AUDIO_ICON,UI("Audio indicators","Indicadores de audio"),on_off(s->show_audio),UI("Music and sound effects.","Música y efectos de sonido."));
-        OPT(K_FPS,UI("Menu FPS","FPS del menú"),on_off(s->show_fps),UI("Menu frame rate only.","Solo durante la navegación por el menú."));
+        OPT(K_INDICATOR,UI("Top right indicator","Indicador superior derecho"),
+            s->show_fps?"FPS":s->show_clock?UI("Clock","Hora"):UI("Off","Desactivado"),
+            UI("Clock, menu FPS or neither.","Hora, FPS del menú o ninguno."));
         snprintf(a->scratch[2],64,"%u x %u",s->margin_x,s->margin_y);
         GO(H_CRT,UI("CRT calibration","Calibración CRT"),a->scratch[2],UI("Adjust the visible frame.","Ajusta el marco a tu pantalla."),0);
         GO(H_VIDEO,UI("Video output","Salida de vídeo"),video_signal(video_saved(s)),
@@ -411,7 +413,13 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_THEME: s->theme=(s->theme+THEME_COUNT+d)%THEME_COUNT; break;
     case K_HARDWARE: s->show_hardware=!s->show_hardware; break;
     case K_AUDIO_ICON: s->show_audio=!s->show_audio; break;
-    case K_FPS: s->show_fps=!s->show_fps; break;
+    case K_INDICATOR: {
+        int mode=(s->show_fps?1:s->show_clock?0:2);
+        mode=(mode+3+d)%3;
+        s->show_clock=mode==0;
+        s->show_fps=mode==1;
+        break;
+    }
     case K_LANGUAGE: settings_toggle_language(s); return HC_UI;
     case K_FONT:
         toggle_font(m,NULL);
@@ -786,10 +794,15 @@ static void txt(int x,int y,int w,int align,int style,const char *label) {
 static void center(int x,int y,int w,int style,const char *label) {
     txt(x,y,w,ALIGN_CENTER,style,label);
 }
+/* Short text boxes can reserve the ellipsis glyph even for one arrow.
+   Draw the same four columns as the cursor for both directions. */
+static void tip(int x,int y,int dir,color_t ink) {
+    for(int i=0;i<4;i++) box(x+(i*2-3)*dir,y-6+i*2,2,13-i*4,ink);
+}
 static void selection(int x,int y,int w,int height) {
     box(x,y-height/2,w,height,BLUE);
     box(x,y-height/2,w,2,C(63,164,255));
-    for(int i=0;i<4;i++) box(x+8+i*2,y-6+i*2,2,13-i*4,GOLD);
+    tip(x+11,y,1,GOLD);
 }
 static void icon(int k,int x,int y) {
     /* Tiny masks expanded as horizontal runs, no sprite sheets in RDRAM. */
@@ -830,7 +843,7 @@ static void draw_tabs(hub_t *h, const hub_context_t *ctx,rows_t *a) {
         }
     } else {
         txt(42,48,118,ALIGN_LEFT,STL_BLUE,a->section);
-        center(162,48,16,STL_GRAY,">");
+        tip(170,48,1,C(166,181,202));
         txt(189,48,354,ALIGN_LEFT,STL_DEFAULT,a->title);
         for(int i=0;i<4;i++) box(553+i*12,41,8,15,ui_components_rainbow_color(84-i*26,235));
     }
@@ -1024,12 +1037,12 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
         if(q->value) {
             int x0=split, x1=end;
             if(adj) {
-                if(sel) { center(split,y,15,STL_YELLOW,"<");center(end-12,y,15,STL_YELLOW,">"); }
+                if(sel) { tip(split+7,y,-1,GOLD);tip(end-5,y,1,GOLD); }
                 x0+=18; x1-=18;
             }
             txt(x0,y,x1-x0,ALIGN_RIGHT,sel?STL_YELLOW:STL_BLUE,q->value);
         }
-        if(arrow) center(554,y,20,sel?STL_YELLOW:STL_GRAY,">");
+        if(arrow) tip(564,y,1,sel?GOLD:C(166,181,202));
     }
     row_t q=a.items[row];
     const char *hint=q.help;

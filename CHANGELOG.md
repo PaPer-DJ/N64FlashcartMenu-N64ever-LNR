@@ -1,5 +1,19 @@
 # Changelog — N64ever-LNR
 
+## v1.4.0 · Estable / Stable · 2026-12-20
+
+[Guía y capturas](GUIA-1.4.0.md) · [English](GUIA-1.4.0.md#english) · [Notas y descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.4.0)
+
+**Desde la última estable v1.3.0.** Integra la serie pública 1.3.1 y los ajustes de las cuatro pruebas 1.4.0. PaPer-DJ ha validado el mismo archivo en CRT con los dos Paks. Se conserva `v1.4.0-beta.4-FULL` en los créditos.
+
+- Galería 5 × 3 con títulos limpios, desplazamiento de nombres largos y botones C para páginas, extremos o iniciales. B cancela un movimiento y A o START colocan.
+- Mandos compactos junto a sus accesorios, memoria a la derecha y selector de hora, FPS o ninguno. Alineación con L y R para evitar cortes en CRT. Logo ampliado.
+- Atkinson a 17 puntos. Fichas con compatibilidad de accesorios, RAM, nombre de archivo y jugadores locales en ediciones contrastadas.
+- Entrelazado suavizado, progresivo, PAL60 en consolas PAL, confirmación temporal y calibración CRT en ambos ejes.
+- Desfijar desde la biblioteca, tamaños y gestión directa en Archivos, preferencias en `config-lnr.ini` y nueva pantalla de carga.
+
+**Since v1.3.0.** All public 1.3.1 improvements plus the CRT-tested dashboard, larger Atkinson, page and letter jumps, clearer game cards with player counts when verified, and the same FULL binary on both RAM configurations. Full source and Windows converter remain separate downloads.
+
 ## v1.3.1-beta.3 · Beta pública / Public pre-release · 2026-12-19
 
 [Guía y capturas / Visual guide](GUIA-1.3.1-beta.3.md) · [Notas / Release notes](RELEASE-NOTES.md)

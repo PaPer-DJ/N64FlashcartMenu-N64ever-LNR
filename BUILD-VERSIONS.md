@@ -2,6 +2,33 @@
 
 LNR version numbers are independent of upstream N64ever's build number. LITE and FULL are build variants, not different source versions. A successful CI build is not equivalent to a hardware-validated release.
 
+<a name="stable-140"></a>
+
+## v1.4.0 · Estable / Stable · 2026-12-20
+
+[Guía visual](GUIA-1.4.0.md) · [Reproducción](ARTWORK.md#reproduce-v140) · [Publicación](.github/workflows/release-n64ever-stable.yml)
+
+PaPer-DJ confirmó en el CRT el encuadre completo con Jumper Pak y Expansion Pak. El ZIP estable conserva el menú **v1.4.0-beta.4-FULL** y la fecha interna fijada al 20 de diciembre de 2026, 01:00 CET. La verificación compara la huella del archivo extraído con la de la prueba física.
+
+| SummerCart64 FULL | ROM bytes | ELF text | ELF data | ELF BSS | Sum | DragonFS files |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.3.0 | 45,826,048 | 751,480 | 185,444 | 271,896 | 1,208,820 | 2,778 |
+| 1.3.1-beta.3 | 45,842,432 | 765,592 | 188,940 | 272,360 | 1,226,892 | 2,778 |
+| 1.4.0-beta.3 | 45,858,816 | 943,420 | 19,904 | 270,392 | 1,233,716 | 2,778 |
+| **1.4.0** | **45,858,816** | **945,804** | **19,912** | **270,392** | **1,236,108** | **2,778** |
+| Change vs 1.3.0 | +32,768 | +194,324 | −165,532 | −1,504 | +27,288 | 0 |
+
+La diferencia de las secciones fijas frente a la v1.3.0 es de 27.288 bytes. La última corrección de cabecera añade 2.392 bytes respecto a la beta.3 privada y conserva idénticos los 2.778 recursos de DragonFS. La textura del logo forma parte del ejecutable. Las medidas estáticas excluyen listas y cachés dinámicas.
+
+**Verification.** Both memory configurations passed real CRT tests using the same beta.4 binary. The local builds matched byte for byte. The host checks cover 8,192 dashboard states and 1,440 times per font, 4,890,188 gallery page steps and 779 player-count keys across 338 titles. Simulated FPS values in the previews are examples.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| sc64menu.n64 | `7039001944e36413359f5cf1f7e46717911d00185a768cec31799a35a769f6bd` |
+| N64FlashcartMenu.elf.stripped | `6a564df2ffef718c98228e2c37fd391a5ef9a9f6bc07389971ccb2c0bd475c69` |
+| N64FlashcartMenu.elf.sym | `628c7a819468e557ea323563f475cf8b5a1fe9da835c56e1aeac74ef0ab37aed` |
+| N64FlashcartMenu.dfs | `66ac4bfff2cde781b0c122f8b65ed972c963a55617fa86ba33bf5976adc891e0` |
+
 ## v1.3.1-beta.3 · Public pre-release · 2026-12-19
 
 [Guía y capturas](GUIA-1.3.1-beta.3.md) · [Reproducción](ARTWORK.md#reproduce-v131-beta3) · [GitHub Actions](.github/workflows/release-n64ever-131-beta.yml)

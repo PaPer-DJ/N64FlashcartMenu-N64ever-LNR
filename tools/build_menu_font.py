@@ -41,5 +41,10 @@ for idx, value in {0: copyrights, 1: 'LNR Access', 2: 'Bold',
                    16: 'LNR Access', 17: 'Bold'}.items():
     names.removeNames(nameID=idx)
     names.setName(value, idx, 3, 1, 0x409)
+# Match Classic line advance at 17 pt, keep the original ink, hints and outlines.
+for table, keys in [("OS/2", ("sTypoAscender", "sTypoDescender", "sTypoLineGap")),
+                    ("hhea", ("ascent", "descent", "lineGap"))]:
+    for key, value in zip(keys, (820, -265, 0)):
+        setattr(font[table], key, value)
 font.save(directory / 'LNRAccess-Bold.ttf')
 print(f'Added {len(missing)} glyphs to the offline Atkinson variant.')

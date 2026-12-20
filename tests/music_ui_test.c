@@ -148,7 +148,12 @@ int main(void) {
     HIT(go_left);assert(m.settings.theme==THEME_RETROWAVE);
     HIT(go_down);HIT(enter);assert(m.settings.show_hardware);
     HIT(go_down);HIT(enter);assert(m.settings.show_audio);
-    HIT(go_down);HIT(enter);assert(m.settings.show_fps);
+    HIT(go_down);HIT(enter);assert(m.settings.show_clock && !m.settings.show_fps);
+    HIT(go_right);assert(!m.settings.show_clock && m.settings.show_fps);
+    HIT(enter);assert(!m.settings.show_clock && !m.settings.show_fps);
+    HIT(go_left);assert(!m.settings.show_clock && m.settings.show_fps);
+    HIT(go_left);assert(m.settings.show_clock && !m.settings.show_fps);
+    HIT(go_left);assert(!m.settings.show_clock && !m.settings.show_fps);
     HIT(go_down);HIT(enter);assert(h.page==H_CRT);
     before=saved;
     for(int i=0;i<64;i++){ CKEY(go_right); CKEY(go_down); }

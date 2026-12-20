@@ -9,6 +9,7 @@ c=src/menu/ui_components
     sed '/^#include "/{ /brand.inc/!d; }' "$c/shelf.c"
     sed -n '/^static const uint8_t key_disc\[/,/^};/p; /^static color_t key_color(/,/^}/p' "$c/common.c"
 } > "$tmp/shelf.inc"
+sed -n '/^static void draw_letter_jump(/,/^}/p' "$v/games_grid.c" > "$tmp/jump.inc"
 {
     sed -n '/^void hub_literal(/,/^}/p' "$v/settings_editor.c"
     sed -n '/^static void fmt_size_compact(/,/^}/p; /^static int file_glyph(/,/^\/\* Build the SD tab/{ /^\/\* Build the SD tab/!p; }' "$v/browser.c"

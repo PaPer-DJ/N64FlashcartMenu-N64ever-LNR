@@ -1,6 +1,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "views/views.h"
 #include "rumble.h"
 
 
@@ -52,11 +53,28 @@ static void actions_update_direction (menu_t *menu) {
 
     joypad_8way_t final_dir = held_dir;
 
-    if (held_dir == JOYPAD_8WAY_NONE) {
+    /* C in the gallery uses elapsed time, so loading covers cannot turn
+       one frame into several queued jumps. Other contexts keep their repeat. */
+    static bool paging;
+    static uint32_t page_tick;
+    bool pages=menu->actions.go_fast && menu->mode==MENU_MODE_GAMES_GRID && view_grid_paging();
+    if (pages) {
+        uint32_t now=get_ticks_ms();
+        unsigned delay=dir_hold_count==0?370u:dir_hold_count<5?190u:dir_hold_count<12?125u:90u;
+        if(!paging || held_dir!=last_dir) {
+            page_tick=now;
+            dir_hold_count=0;
+        } else if((uint32_t)(now-page_tick)<delay) {
+            final_dir=JOYPAD_8WAY_NONE;
+        } else {
+            if(dir_hold_count<12) ++dir_hold_count;
+            page_tick=now;
+        }
+    } else if (held_dir == JOYPAD_8WAY_NONE) {
         /* Released — reset everything */
         dir_repeat_delay = 0;
         dir_hold_count   = 0;
-    } else if (last_dir == JOYPAD_8WAY_NONE) {
+    } else if (paging || last_dir == JOYPAD_8WAY_NONE) {
         /* Fresh press — fire immediately, start initial repeat timer */
         dir_repeat_delay = ACTIONS_REPEAT_INITIAL;
         dir_hold_count   = 0;
@@ -105,6 +123,7 @@ static void actions_update_direction (menu_t *menu) {
             break;
     }
 
+    paging=pages;
     last_dir = held_dir;
 }
 

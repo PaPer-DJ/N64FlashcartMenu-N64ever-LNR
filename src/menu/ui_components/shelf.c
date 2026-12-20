@@ -5,6 +5,7 @@
 #include "../bgm.h"
 #include "../views/hub.h"
 #include <stdio.h>
+#include <time.h>
 #include <string.h>
 #if defined(__GNUC__) && defined(__mips__)
 #pragma GCC optimize ("Os")
@@ -33,9 +34,16 @@ void shelf_configure(const settings_t *s) {
     theme=s->theme<THEME_COUNT?s->theme:0;
     shelf=palettes+theme;
 }
+/* Use the same edges for the indicators and the tabs, including CRT offsets. */
+enum {
+    SHOULDER_W=24, SHOULDER_GAP=6, TAB_INSET=SHOULDER_W+SHOULDER_GAP,
+    TAB_SPACING=4, STATUS_H=28, BRAND_W=100, BRAND_H=26,
+    STATUS_INSET=(SHOULDER_W-16)/2
+};
 static const uint16_t logo[] __attribute__((aligned(8)))={
 #include "brand.inc"
 };
+_Static_assert(sizeof(logo)==BRAND_W*BRAND_H*sizeof(*logo),"Check brand.inc dimensions");
 /* Expand each 8-pixel pattern at build time. */
 #define BIT(b,k) ((0u-(((unsigned)(b)>>(k))&1u))&255u)
 #define LINE(b) ((BIT(b,7)<<24)|(BIT(b,6)<<16)|(BIT(b,5)<<8)|BIT(b,4)),((BIT(b,3)<<24)|(BIT(b,2)<<16)|(BIT(b,1)<<8)|BIT(b,0))
@@ -58,7 +66,10 @@ static const uint32_t glyph[][32] __attribute__((aligned(8)))={
     ICON(0xff,0x91,0x89,0x91,0x89,0x99,0x81,0xff),
     /* Shoulder keys share a 16x16 mask across themes, fonts and dialogs. */
     ICON(0x60,0x60,0x60,0x60,0x60,0x60,0x7e,0x7e),
-    ICON(0x7c,0x66,0x66,0x66,0x7c,0x6c,0x66,0x63)
+    ICON(0x7c,0x66,0x66,0x66,0x7c,0x6c,0x66,0x63),
+    ICON(0x00,0x01,0x03,0x86,0xcc,0x78,0x30,0x00),
+    ICON(0x00,0xc3,0x66,0x3c,0x3c,0x66,0xc3,0x00),
+    ICON(0x3c,0x66,0x06,0x1c,0x18,0x00,0x18,0x00)
 };
 static void box(int x,int y,int w,int h,color_t c) {
     ui_components_box_draw(x,y,x+w,y+h,c);
@@ -105,40 +116,96 @@ void shelf_rate(int x,int y) {
     }
     shelf_label(x,y,78,ALIGN_RIGHT,STL_GREEN,text);
 }
+/* Short, fixed fields need no ellipsis reservation (notably 8M at 17 pt). */
+static void status_text(int x,int y,int w,int style,const char *label) {
+    rdpq_text_print(&(rdpq_textparms_t){.style_id=style,.width=w,.align=ALIGN_CENTER},
+                    FNT_DEFAULT,x,y+5,label);
+}
+static const char *clock_label(time_t now) {
+    static time_t minute=(time_t)-1;
+    static char stamp[6];
+    if(now<0 || rtc_get_source()==RTC_SOURCE_NONE) return NULL;
+    if(minute!=now/60) {
+        struct tm *tm=gmtime(&now);
+        if(!tm || tm->tm_year<96 || tm->tm_year>199) return NULL;
+        minute=now/60;
+        /* Five fixed characters. Avoid linking the complete locale formatter. */
+        stamp[0]='0'+tm->tm_hour/10;
+        stamp[1]='0'+tm->tm_hour%10;
+        stamp[2]=':';
+        stamp[3]='0'+tm->tm_min/10;
+        stamp[4]='0'+tm->tm_min%10;
+    }
+    return stamp;
+}
+/* Fixed digit centres keep the colon over the gap even for proportional
+   figures such as Atkinson's 1. Lay out all five glyphs in one bounded run. */
+static void draw_clock(int cx,int y,const char *stamp) {
+    static const int8_t centres[]={-18,-8,0,8,18};
+    uint8_t bytes[sizeof(rdpq_paragraph_t)+6*sizeof(rdpq_paragraph_char_t)]
+        __attribute__((aligned(8)));
+    rdpq_paragraph_t *p=(void *)bytes;
+    p->flags=0;
+    p->capacity=6; /* HH:MM and the end marker */
+    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){.style_id=STL_DEFAULT,.preserve_overlap=true},FNT_DEFAULT,p);
+    rdpq_paragraph_builder_span(stamp,5);
+    p=rdpq_paragraph_builder_end();
+    if(p->nchars!=5) return;
+    const rdpq_font_t *font=rdpq_text_get_font(FNT_DEFAULT);
+    for(int i=0;i<5;i++) {
+        rdpq_font_gmetrics_t g;
+        if(!rdpq_font_get_glyph_metrics(font,stamp[i],&g)) return;
+        p->chars[i].x=centres[i]-(g.x0+g.x1)/2;
+        /* libdragon also uses the run bounds for its VI antialias fix. */
+        if(i==0) p->bbox.x0=p->chars[i].x+g.x0;
+        if(i==4) p->bbox.x1=p->chars[i].x+g.x1;
+    }
+    rdpq_paragraph_render(p,cx,y+5);
+}
 static void status(menu_t *m) {
     int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1,y=VISIBLE_AREA_Y0+13;
     settings_t *s=&m->settings;
-    surface_t brand=surface_make_linear((void *)logo,FMT_RGBA16,72,22);
+    surface_t brand=surface_make_linear((void *)logo,FMT_RGBA16,BRAND_W,BRAND_H);
     rdpq_mode_push();
     rdpq_set_mode_standard();
-    rdpq_tex_blit(&brand,l,y-11,NULL);
+    rdpq_tex_blit(&brand,DISPLAY_CENTER_X-BRAND_W/2,VISIBLE_AREA_Y0,NULL);
     rdpq_mode_pop();
     if(s->show_hardware) {
-        bool exp=get_memory_size()>=(8<<20);
-        box(l+80,y-9,1,18,shelf->edge);
-        shelf_icon(GL_RAM,l+91,y-8,exp?C(255,62,68):C(172,182,199));
-        shelf_label(l+112,y,36,ALIGN_LEFT,exp?STL_RED:STL_GRAY,exp?"8M":"4M");
-        /* The left edge stays put. Each accessory extends just its own port. */
-        int x=DISPLAY_CENTER_X-108;
-        shelf_icon(GL_PAD,x,y-8,C(206,221,240)); x+=26;
+        shelf_icon(GL_PAD,l+STATUS_INSET,y-8,C(206,221,240));
+        /* A bare controller lights up in place. Only a visible accessory
+           widens its own cell, leaving a constant gap before the next port. */
+        int x=l+TAB_INSET+1; /* the cyan border starts at the underline */
+        static const char *const numbers[]={"1","2","3","4"};
         JOYPAD_PORT_FOREACH(port) {
             bool live=joypad_is_connected(port);
             joypad_accessory_type_t pak=live?joypad_get_accessory_type(port):JOYPAD_ACCESSORY_TYPE_NONE;
-            bool rum=pak==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
-            bool mem=pak==JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK;
-            int w=22+((rum||mem)?20:0);
+            int g=pak==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK?GL_RUMBLE:
+                  pak==JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK?GL_MEMORY:-1;
+            int w=g<0?22:41;
             if(live) {
                 box(x-2,y-12,w+4,24,C(14,56,109));
                 box(x-1,y-11,w+2,22,CYAN);
-            }
-            box(x,y-10,w,20,live?C(22,64,126):C(23,28,40));
-            const char *numbers[]={"1","2","3","4"};
-            shelf_label(x,y,22,ALIGN_CENTER,live?STL_DEFAULT:STL_GRAY,numbers[port]);
-            if(rum||mem) shelf_icon(rum?GL_RUMBLE:GL_MEMORY,x+23,y-8,rum?GOLD:CYAN);
-            x+=w+10;
+                box(x,y-10,w,20,C(22,64,126));
+            } else box(x-1,y-10,w+2,20,C(23,28,40));
+            status_text(x,y,22,live?STL_DEFAULT:STL_GRAY,numbers[port]);
+            if(g>=0) shelf_icon(g,x+22,y-8,g==GL_RUMBLE?GOLD:CYAN);
+            x+=w+9;
         }
     }
-    if(s->show_fps) { shelf_rate(r-78,y); r-=84; }
+    /* Avoid RTC work in FPS mode. Keep both readouts clear of overscan. */
+    const char *stamp=(!s->show_fps && s->show_clock)?clock_label(m->current_time):NULL;
+    if(s->show_fps || stamp) {
+        if(s->show_fps) shelf_rate(r-78-STATUS_INSET,y);
+        else draw_clock(r-SHOULDER_W-SHOULDER_GAP/2,y,stamp);
+        if(s->show_hardware || s->show_audio) box(r-75,y-9,1,18,shelf->edge);
+        r-=86;
+    }
+    if(s->show_hardware) {
+        bool exp=get_memory_size()>=(8<<20);
+        shelf_icon(GL_RAM,r-47,y-8,exp?C(255,62,68):C(172,182,199));
+        status_text(r-29,y,29,exp?STL_RED:STL_GRAY,exp?"8M":"4M");
+        r-=63;
+    }
     if(s->show_audio) {
         shelf_icon(GL_NOTE,r-48,y-8,bgm_playing()?ROSE:GREY);
         shelf_icon(GL_SOUND,r-18,y-8,s->soundfx_enabled?C(104,245,189):GREY);
@@ -174,20 +241,20 @@ static void tab(int i,int current,int x,int y,int w,int h) {
 }
 void shelf_header(menu_t *m,int selected) {
     int l=VISIBLE_AREA_X0,r=VISIBLE_AREA_X1;
-    int y=VISIBLE_AREA_Y0+28,h=SHELF_TOP-y-3;
+    int y=VISIBLE_AREA_Y0+STATUS_H,h=SHELF_TOP-y-3;
     box(l,VISIBLE_AREA_Y0,r-l,SHELF_TOP-VISIBLE_AREA_Y0,shelf->base);
     status(m);
     for(int i=0;i<2;i++) {
-        int x=i?r-24:l;
-        shelf_shoulder(x,y+1,24,h-2,i!=0);
+        int x=i?r-SHOULDER_W:l;
+        shelf_shoulder(x,y+1,SHOULDER_W,h-2,i!=0);
     }
     int total=library_count()+3,shown=total<4?total:4;
     int first=selected-1;
     if(first>total-shown) first=total-shown;
     if(first<0) first=0;
-    int span=r-l-56;
+    int span=r-l-2*TAB_INSET+TAB_SPACING;
     for(int j=0;j<shown;j++)
-        tab(first+j,selected,l+30+j*span/shown,y,(j+1)*span/shown-j*span/shown-4,h);
+        tab(first+j,selected,l+TAB_INSET+j*span/shown,y,(j+1)*span/shown-j*span/shown-TAB_SPACING,h);
     int top=SHELF_TOP,ht=SHELF_BOTTOM-top;
     box(l,top,r-l,ht,shelf->base);
     if(theme==THEME_RETROWAVE) {

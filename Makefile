@@ -171,7 +171,7 @@ $(SMALL_OBJS): N64_CFLAGS+=-Os
 ROM_DESCRIPTIONS := $(FILESYSTEM_DIR)/descriptions.bin
 $(BUILD_DIR)/menu/game_metadata.o: FLAGS+=-DLNR_SC64_FULL -iquote $(BUILD_DIR)/menu
 $(BUILD_DIR)/menu/game_metadata.o: $(BUILD_DIR)/menu/game_metadata_rom.h
-$(BUILD_DIR)/menu/game_metadata_rom.h $(ROM_DESCRIPTIONS) &: tools/pack_descriptions.c src/menu/game_metadata_db.h src/menu/game_catalog_es.h
+$(BUILD_DIR)/menu/game_metadata_rom.h $(ROM_DESCRIPTIONS) &: tools/pack_descriptions.c tools/player_limits.inc src/menu/game_metadata_db.h src/menu/game_catalog_es.h
 	@mkdir -p $(BUILD_DIR)/menu $(FILESYSTEM_DIR)
 	@$(HOSTCC) -std=c11 -O2 tools/pack_descriptions.c -o $(BUILD_DIR)/pack_descriptions
 	@$(BUILD_DIR)/pack_descriptions $(BUILD_DIR)/menu/game_metadata_rom.h.tmp $(ROM_DESCRIPTIONS).tmp
@@ -204,7 +204,7 @@ $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
 MENU_CHARSET = $(ASSETS_DIR)/fonts/menu-latin.txt
 $(FILESYSTEM_DIR)/Firple-Bold.font64 $(FILESYSTEM_DIR)/LNRAccess-Bold.font64: Makefile $(MENU_CHARSET)
 $(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(MENU_CHARSET) --ellipsis 2026,1
-$(FILESYSTEM_DIR)/LNRAccess-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 14 --no-kerning --charset $(MENU_CHARSET) --ellipsis 2026,1
+$(FILESYSTEM_DIR)/LNRAccess-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 17 --no-kerning --charset $(MENU_CHARSET) --ellipsis 2026,1
 
 $(FILESYSTEM_DIR)/placeholder-cart.sprite: MKSPRITE_FLAGS+=--format RGBA32
 $(FILESYSTEM_DIR)/placeholder-disc.sprite: MKSPRITE_FLAGS+=--format RGBA32
