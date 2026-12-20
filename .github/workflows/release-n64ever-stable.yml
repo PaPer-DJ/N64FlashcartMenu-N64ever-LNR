@@ -96,10 +96,12 @@ jobs:
           export REFERENCE_CLASSIC="$RUNNER_TEMP/Classic-JP.font64"
           cp "$RUNNER_TEMP/media-checks.txt" "$RUNNER_TEMP/host-tests.txt"
           export PATH="/tmp/lnr-140b4-sdk/sdk/opt/libdragon/bin:$PATH"
-          if ! command -v ffmpeg >/dev/null; then
+          if ! command -v ffmpeg >/dev/null || ! command -v convert >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y ffmpeg
+            sudo apt-get install -y ffmpeg imagemagick
           fi
+          command -v ffmpeg
+          command -v convert
           export SHELF_DIR="$RUNNER_TEMP/frames"
           export PREVIEW_DIR="$RUNNER_TEMP/cards"
           for suite in run_140b1 run_131b3 run_131b1 run_130b1 run_120b3 run_music run_converter run_beta2; do
