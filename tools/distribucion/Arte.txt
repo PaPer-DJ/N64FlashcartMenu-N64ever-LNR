@@ -1,0 +1,36 @@
+N64ever-LNR   |   ARTE, MARCAS Y CAPTURAS   |   {version}
+==========================================================================
+
+Las imágenes integradas proceden de N64Ever-v2 de jsteez47, versión 2.0.
+Revisión de referencia
+https://github.com/jsteez47/N64Ever-v2/tree/{arte}
+
+Del catálogo de 3.160 PNG, la edición FULL conserva 2.759 imágenes.
+Se excluyeron las 401 contraportadas. La selección contiene 765 portadas,
+722 cajas en 3D, 428 cartuchos de frente, 429 cartuchos en 3D y 415 logos.
+
+Galería y manuales
+Las capturas actuales se generaron en PC a 640 × 480 con las rutinas
+del menú y datos de prueba. El aspecto final en consola
+depende del televisor, los ajustes, los accesorios y los juegos disponibles.
+Las dos imágenes históricas del manual proceden de los siguientes archivos.
+
+{repo}/blob/{version}/{historicas[original]}
+{repo}/blob/{version}/{historicas[n64ever]}
+
+Aviso sobre la redistribución
+El proyecto documenta la procedencia de los recursos. La licencia de su
+software no concede por sí misma permiso para redistribuir arte, marcas o
+logotipos de terceros. Como se indica en ARTWORK.md, no se han acreditado
+por separado los permisos de cada imagen. Se mantienen los derechos de
+sus titulares. La mención de una marca no implica patrocinio ni aval.
+
+Se conserva el aviso original del proveedor en ART_SOURCE_NOTICE.txt.
+Para identificar una imagen o notificar un problema, véanse estas páginas.
+
+{repo}/blob/{version}/ARTWORK.md
+{repo}/issues
+
+Third-party images, trademarks and logos remain with their respective
+owners. Separate permissions for artwork have not been independently
+established. No endorsement is implied. See the references above.

@@ -1,0 +1,138 @@
+N64ever-LNR   |   CRÉDITOS, LICENCIAS Y PROCEDENCIA
+{version} ESTABLE   ·   Documentación {revision}   ·   {fecha}
+==========================================================================
+
+01   MENÚ Y CÓDIGO FUENTE
+--------------------------------------------------------------------------
+
+N64FlashcartMenu V0.3.2
+  Robin Jones (NetworkFusion), Mateusz Faderewski (Polprzewodnikowy) y
+  colaboradores. Exploración de archivos, hardware y arranque de juegos.
+  https://github.com/Polprzewodnikowy/N64FlashcartMenu
+  https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors
+
+N64ever
+  Bjerreman y colaboradores. Galería de favoritos, bibliotecas, fichas,
+  herramientas de archivos, salvapantallas y trabajo sobre 64DD.
+  Revisión de referencia del fork de Kunstbanause
+  https://github.com/Kunstbanause/N64FlashcartMenu-N64ever-fork/tree/{version_base}
+
+N64ever-LNR
+  PaPer-DJ / LaNaveRETRO. Adaptaciones de memoria para 4 y 8 MB, carga de
+  carátulas, menús y navegación, accesibilidad, vídeo, tratamiento de ROMs,
+  música, conversor, pruebas en consola y documentación de usuario.
+  {repo}
+
+La compilación estable es del {original}. La revisión {revision} modifica la
+presentación del paquete, los manuales y los avisos. El binario se conserva.
+
+Software del menú y código LNR del conversor bajo GNU AGPL v3, sin garantía.
+Lee LICENSE-AGPL-3.0.txt y NOTICE.txt. Se conserva el aviso original íntegro.
+Sus rutas históricas se refieren a anteriores paquetes o al árbol de código.
+Busca las licencias tipográficas en Fonts, las de sonido en Converter, las
+del menú y el SDK en Software y la procedencia gráfica en Artwork.
+
+CÓDIGO FUENTE CORRESPONDIENTE / COMPLETE CORRESPONDING SOURCE
+Archivo completo de la misma versión en GitHub. Descarga el archivo enlazado
+aquí para obtener el árbol con dependencias, recursos y scripts de montaje.
+
+{fuente_url}
+
+SHA-256 del archivo de fuentes publicado
+{archivo_fuentes_sha256}
+
+Código de esta versión
+{repo}/tree/{commit}
+
+Cómo reproducir la compilación, versiones y mediciones
+{repo}/blob/{version}/ARTWORK.md
+{repo}/blob/{version}/BUILD-VERSIONS.md
+
+Fuentes del conversor incluidas en el propio paquete
+Tools/LNR-Music-Converter/Fuentes-LNR-Music.zip
+
+
+02   MOTOR, DECODIFICADORES Y AUDIO
+--------------------------------------------------------------------------
+
+  Software/libdragon.txt     libdragon, The Unlicense. SDK y herramientas.
+  https://github.com/DragonMinded/libdragon/tree/{libdragon}
+
+  Software/FatFs.txt         ChaN. Sistema de archivos en el SDK.
+  Software/Opus-CELT.txt     Autores de Opus, CELT y KISS FFT. Avisos del SDK.
+  Software/libspng.txt       Randy y colaboradores. PNG, BSD 2-Clause.
+  https://github.com/randy408/libspng
+  Software/miniz.txt         Rich Geldreich y colaboradores. Compresión, MIT.
+  https://github.com/richgel999/miniz
+  Software/minimp3.txt       lieff y colaboradores. MP3, CC0 1.0.
+  https://github.com/lieff/minimp3
+
+  Converter/dr_mp3.txt        Lectura de MP3.
+  Converter/dr_wav.txt        Lectura de WAV.
+  Converter/libsamplerate.txt Conversión de frecuencia de muestreo.
+  Converter/VADPCM.txt        Compresión de audio.
+  El conversor también utiliza las herramientas de libdragon identificadas
+  arriba. Se mantiene una sola copia de su licencia.
+
+  Audio/Procedencia.txt      Composiciones, sonidos y créditos heredados.
+  GameData/Jugadores.txt     Referencias de compatibilidad por edición.
+
+
+03   LETRAS E ILUSTRACIONES
+--------------------------------------------------------------------------
+
+  Fonts/Firple-LICENSE.txt      Firple Bold de negset. Classic y Classic-JP.
+  https://github.com/negset/Firple
+
+  Fonts/Atkinson-LICENSE.txt    Atkinson Hyperlegible de Braille Institute
+  of America. La opción Atkinson utiliza la adaptación LNR Access Bold,
+  con 59 caracteres adicionales de Firple. Los títulos de las guías usan
+  Atkinson Hyperlegible.
+  https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible
+
+  Fonts/IBMPlex-OFL.txt         IBM Plex Sans para el texto de los manuales.
+  Fonts/DMMono-OFL.txt          DM Mono para etiquetas e índices.
+  Las licencias SIL Open Font License 1.1 figuran en estos cuatro archivos.
+
+  Artwork/Procedencia.txt       Arte, capturas, marcas y limitaciones.
+  Artwork/ART_SOURCE_NOTICE.txt Aviso original del proveedor de imágenes.
+
+Los créditos identifican el trabajo de cada autor. Los materiales de
+terceros conservan sus propios términos. Para comunicar una incidencia,
+indica el recurso y su origen en el repositorio del proyecto.
+
+
+04   EMULADORES Y DOCUMENTACIÓN EXTERNA
+--------------------------------------------------------------------------
+
+Los siguientes proyectos se citan para facilitar la configuración.
+Cada uno se obtiene por separado y conserva su propia licencia.
+
+  NES · Neon64, visor / hcs64
+  https://github.com/hcs64/neon64v2/releases
+
+  Super Nintendo · sodium64, Hydr8gon
+  https://github.com/Hydr8gon/sodium64/releases
+
+  Game Boy y Game Boy Color · gb64, lambertjamesd
+  https://github.com/lambertjamesd/gb64
+  https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html
+
+  Master System y Game Gear · smsPlus64, fhoedemakers
+  https://github.com/fhoedemakers/smsplus64/releases
+
+  Fairchild Channel F · Press-F-Ultra, celerizer
+  https://github.com/celerizer/Press-F-Ultra/releases
+
+  64DD · Guía de 64DD.org para SummerCart64
+  https://64dd.org/tutorial_sc64.html
+
+  Soporte de emuladores en el código de esta versión
+  {repo}/blob/{version}/docs/18_emulators.md
+
+English
+The software is distributed under GNU AGPL v3 without warranty. The exact
+source archive is linked in section 01. Component notices are grouped by
+folder. Historical references in the original notices have been preserved.
+No external emulators, system images or game ROMs are included. Third-party
+artwork rights are separate. See Artwork/Procedencia.txt for provenance.

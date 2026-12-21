@@ -1,0 +1,29 @@
+{
+  "version": "v1.5.2",
+  "revision": "R1",
+  "fecha": "21 de diciembre de 2026",
+  "original": "20 de diciembre de 2026",
+  "repo": "https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR",
+  "commit": "2d464091b77fccd61bb0fdb3f13585f6f16c3ac0",
+  "archivo_fuentes_sha256": "d783cf01eef4912398b7496a67eb76f9e4c8b2f6614d1a1cf7d6a666b027dae0",
+  "rom_sha256": "0d3d0f0050eb2d407f730069757659591441d8c2dc022a2589ecb08955d2a374",
+  "rom_bytes": 45875200,
+  "exe_sha256": "b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f",
+  "jp_sha256": "73b5cae7c34ff7cabbccb330327a0980a70a117d0089841f36b1f70d0a24118b",
+  "src_exe_sha256": "427d07e2ada890fec7f836d4a4f7dab821db92789c365dd0add22547a4bf685e",
+  "galeria_total": 80,
+  "manual_paginas": 52,
+  "rapida_paginas": 8,
+  "historicas": {
+    "original": "screenshots/recorrido/archivos-original.png",
+    "n64ever": "screenshots/1.png"
+  },
+  "base": "FULL-SC64",
+  "estado": "ESTABLE",
+  "static_bytes": 1219916,
+  "fecha_iso": "2026-12-21",
+  "version_revisada": "v1.5.2",
+  "libdragon": "5cb976aab11eb30622c33b112c120a1107eedb5e",
+  "arte": "9d3e9d9ddec2ed9e405bcfae30a679f1bb821609",
+  "version_base": "ca63e0d67dfe321c69fb3119792436aa60420eed"
+}

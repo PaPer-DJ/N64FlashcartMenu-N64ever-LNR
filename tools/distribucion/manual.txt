@@ -1,0 +1,449 @@
+@historia|Por qué nació N64ever-LNR
+>Quería encender la Nintendo 64, reconocer mis juegos por la caja y elegir uno desde el sofá. El primer reto fue conseguir que toda esa colección cupiera en una consola de serie.
++arranque|La presentación de LaNaveRETRO
+-La idea|N64ever ya permitía moverse entre carátulas. En la edición ligera echaba en falta muchas de ellas. Al compilar la versión completa, el menú llegó a quedarse sin memoria incluso con 8 MB.
+-El problema|Bastaba con bajar unas páginas y volver para esperar otra vez por las mismas cajas. Hasta en reposo se veía parpadear el LED de la tarjeta.
+-El cambio|Revisamos el arranque, las lecturas y la memoria de cada imagen. Hoy puedes navegar por quince cajas a la vez con los 4 MB de serie.
+!PAPER-DJ   /   LANAVERETRO|Si acabas de recibir el cartucho, pasa a la página 5. Si vienes de otra versión, la página 6 explica qué conservar.
+@comparar|De la lista a la galería
+>Antes de configurar el menú, conviene conocer sus tres etapas. Cada una dejó algo que todavía usamos al jugar.
++original|01   N64FlashcartMenu V0.3.2
++n64ever|02   N64ever de partida
+-01   El explorador|Robin Jones, Mateusz Faderewski y sus colaboradores desarrollaron la navegación por archivos, la carga de juegos, los guardados y las herramientas del cartucho.
+-02   Las carátulas|Bjerreman y la comunidad de N64ever añadieron la galería de favoritos, las bibliotecas por pestañas, las fichas y el salvapantallas.
+-03   La edición LNR|La portada de este manual muestra la tercera etapa. LNR adapta la edición FULL a 4 y 8 MB, renueva la navegación y añade cuatro temas, música, controles de imagen, accesibilidad y opciones en castellano.
+-Qué se conserva|Archivos sigue disponible como última pestaña. Es la puerta de entrada para explorar la tarjeta, añadir juegos y preparar emuladores.
+!PROCEDENCIA DE LAS VISTAS|Las dos imágenes superiores proceden de la documentación histórica del proyecto base y de N64ever. Las pantallas LNR de esta guía pertenecen a la edición documentada.
+@tarjeta|Prepara la tarjeta
+>Necesitas una Nintendo 64, un mando, un SummerCart64 y una microSD que funcione con el cartucho. El mismo archivo sirve para Jumper Pak y Expansion Pak.
+%sd
+-La raíz|Es el primer nivel que aparece al abrir la tarjeta. El menú se llama sc64menu.n64 y va directamente ahí. Activa la vista de extensiones en el ordenador para comprobar el nombre completo.
+-La tarjeta|Si ya arranca el cartucho, conserva el formato y las carpetas. Para una tarjeta nueva, la guía del cartucho contempla FAT32 o exFAT con tabla MBR.
+-Los juegos|Puedes usar una carpeta ROMS/N64 y subcarpetas por región. El explorador reconoce las extensiones .z64, .n64, .v64 y .rom. Utiliza archivos de juego compatibles y descomprimidos.
+-Las imágenes|El paquete FULL incluye el catálogo de carátulas de N64. Las ROMs, los emuladores y las imágenes de otros sistemas los aporta cada usuario.
+!ANTES DE EMPEZAR|Guarda una copia de la tarjeta si contiene datos. Para actualizar una instalación que funciona basta con cambiar el archivo del menú.
+@instalar|Instala, actualiza o vuelve atrás
+>El menú es un archivo de la tarjeta. La actualización conserva tus preferencias y tu colección siempre que mantengas las carpetas existentes.
+%dirs
+-01   Copia previa|Apaga la consola. Guarda en el ordenador el sc64menu.n64 anterior, la carpeta menu y las partidas. Si tienes espacio, copia la tarjeta completa.
+-02   Sustitución|Descomprime el ZIP en el ordenador. Copia únicamente sc64menu.n64 a la raíz. Evita anidar la carpeta que creó el descompresor.
+-03   Verificación|Expulsa la microSD con seguridad, introdúcela en el cartucho y enciende la N64. En Ajustes > Sistema y créditos > Información y créditos busca N64ever-LNR {ver} ESTABLE.
+-04   Recuperación|Apaga la consola y repón el menú anterior. Restaura los ajustes antiguos solo si lo necesitas. Una copia vieja de la tarjeta podría pisar partidas más recientes.
+!EDICIÓN DOCUMENTAL|El archivo de consola se conserva byte a byte. Si ya tenías esta misma versión estable, puedes usar los manuales sin cambiar nada en la tarjeta.
+@primero|Del arranque a tu primer juego
+>Al encender la consola puedes ver la presentación y, si aún faltan favoritos, una ayuda con los primeros pasos. La pantalla inicial depende de tu configuración.
++bienvenida|El primer favorito
++anadir|Dos formas de fijar una carpeta
+-01   Bienvenida|Pulsa un botón para salir del logotipo. En la bienvenida A alterna el idioma y Z abre Archivos. En una instalación ya configurada puedes ir a Archivos con L desde Favoritos.
+-02   Navegación|Entra con A en la carpeta de tus juegos. Si te pasas un nivel, B te lleva al directorio anterior.
+-03   Primer favorito|Selecciona una ROM de N64, mantén B y comprueba la marca del favorito. Pulsa START para volver a la galería.
+-04   Primera partida|Selecciona la caja y pulsa A para ver su ficha. A inicia el juego y B vuelve. En la galería, START inicia directamente.
+!ELIGE POR DÓNDE EMPEZAR|Para añadir una colección completa usa una biblioteca. Para tener solo tus juegos preferidos a mano, añade títulos de uno en uno.
+@controles|Aprende los botones por contexto
+>La franja inferior cambia al pasar de una pantalla a otra. Si dudas, mira qué acción aparece junto a cada botón antes de pulsarlo.
+%pad
+-Cruceta o stick|Mueve la selección. En los ajustes, izquierda y derecha cambian el valor cuando hay flechas a sus lados.
+-L y R|En la galería recorren las pestañas. En el menú Z recorren sus secciones. Desde Favoritos, L salta a Archivos.
+-A y START|En la galería, A abre la ficha y START juega. Si estás moviendo una caja, cualquiera de los dos confirma su posición.
+-B|En Favoritos recoge una caja con orden manual. En bibliotecas alterna su marca de favorito. En una carpeta sube de nivel.
+-C arriba y abajo|Pasan de página. En una galería de quince casillas puedes saltar del juego 7 al 22 y regresar al 7. Mantener C acelera el desplazamiento.
+-C izquierda y derecha|El pie indica Ini/Fin o A-Z. El primer modo salta a los extremos y el segundo avanza por iniciales cuando la colección está ordenada.
+-Z|Abre las acciones de la selección. En el panel Z, B regresa un nivel y Z cierra el panel.
+!UNA EXCEPCIÓN ÚTIL|En Archivos, START vuelve a la galería. Dentro de la ficha de un emulador, START inicia el juego seleccionado.
+@panel|El panel Z
+>Selecciona una carátula y pulsa Z. La primera pestaña se refiere al juego elegido. Las otras dos reúnen la colección y los ajustes generales.
++juego|Acciones del juego
++ajustes|Configuración general
+-Juego|Inicia la partida, abre la ficha, añade o quita el favorito y ajusta la imagen de este título. Opciones del juego reúne sus datos y ajustes de arranque.
+-Colección|Pulsa R desde Juego. Puedes abrir Favoritos, las bibliotecas, el historial o el explorador. Las opciones disponibles dependen de la pestaña de origen.
+-Ajustes|Pulsa L desde Juego. Entra en Idioma y texto, Galería y carátulas, Sonido y vibración, Inicio y salvapantallas, Archivos y partidas, Sistema y créditos o Pantalla y tema.
+-Dentro del panel|A entra o cambia un valor. Las flechas muestran cuándo puedes elegir con la cruceta. B retrocede y Z vuelve a la galería.
+!SI LA PRIMERA PESTAÑA CAMBIA|Al abrir Z desde Archivos verás acciones para la carpeta o el fichero seleccionado. La línea inferior explica su efecto.
+@favoritos|Ordena tus favoritos
+>Favoritos reúne accesos de varias carpetas. Para elegir la posición de cada caja comprueba que el orden automático esté desactivado.
++modern-favoritos|Antes de mover una caja
++mover|Colocar con A o cancelar con B
+-Añadir o quitar|En una biblioteca pulsa B sobre un juego. También puedes abrir Z y elegir la acción que corresponda. En Archivos mantén B sobre la ROM.
+-Mover|En Favoritos pulsa B una vez. Desplaza la selección hasta la posición de destino. El pie de pantalla te indicará que puedes colocar la caja.
+-Confirmar|Pulsa A o START para dejarla en el sitio nuevo. Si prefieres conservar el orden anterior, pulsa B otra vez, incluso si ya la has desplazado.
+-Corregir|Si ya confirmaste, abre Colección > Gestionar favoritos y prueba Deshacer último movimiento durante la misma sesión.
+!CAPACIDAD|Puedes guardar hasta 2.048 favoritos. Quitar un favorito elimina el acceso de la galería y conserva el archivo de juego en la microSD.
+@biblioteca|Crea una biblioteca de N64
+>Una biblioteca muestra las carátulas de los juegos que el menú reconoce en una carpeta y sus subcarpetas. Es útil para separar, por ejemplo, regiones o colecciones.
++fijar-biblioteca|Elige la carpeta sin abrirla
++biblioteca|Galería de la biblioteca
+-01   Localiza|Entra en Archivos y sitúate sobre la carpeta de N64. Si has entrado en ella por error, pulsa B para volver a verla desde fuera.
+-02   Fija|Pulsa Z y elige Fijar Biblioteca (Nueva Galería). Lee la franja de ayuda y confirma. Deja terminar la lectura del directorio.
+-03   Abre|Vuelve a la galería y busca la pestaña con L o R. Al fijar la primera biblioteca desaparece la guía + Biblioteca.
+-04   Actualiza|Si cambias el contenido, sitúate en la pestaña correspondiente y abre Z > Colección > Revisar biblioteca para volver a examinarla.
+!ORGANIZAR POR TAMAÑO|Hay hasta ocho bibliotecas con un máximo de 1.024 juegos por biblioteca. Si superas ese límite, reparte los títulos en carpetas separadas.
+@retirar|Desfija una biblioteca
+>Quitar una pestaña conserva los archivos de la tarjeta y los favoritos añadidos desde ella. Comprueba el nombre antes de confirmar.
++desfijar|Acción en la propia biblioteca
++confirmar|La confirmación empieza en Cancelar
+-01   Pestaña|Abre con L o R la biblioteca que quieras retirar. Asegúrate de que estás en su galería y no en Favoritos.
+-02   Atajo|Pulsa Z. Desde la primera fila, pulsa arriba para saltar a la última opción, Desfijar biblioteca.
+-03   Confirma|Pulsa A. Lee el nombre de la biblioteca. Baja de Cancelar a Desfijar y confirma con A. Puedes salir con B si no es la correcta.
+-04   Si está vacía|Puedes abrir la carpeta en Archivos, revisar la biblioteca o desfijarla desde la vista vacía. Al quitar la última reaparece la guía de inicio.
+!SI SOLO FALTAN ALGUNOS JUEGOS|Antes de retirar una biblioteca, revisa su ruta en Archivos y ejecuta Revisar biblioteca. Si moviste la carpeta, fíjala en su nueva ubicación.
+@carpeta|Fija una carpeta como pestaña
+>Para entrar rápidamente en ROMS y elegir entre NES, Game Boy u otros sistemas, crea una pestaña de Archivos. Mantendrás la estructura de tu tarjeta.
++fijar-carpeta|Fijar Carpeta (Nueva Pestaña)
++carpeta-fijada|Pestaña con icono de carpeta
+-Crear|En el directorio que contiene ROMS, sitúa el cursor encima de ROMS. Pulsa Z y elige Fijar Carpeta (Nueva Pestaña).
+-Usar|Cambia de pestaña con L o R. En la nueva vista entra con A en una subcarpeta y vuelve con B. La pestaña general de Archivos sigue disponible al final.
+-Retirar|Pulsa Z en la pestaña y busca Desfijar esta pestaña. También puedes situarte sobre la carpeta original en Archivos y elegir Desfijar carpeta.
+-Si cambia de sitio|Si mueves o renombras el directorio, localízalo desde Archivos y vuelve a fijarlo. Retira el acceso antiguo si ha quedado sin destino.
+!DOS LÍMITES DISTINTOS|Se pueden fijar hasta ocho carpetas, independientes de las ocho bibliotecas. Para una ruta ocasional también puedes guardar un acceso rápido.
+@bloque|Añade una carpeta a Favoritos
+>Usa esta acción cuando quieras reunir en la galería principal varios juegos del mismo directorio sin crear otra pestaña.
++anadir-favoritos|Añadir los títulos detectados
++quitar-favoritos|Retirar sus accesos
+-Añadir|Desde Archivos, resalta la carpeta y pulsa Z. Elige Añadir carpeta a favoritos (Galería N64). Deja que termine el listado antes de volver a Favoritos.
+-Alcance|Esta acción trata el directorio seleccionado. Para incluir también juegos de sus subcarpetas utiliza Fijar Biblioteca.
+-Quitar|En el mismo menú elige Quitar carpeta de favoritos (Galería N64). Comprueba el directorio indicado antes de aceptar.
+-Elegir bien|Una carpeta fijada muestra archivos. Una biblioteca presenta cajas en otra pestaña. La acción en bloque cambia el contenido de Favoritos.
+!ACCESOS Y ARCHIVOS|Eliminar de la SD es una operación distinta que afecta al archivo real. Para limpiar solo tu galería, utiliza las acciones de Favoritos.
+@buscar|Encuentra un juego
+>Abre Z > Colección desde una galería. Puedes recuperar un título reciente, buscarlo por su nombre o dejar que el menú elija por ti.
++buscar|Búsqueda en la pestaña actual
++salto-az|Salto por inicial en la galería
+-Buscar juego|Escribe parte del título o del nombre del archivo. La lista se filtra dentro de la pestaña actual. Con START ve a la selección y sigue las acciones del pie.
+-Por inicial|Con la colección agrupada alfabéticamente, mira si el pie muestra A-Z. C izquierda y derecha saltan a la inicial anterior o siguiente que tenga resultados.
+-Historial|En Colección > Historial puedes volver a los últimos 64 juegos. Si un archivo cambió de ruta, comprueba su ubicación desde el explorador.
+-Sorpréndeme|Inicia la selección aleatoria desde la colección que quieres utilizar. Puedes preparar una biblioteca reducida para limitar el sorteo.
+!SI LA BÚSQUEDA SALE VACÍA|Prueba una parte más corta del nombre o cambia de biblioteca. La búsqueda se limita a la colección que tenías abierta.
+@atajos|Orden y accesos rápidos
+>Conserva el orden que prefieras para jugar y utiliza las búsquedas o los accesos rápidos para llegar antes a una carpeta.
++orden|Gestionar favoritos
++rapidos|Guardar una ruta
+-Vista temporal|En Colección > Gestionar favoritos, Vista temporal A-Z permite consultar la lista ordenada sin guardar cambios en el orden habitual.
+-Orden permanente|Ordenar de A a Z una vez sustituye el orden actual. Orden automático lo mantiene al cambiar la lista y desactiva el movimiento manual.
+-Rutas de ROMs|Usa Comprobar rutas de ROMs si has movido juegos. Verifica el archivo propuesto antes de guardar una ruta corregida.
+-Accesos rápidos|En Archivos, abre Z > Colección > Accesos rápidos. Guarda la carpeta seleccionada o el directorio actual. A abre una ruta guardada y START permite quitarla.
+!SEIS ATAJOS|Los accesos rápidos guardan hasta seis rutas y dejan las pestañas libres. Retirar el acceso conserva el directorio en la tarjeta.
+@explorar|Explora la microSD
+>La franja superior identifica la carpeta que estás leyendo. El lateral derecho cambia al seleccionar una carpeta, un juego de N64 o una ROM emulada.
++archivos-4m|Una ROM de N64 en Archivos
++carpeta-inicio|Directorio de entrada y tamaños
+-Entrar y salir|A abre una carpeta o el elemento compatible. B sube un nivel. C arriba y abajo cambian de página y START regresa a la galería.
+-Tamaños|En Ajustes > Archivos y partidas > Mostrar tamaños puedes cambiar la columna de tamaño. También hay un acceso en Carpeta e inicio.
+-Ocultos|En esa misma sección, Mostrar ocultos en No esconde los elementos ocultos y los nombres que empiezan por punto, por ejemplo .BAK. El contenido sigue en la tarjeta.
+-Carpeta inicial|Abre el directorio desde el que prefieres explorar. En las opciones de Carpeta e inicio elige Usar como carpeta inicial. Comprueba la ruta indicada antes de aceptar.
+!VISTA PREVIA|Detén el cursor para ver la imagen. Si el título es de otra consola, la vista depende de tus archivos locales y del ajuste Carátulas de emuladores.
+@gestionar|Gestiona archivos sin perder datos
+>En una carpeta pulsa Z > Gestionar Archivos (MicroSD). Si seleccionas un archivo corriente, Z puede mostrar directamente las operaciones disponibles.
++archivo|Acciones para un archivo
++gestionar|Acciones para una carpeta
+-Propiedades|Comprueba nombre, tipo, fecha y tamaño cuando estén disponibles. Las opciones dependen del elemento y de si el destino admite escritura.
+-Copiar o mover|Selecciona el archivo de origen y elige Copiar o Mover. Navega al directorio de destino, vuelve a abrir Z y elige Copiar aquí o Mover aquí. Espera al final de la operación.
+-Nombres|En Cambiar nombre o Crear carpeta usa A para elegir caracteres, B para borrar, START para aceptar y Z para cancelar. Conserva la extensión de las ROMs.
+-Eliminar de la SD|Esta opción borra el elemento real. Si deseabas retirar una pestaña o un favorito, vuelve atrás con B y usa Desfijar o Quitar de favoritos.
+!DESPUÉS DE MOVER UNA ROM|Comprueba su partida y sus archivos asociados. Si el nombre cambia, también pueden dejar de coincidir la imagen, la ficha, los trucos y el acceso de Favoritos.
+@emuladores|Prepara los emuladores
+>Coloca los ejecutables compatibles en /menu/emulators/ con los nombres indicados. Guarda los juegos por separado, por ejemplo en /ROMS/nes/.
+-NES|neon64bu.rom   /   Neon64. Abre juegos .nes desde Archivos.
+-Super Nintendo|sodium64.z64   /   sodium64. Usa archivos .sfc o .smc.
+-Game Boy|gb.v64   /   gb64. El menú lo elige para archivos .gb.
+-Game Boy Color|gbc.v64   /   gb64. El menú lo elige para archivos .gbc.
+-Sega de 8 bits|smsPlus64.z64   /   smsPlus64. El selector reconoce .sms, .gg y .sg. La compatibilidad final depende del emulador.
+-Channel F|Press-F.z64   /   Press-F-Ultra. Usa archivos .chf.
+-Cómo arrancar|Entra en la carpeta de tus juegos. Pulsa A sobre la ROM del sistema, revisa el nombre del emulador y confirma con A o START. B vuelve al listado.
+-Si falta el motor|Comprueba el nombre del ejecutable, también su extensión. El hecho de ver una carátula solo confirma que el lector encontró una imagen.
+!DESCARGAS|Los emuladores y las ROMs se obtienen aparte. Los proyectos de sus autores se enlazan en Licenses/CREDITOS.txt. Cada emulador controla su vídeo y sus guardados.
+@selector|Elige qué imagen ver
+>Resalta una ROM emulada y pulsa Z > Carátulas de emuladores. También puedes cambiar el ajuste global en Ajustes > Archivos y partidas.
++selector|El selector de imágenes
++explorador|Wheel en el explorador
+-Portada|Sitúa la cara frontal de la caja en media/box2dfront. Es una buena opción para reconocer juegos por la ilustración original.
+-Mix2|Busca una composición preparada en media/mix2. Puedes utilizarla para reunir una captura de juego y su caja en una sola imagen.
+-Wheel|Prioriza el logotipo de media/wheel, incluso si hay otra imagen en la raíz de media. Es útil cuando el texto de la caja resulta pequeño.
+-No|Oculta la ilustración de la vista previa y de la ficha. La información disponible en gamelist.xml sigue siendo útil.
+!UNA IMAGEN POR VISTA|El selector se aplica al explorador y a la ficha de lanzamiento. Cuando el menú muestra una portada o un Mix2, evita superponer otro logotipo.
+@rutas|Haz coincidir el nombre de la ROM
+>Para /ROMS/nes/Demo.nes trabaja dentro de /ROMS/nes/. Respeta los espacios, la región y todos los puntos del nombre salvo el de la última extensión.
++portada|Ejemplo de Portada
++mix2|Ejemplo de Mix2
+-Primera búsqueda|En Portada o Mix2 se intenta antes media/Demo.png, después media/Demo.jpg y por último media/Demo.jpeg. Una imagen directa puede ocultar la variante elegida.
+-Por modalidad|Sin coincidencia directa, Portada prioriza media/box2dfront/Demo.png y Mix2 prioriza media/mix2/Demo.jpg. Wheel busca primero en media/wheel/.
+-Si falta una imagen|El menú prueba rutas alternativas. Para comparar las modalidades retira temporalmente la imagen directa de tu carpeta de prueba.
+-Formatos|Usa PNG sin entrelazar o JPEG estándar de línea base. El lector admite hasta 2.048 píxeles por lado. Las imágenes más pequeñas suelen requerir menos trabajo en la N64.
+!ARCHIVOS CON REGIÓN|Para el juego Demo (USA).nes guarda, por ejemplo, media/Demo (USA).png. Los vídeos de la carpeta media no se reproducen en esta versión.
+@xml|Completa la ficha con gamelist.xml
+>El menú busca los datos junto a la ROM al abrir la ficha. Puedes probar la estructura sin modificar la biblioteca que ya tienes en la tarjeta.
++wheel|Ficha con un único logotipo
+-01   Ensayo|Copia la carpeta roms/nes de Extras/Ejemplo-EmulationStation a un directorio de prueba vacío. Añade una copia de tu propia ROM de NES con el nombre Demo.nes.
+-02   Datos|Abre gamelist.xml en un editor de texto. La entrada de ejemplo asocia ./Demo.nes con el título, la sinopsis, el año, el género, los jugadores y el estudio.
+-03   Ficha|Pulsa A sobre Demo.nes. Usa C para leer el texto si aparece la ayuda correspondiente. Comprueba el sistema antes de iniciar el emulador.
+!SI FALTA LA SINOPSIS|Comprueba que gamelist.xml y la ROM estén en el mismo directorio y que el valor de path identifique ese juego. Conserva una copia de tu XML antes de editarlo.
+@diseno|Encaja quince cajas en pantalla
+>Abre Ajustes > Galería y carátulas > Diseño de galería. Empieza por el tamaño y el formato. Después decide si quieres mostrar el nombre bajo cada juego.
++diseno|Distribución de las casillas
++japon|Preferencia regional para portadas
+-Cuadrícula 5 × 3|Elige Pequeño y Cuadrado. Caben cinco columnas y tres filas, tanto con 4 como con 8 MB. Puedes mantener activados los títulos.
+-Región preferida|Selecciona Auto o la región que prefieras. En tamaño Pequeño, las portadas japonesas verticales también caben en tres filas.
+-Si cambia el arte|La búsqueda usa el código interno de la ROM. Cuando la imagen preferida falta, el menú puede tomar otra región o representación disponible.
+-Zoom de selección|En Galería y carátulas elige uno de los cuatro niveles. Aumenta la caja seleccionada si te cuesta identificarla desde el sofá.
+!REGIÓN Y SEÑAL|La región de la carátula elige una ilustración. Para cambiar el modo de pantalla del menú utiliza Pantalla y tema > Salida de vídeo.
+@arte|Personaliza cada vista
+>Puedes combinar cajas en la galería, portadas al consultar las fichas y cartuchos durante la carga. También puedes cambiar un único título.
++galeria|Preferencias para toda la colección
++por-juego|Cambios para un juego concreto
+-Tres momentos|En Ajustes > Galería y carátulas revisa las filas Galería, Ficha y Al jugar. La previsualización indica qué aspecto tendrá cada una.
+-Cinco imágenes|Cuando existen los recursos, puedes elegir Portada, Caja 3D, Cartucho, Cartucho 3D o Logo. Si falta uno, el menú intenta recuperar otro disponible.
+-Una excepción|Resalta un juego y abre Z > Carátulas del juego. Cambia solo las vistas que necesites. La región también se puede elegir para ese título.
+-Volver al conjunto|El valor Por defecto recupera la preferencia general de esa vista. Usar ajustes generales permite retirar las preferencias propias del juego.
+!RECURSOS EXTERNOS|En Ajustes > Archivos y partidas, Usar archivos propios habilita la búsqueda de datos e imágenes personalizados en la SD. El catálogo FULL sigue integrado en el menú.
+@temas|Elige el aspecto del menú
+>En Ajustes > Pantalla y tema > Tema, pulsa A o derecha para avanzar e izquierda para volver. Cierra el panel con Z para ver el resultado en toda la pantalla.
++classic-favoritos|Classic
++premium-favoritos|Premium
+-Modern|Combina fondos oscuros y tonos azules. Es el tema que ilustra la portada de la guía rápida y la opción de partida para comparar los otros diseños.
+-Classic|Utiliza una cabecera sobria y una selección muy marcada. Puedes combinar este tema con la tipografía Atkinson.
+-Premium|Aporta detalles cálidos a las pestañas y al foco. Comprueba el contraste desde la distancia a la que sueles jugar.
+-Retrowave|Combina azules, magentas y tonos violetas. La portada de este manual muestra su versión para la galería.
+!TEMA Y FUENTE|Classic aparece en dos selectores independientes. Uno modifica los colores del menú y el otro cambia la letra. Mira las cuatro variantes en Docs/Galeria.html.
+@reposo|Del logotipo al salvapantallas
+>En Ajustes > Inicio y salvapantallas eliges qué se muestra al encender la consola y qué ocurre cuando dejas de utilizar el mando.
++inicio|Ajustes de inicio
++salvapantallas|Galería en movimiento
+-Presentación|Logo de inicio controla la presentación inicial. Con esa opción activa puedes habilitar Inicio personalizado.
+-Tu imagen|Abre un PNG compatible en el visor. Con la imagen visible pulsa A y confirma con A si quieres utilizarla al arrancar. Se guarda una copia en /menu/n64ever/splash.png.
+-Espera|Activa Salvapantallas y ajusta Tiempo de espera. Solo favoritos limita la selección a los juegos de tu galería principal.
+-Prueba inmediata|Mantén L y R juntos durante 1,5 segundos con el salvapantallas activo. Usa el mando para regresar al menú.
+!VOLVER AL LOGOTIPO DE LNR|Desactiva Inicio personalizado y conserva activo Logo de inicio. Si guardas varias imágenes, conserva sus originales en otra carpeta.
+@puertos|Lee la cabecera de un vistazo
+>Los puertos del mando están a la izquierda. A la derecha encontrarás la memoria, la música, los efectos y la hora o el rendimiento del menú.
++puertos|Puertos y hora
++cuatro-paks|Varios accesorios conectados
+-Puertos 1 a 4|Un número iluminado en azul identifica un mando conectado. Los puertos libres quedan en gris.
+-Accesorios|El icono pequeño se coloca junto al número de su puerto. El amarillo señala Rumble Pak y el azul Controller Pak. El resto de los números se desplaza para dejar espacio.
+-Memoria|4M gris corresponde al Jumper Pak y 8M rojo al Expansion Pak. Es la memoria detectada en esa consola.
+-Audio|La nota representa la música y el altavoz los efectos. Puedes apagar una función y conservar la otra. Los iconos inactivos quedan atenuados.
+!OTRA FORMA DE COMPROBARLO|En Sistema y créditos > Consola y accesorios > Información de la N64 puedes consultar la detección de los mandos. La pantalla de carga también resume los puertos.
+@reloj|Cambia la hora por los FPS
+>Ve a Ajustes > Pantalla y tema. Personaliza los indicadores de hardware y de audio y elige qué aparecerá en el extremo derecho de la cabecera.
++contador|Indicador superior derecho en FPS
++oculto|Esquina derecha desactivada
+-Hora|Muestra horas y minutos en formato de 24 horas cuando el reloj está disponible. Ajusta la fecha desde Consola y accesorios > Reloj del cartucho.
+-FPS|Sustituye la hora por el contador del menú. Cambia de página varias veces y compara el valor mientras entran las cajas y después de detenerte.
+-Desactivado|Libera el espacio de la hora y los FPS. Los selectores Indicadores de hardware e Indicadores de audio siguen funcionando por separado.
+-Qué estás midiendo|Los FPS indican cuántos fotogramas dibuja el menú. Una señal a 60 Hz puede mostrar unos 30 FPS de menú. Al iniciar un juego, este contador desaparece.
+!PARA COMPARAR DOS PRUEBAS|Usa el mismo tema, colección, tipo de imagen y música. Recorre las mismas filas y distingue el primer acceso de la vuelta sobre carátulas ya utilizadas.
+@video|Elige la salida de vídeo
+>Abre Ajustes > Pantalla y tema > Salida de vídeo. Primero comprueba el estándar indicado arriba y después selecciona el tratamiento de la imagen.
++ntsc|Selector en una consola NTSC
++suavizado|Confirmación del modo suavizado
+-Entrelazado original|Con señal NTSC utiliza 480i. Es una referencia útil para comparar la nitidez de los bordes finos y el parpadeo del texto.
+-Entrelazado suavizado|Mezcla líneas vecinas para reducir el parpadeo. Mantiene la señal entrelazada. LaNaveRETRO obtuvo una lectura especialmente buena en las pruebas con LCD y CRT.
+-Progresivo|En NTSC usa 240p. Comprueba las letras pequeñas y las carátulas antes de guardarlo. Si pierden definición, prueba 480i suavizado.
+-Confirmación|Pulsa A para probar. Si la imagen es correcta, pulsa START antes de cinco segundos. B cancela. Si desaparece la señal, deja que termine la cuenta.
+!SOLO PARA EL MENÚ|No hay un modo 480p en esta edición. Los juegos y los emuladores inicializan su propia salida y pueden cambiar de resolución al arrancar.
+@pal|Compara PAL y PAL60
+>En una consola PAL puedes elegir entre el funcionamiento a 50 Hz y Forzar PAL60. Comprueba qué admite la pantalla conectada antes de guardar el cambio.
++pal|PAL a 50 Hz
++pal60|PAL60 activo
+-PAL a 50 Hz|El modo entrelazado ofrece 576i original o suavizado. El progresivo utiliza 288p.
+-Forzar PAL60|Al activarlo, el menú utiliza las opciones de 60 Hz. Tendrás 480i original, 480i suavizado o 240p.
+-Consola NTSC|Una unidad japonesa o estadounidense muestra sus opciones NTSC. El selector Forzar PAL60 pertenece al menú de consolas PAL.
+-Con un escalador|Prueba el mismo modo con el mismo cable y la misma entrada. Si detectas rastros o líneas, compara la salida directa cuando sea posible y revisa el procesamiento del escalador.
+!SI CAMBIA LA SEÑAL|Durante la prueba temporal deja pasar cinco segundos si la pantalla no sincroniza. Cuando vuelva la imagen, conserva el último modo legible.
+@crt|Ajusta los cuatro bordes del CRT
+>Abre Ajustes > Pantalla y tema > Calibración CRT. La retícula te ayuda a comprobar si el televisor recorta más por un lado que por otro.
++calibracion-crt|Retícula y márgenes
++crt|Comprueba los extremos de la cabecera
+-01   Centra|Usa la cruceta o el stick para desplazar la imagen horizontal o verticalmente. Busca un reparto parecido del espacio libre entre lados opuestos.
+-02   Cambia el área|C izquierda y derecha ajustan la anchura. C arriba y abajo cambian la altura. Aumentar el margen deja más espacio de seguridad.
+-03   Comprueba|El margen horizontal admite de 8 a 32 píxeles por lado. El vertical va de 6 a 24. Revisa el mando del extremo izquierdo, el reloj y la ayuda inferior.
+-04   Guarda|A conserva el encuadre. B descarta los cambios. START devuelve la vista previa al centro con márgenes de 16 × 12.
+!SI SOLO SE CORTA UN LADO|Prueba primero a desplazar el contenido. Así puedes recuperar el margen que falta sin reducir innecesariamente el área visible.
+@perfiles|Guarda un perfil para cada pantalla
+>Después de calibrar el menú, entra en Pantalla y tema > Perfiles de imagen. Hay tres espacios independientes llamados CRT, LCD y Personal.
++perfiles|Una posición guardada y dos libres
++prueba|Prueba temporal de salida
+-Guardar|Resalta el destino, pulsa START y confirma. Si estaba ocupado, su contenido se sustituirá por el modo, los márgenes y la posición actuales.
+-Probar|Pulsa A en una posición guardada. Comprueba la señal y las cuatro esquinas. Si se ve bien, confirma con START durante la prueba.
+-Cancelar|Pulsa B o deja que termine la cuenta de cinco segundos para recuperar la configuración anterior. En una posición vacía, A ofrece guardar la actual.
+-Ejemplo|Conecta el CRT y guarda sus márgenes. En el monitor vuelve a calibrar y guarda en LCD. Reserva Personal para otro escalador o una configuración alternativa.
+!PERFILES Y ESTILO|Los espacios recuerdan la configuración de imagen del menú. La fuente, las carátulas y el tema de color se seleccionan desde sus propios ajustes.
+@fuente|Elige una letra cómoda
+>En Ajustes > Idioma y texto, cambia entre español e inglés y elige una de las dos fuentes. Haz la comparación a la distancia a la que sueles jugar.
++perfect-dark-classic|Perfect Dark con Classic
++perfect-dark|La misma ficha con Atkinson
+-Classic|La tipografía Firple aporta el aspecto de terminal retro. Empieza por esta opción si ya estabas acostumbrado al menú anterior.
+-Atkinson|La adaptación LNR Access de Atkinson Hyperlegible utiliza 17 puntos. Busca una altura visual cercana a Classic y ayuda a distinguir caracteres parecidos en las sinopsis.
+-Japonés opcional|Con la consola apagada, guarda una copia de /menu/custom.font64 si ya existe. Copia Extras/Fuentes-Japonesas/Classic-JP.font64 a /menu/ y renombra la copia como custom.font64.
+-Volver atrás|La fuente externa tiene prioridad y ocupa más memoria. Se recomienda Expansion Pak. Para usar de nuevo las fuentes internas, retira de la tarjeta la copia personalizada.
+!PARA COMPARAR|Elige la misma ficha y el mismo modo de vídeo al probar cada letra. Si ves parpadeo en trazos finos, comprueba el modo entrelazado suavizado.
+@ficha|Lee la ficha sin perder tu sitio
+>Pulsa A sobre una carátula. La ficha combina la imagen que elegiste, la información de la edición y la descripción disponible en tu idioma.
++goldeneye|Ficha de GoldenEye 007
++sin-datos|Información parcial
+-Título y archivo|En la galería aparece el título con la región aparte. Los nombres largos se desplazan tras una breve pausa. La última línea de la ficha permite comprobar el nombre del archivo.
+-Sinopsis|C arriba y C abajo desplazan el texto largo. B te devuelve a la colección. Pulsa A si quieres iniciar el juego.
+-Datos del catálogo|El menú contiene 445 entradas en castellano e inglés. Puede mostrar género, desarrollo, fecha y otra información según la edición reconocida.
+-Sin coincidencia|Algunos juegos carecen de ciertos datos o imágenes. El menú puede utilizar una representación alternativa. Revisa la identidad de la ROM antes de atribuir el problema al archivo.
+!OTRA RUTA|Desde la galería, Z > Opciones del juego > Datos del juego permite consultar la información del título seleccionado.
+@players|Jugadores, mandos y memoria
+>La ficha describe lo que admite el juego. La cabecera de la galería y la pantalla de carga muestran lo que tienes conectado en ese momento.
++wave-race-64|Hasta dos jugadores en Wave Race 64
++donkey-kong-64|Donkey Kong 64 requiere 8 MB
+-Jugadores locales|1 Player, 2 Players Max. o 4 Players Max. indican el máximo local conocido. Puede depender del modo de juego. Por eso la cifra permanece igual si desconectas un mando.
+-Accesorios|Una marca verde junto a Rumble Pak o Controller Pak indica compatibilidad. La cruz roja señala que el registro no la indica. El interrogante gris avisa de datos inciertos.
+-Memoria|Debajo de la sinopsis se indica si los 4 MB bastan o si se recomiendan o se requieren 8 MB. Que el menú arranque con 4 MB no cambia los requisitos de cada juego.
+-Valor ausente|Se cotejaron 779 combinaciones de cabecera para 338 títulos. El dato de jugadores se omite si falta una coincidencia fiable.
+!ROM MODIFICADA|Una traducción o un hack puede conservar los datos de cabecera de otro juego. La información de la ficha podría corresponder al original.
+@iniciojuego|Qué verás al iniciar un juego
+>Desde Favoritos o una biblioteca, START inicia el juego seleccionado. Si antes quieres comprobar la edición, pulsa A para ver la ficha y A otra vez para jugar.
++carga|Carga con imagen de cartucho
++carga-3d|Carga con caja 3D
+-Fecha y título|La parte superior muestra la fecha disponible y el juego elegido. Si la fecha es incorrecta, revisa el reloj del cartucho.
+-Imagen grande|En Galería y carátulas, Al jugar determina qué imagen se utiliza aquí. También puedes definir una excepción desde Carátulas del juego.
+-Puertos|Lee qué mandos y accesorios ha detectado el menú. Si vas a jugar en pareja, comprueba que aparezcan los dos puertos. En esta pantalla se identifica el hardware real.
+-Progreso|Deja terminar la carga. Al arrancar, el juego elige su señal de vídeo. Los indicadores y el contador de FPS del menú desaparecen.
+!ANTES DE INICIAR|Si falta un accesorio, revisa la detección en Sistema y créditos > Consola y accesorios. Ten especial cuidado si vas a cargar o guardar partidas en un Controller Pak.
+@musica|Pon música a la colección
+>En Ajustes > Sonido y vibración, pulsa A sobre Música para cambiar la fuente. La música viene apagada en una instalación nueva.
++musica|Andén de neón en bucle
++musica-sd|Música de la microSD
+-Orden de selección|Desde Apagada, la primera pulsación activa Andén de neón. La siguiente elige Órbita 64. Después viene Música de la SD y la cuarta vuelve a apagarla. Las dos pistas integradas se repiten en bucle.
+-Tu música|Coloca archivos MP3 o WAV64 sueltos en /menu/n64ever/music/. Selecciona En orden, Aleatorio o Repetir una. Con esta última opción elige también la pista.
+-Efectos y volumen|Ajusta el volumen de la música de fondo. Los sonidos de cursor y confirmación se pueden activar por separado de la reproducción.
+-Vibración|Si hay un Rumble Pak, compara No, Suave, Normal y Completa. En Completa el mando responde incluso al desplazar la selección.
+!SI SE CORTA EL AUDIO|Prueba primero una pista integrada. Si solo ocurre con tus MP3, compara un WAV64 creado con la herramienta de la página siguiente.
+@convertir|Convierte tu música en Windows
+>LNR Music funciona sin conexión en Windows x64. Es opcional. El menú también puede reproducir MP3 directamente desde la microSD.
+-01   Abre|En el ordenador abre Tools/LNR-Music-Converter/LNR-Music.exe desde una carpeta descomprimida en la que puedas escribir.
+-02   Destino|La carpeta music se crea junto al programa salvo que elijas Cambiar destino. El conversor conserva los originales.
+-03   Entrada|Arrastra canciones o carpetas a la ventana. También puedes usar Elegir canciones o Elegir carpeta. Se aceptan MP3 y WAV, mono o estéreo, de 8 a 192 kHz.
+-04   Lotes|El programa reúne los archivos de las subcarpetas y numera los nombres repetidos. Revisa el resultado y pulsa Abrir destino.
+-05   Salida|Obtendrás WAV64 de libdragon, versión 6, con audio VADPCM estéreo a 22.050 Hz. Una pista de tres minutos ocupa unos 4,47 MB.
+-06   Copia|Copia los archivos .wav64 directamente en /menu/n64ever/music/. Evita crear una ruta music/music. En la consola selecciona Música de la SD.
+-07   Verifica|Elige Repetir una y selecciona la pista. Si prefieres automatizar la conversión por lotes, consulta LEEME.txt junto al ejecutable.
+!NÚMERO DEL PROGRAMA|La ventana del conversor conserva la identificación 1.2.0 beta 3 del ejecutable validado. La versión del menú se consulta en la propia consola.
+@partidas|Localiza las partidas de cartucho
+>En Ajustes > Archivos y partidas, la carpeta de partidas determina dónde buscar los guardados. Las opciones de visibilidad solo cambian lo que muestra el explorador.
++partidas|Archivos y partidas
++gestionar-microsd|Opciones sobre la carpeta
+-Junto a la ROM|Cuando el juego usa guardado de cartucho y la carpeta de partidas está desactivada, el menú utiliza la ruta de la ROM con extensión .sav. Por ejemplo, Carrera.z64 y Carrera.sav.
+-Carpeta separada|Si activas Carpeta de partidas, se utiliza la subcarpeta saves junto a la ROM. En el ejemplo anterior, el archivo queda en saves/Carrera.sav.
+-Visibilidad|Mostrar partidas y Ver carpeta de partidas afectan al listado. Actívalas para localizar las dos ubicaciones. Comprueba también el nombre exacto de la ROM.
+-Antes de cambiar|Guarda ambas ubicaciones en el PC. No des por hecho que al cambiar de ajuste se trasladan los archivos existentes. Si parece faltar una partida, sal y comprueba la ubicación antes de guardar otra.
+!DOS SOPORTES|El archivo de guardado de un cartucho y las notas del Controller Pak son datos distintos. Algunos juegos utilizan uno, otros el otro, y algunos admiten ambos.
+@pak|Copia un Controller Pak
+>En Ajustes > Sistema y créditos > Consola y accesorios, abre Controller Pak con el accesorio conectado al mando. Antes de restaurar, guarda una copia de su contenido actual.
++accesorios|Entrada al gestor del Controller Pak
+-A   Copiar todo|Con un Pak válido y leído por el gestor, A ofrece la copia completa. Comprueba la acción del pie antes de pulsar. Si indica Formatear, detente y revisa el accesorio.
+-L   Copiar nota|Selecciona la partida y pulsa L. Si el nombre contiene caracteres incompatibles con la tarjeta, utiliza una copia completa.
+-Z   Opciones|Para recuperar datos elige la restauración del Pak o de una nota. Verifica puerto y archivo antes de aceptar. Restaurar puede sustituir el contenido del destino.
+!RUTAS EN ESTA EDICIÓN|Las copias completas van a /menu/cpak_saves/ y las notas a /menu/cpak_saves/notes/. Conserva también una copia en el ordenador.
+@datel|Ajustes por ROM y trucos Datel
+>Abre Z > Opciones del juego. Empieza con la detección automática. Cambiar el tipo de guardado o la región puede alterar el arranque y el acceso a partidas.
++opciones|Opciones del juego con 8 MB
+-Arranque|Tipo de guardado y Región de TV afectan a esta ROM. En Más ajustes y datos de la ROM puedes revisar el CIC y otros parámetros técnicos. Apunta el valor anterior si vas a cambiarlo.
+-Trucos Datel|La función experimental requiere Expansion Pak. Usa códigos destinados a la edición exacta del juego. Para Carrera.z64 el editor busca Carrera.datel o Carrera.datel.txt junto a la ROM.
+-Editor|Z abre las opciones de la entrada, L guarda cambios y A aplica la selección. Revisa Usar trucos antes de iniciar. Si aparece un fallo, vuelve a desactivarlos.
+!GUARDADOS|Mantén una copia de tus partidas antes de probar códigos. Algunas combinaciones dependen de la memoria disponible y de la revisión del juego.
+@discos|Juega con imágenes de 64DD
+>SummerCart64 puede cargar imágenes de disco .ndd. Un disco que amplía un cartucho necesita además la ROM base adecuada y un vínculo entre ambos.
+-Preparación|Reúne tus propias imágenes de disco y los archivos IPL de 64DD correspondientes. El cargador busca estos últimos en /menu/64ddipl/. El paquete no contiene datos de sistema ni juegos.
+-Seleccionar|Desde Archivos abre el disco con A. Comprueba la región y el tipo de imagen. Los discos independientes y los discos de expansión siguen recorridos distintos.
+-Vincular|Si falta la asociación de un disco de expansión, el explorador te pedirá la ROM base. Navega hasta ella y usa A cuando el pie indique Vincular. Elige la misma región.
+-Ejemplo|Una expansión de F-Zero X debe apuntar al cartucho base compatible. Antes de cambiar la asociación comprueba la edición y el nombre del archivo.
+-Deshacer|Borrar enlaces de disco elimina el conjunto de asociaciones guardadas. Si lo utilizas, tendrás que volver a elegir los archivos base cuando se soliciten.
+-Límites|El intercambio de discos durante una misma sesión queda fuera de este flujo. Para descartar errores, prueba primero cada imagen por separado y conserva una copia de los datos.
+!DETALLES DE LA PLATAFORMA|Consulta la documentación de 64DD enlazada en Licenses/CREDITOS.txt. El funcionamiento de un juego puede depender del Expansion Pak y de su edición.
+@sistema|Consulta la consola y el cartucho
+>En Ajustes > Sistema y créditos encontrarás los datos del menú. Abre Consola y accesorios si quieres comprobar el hardware o ajustar la fecha.
++sistema|Sistema y créditos
++rumble|Un mando con Rumble Pak
+-Fecha y hora|En Reloj del cartucho, A entra en el ajuste cuando se ofrece. Izquierda y derecha cambian de campo, arriba y abajo modifican el valor. Z guarda y B vuelve.
+-Identificación|Información del cartucho permite revisar el modelo y el firmware. Información de la N64 muestra datos de la consola y de los mandos. Información y créditos identifica el menú.
+-Diagnóstico|Consulta Diagnóstico de galería si quieres comparar cómo se cargan las imágenes. Anota el Pak, el diseño activo y el recorrido que has hecho antes de comparar resultados.
+-Reinicio rápido|Si el cartucho lo admite, permite volver al juego al reiniciar. Desactívalo si prefieres recuperar el flujo normal del menú al usar RESET.
+!PARA DESCRIBIR UN FALLO|Anota versión, cartucho, memoria, región de la consola, tipo de pantalla y pasos para reproducirlo. Ayuda indicar también el tema y el formato de imagen.
+@copias|Guarda y recupera la colección
+>Abre Ajustes > Sistema y créditos > Mantenimiento > Copia de seguridad. Antes de importar una colección, guarda una copia independiente de tu tarjeta actual.
++mantenimiento|Copia y mantenimiento
++copia|Exportar o recuperar
+-Exportar a la SD|Guarda preferencias, favoritos y bibliotecas en /menu/n64ever/collection.lnr. Copia el archivo al ordenador y pon fecha a la copia para conservar versiones anteriores.
+-Recuperar de la SD|Sitúa el archivo en la ruta indicada, elige Recuperar de la SD y confirma. Deja terminar la operación. La restauración se activa al reiniciar el menú.
+-Qué queda aparte|Guarda por separado el historial, los ajustes individuales de los juegos, las partidas .sav, las copias del Controller Pak, la música y las ROMs.
+-Restablecer|Borrar favoritos, Borrar historial y Restablecer ajustes son acciones distintas. Comprueba la selección y lee la confirmación antes de aceptar.
+!DURANTE LA ESCRITURA|Mantén encendida la consola hasta que finalice el proceso. Un archivo de recuperación en la misma microSD no cubre la pérdida de la tarjeta.
+@ram|Cómo cabe la edición FULL
+>Entre la primera referencia FULL de LNR y esta edición, la parte fija del programa bajó casi un 30 %. Eso deja más margen para preparar las imágenes mientras navegas.
+%mem
+-Qué se compara|La referencia es v0.1.1-beta.2. Se suman código, datos y memoria estática sin inicializar del ejecutable ELF. La diferencia es de 522.416 bytes. Son mediciones de compilación.
+-4 MB|Con Jumper Pak se pueden conservar hasta 40 copias adaptadas a sus casillas. El menú prepara primero las carátulas que ya tienes a la vista.
+-8 MB|Con Expansion Pak se pueden conservar hasta 56 imágenes originales. La cantidad real depende del espacio disponible y del tipo de imagen.
+-Tamaño en tarjeta|El archivo del menú ocupa aproximadamente 43,75 MiB. El cartucho contiene gran parte de los recursos y el menú utiliza los que necesita en cada momento.
+!CÓMO INTERPRETAR EL GRÁFICO|La memoria libre cambia mientras navegas. El gráfico compara el tamaño fijo de dos compilaciones y no mide la memoria máxima utilizada en una partida.
+@mejoras|Qué se corrigió y por qué
+>La prioridad fue poder volver varias filas atrás sin reconstruir la colección y sin sacrificar la tercera fila de cajas en una consola con Jumper Pak.
++jumper|Galería con Jumper Pak
++retrowave-archivos|El mismo menú en Archivos
+-Arranque|Al reducir la reserva de la presentación y cargar las listas por partes se evitó agotar la memoria antes de llegar al menú.
+-Navegación|El programa comprueba si hay espacio contiguo antes de descomprimir una imagen. Separa el dibujo de la selección de la preparación de la siguiente carátula.
+-Ordenación|Se eliminó una segunda lista de 2.048 juegos al ordenar los favoritos. Ese cambio recuperó 96 KiB en esa operación.
+-Cajas japonesas|El cálculo de las casillas tiene en cuenta el espacio del título y la proporción de las cajas. Las portadas verticales pequeñas mantienen las tres filas.
+!POR QUÉ NO SE SUMAN LOS AHORROS|La reserva de arranque, la ordenación y la caché intervienen en momentos distintos. El historial de compilaciones permite comparar cada cambio con su versión de referencia.
+@incidencias|Si falta un juego o una carpeta
+>Empieza por comprobar en Archivos si el elemento sigue en la tarjeta. Que una entrada no esté visible puede deberse a un filtro o a una ruta que ha cambiado.
++ocultos|Carpeta .BAK visible
++filtrados|La misma lista con el filtro activo
+-No veo una carpeta|Comprueba Ajustes > Archivos y partidas > Mostrar ocultos. Con No desaparecen también los nombres que empiezan por un punto.
+-Biblioteca vacía|Entra en la pestaña y elige Abrir en Archivos o Revisar biblioteca. Si el directorio cambió de lugar, comprueba la ruta nueva y vuelve a fijarlo.
+-Favorito perdido|Busca el archivo en la tarjeta. En Colección > Gestionar favoritos utiliza Comprobar rutas de ROMs y revisa el destino propuesto antes de guardar.
+-Imagen equivocada|En N64 comprueba el identificador, la región y las excepciones del juego. En ROMs emuladas revisa si media contiene una imagen directa con el mismo nombre.
+!SI TODA LA LISTA APARECE VACÍA|Evita crear o borrar favoritos hasta comprobar la tarjeta. Guarda en el ordenador la carpeta menu y las copias existentes antes de intentar una recuperación.
+@problemas|Si algo no funciona
+>Cambia un ajuste cada vez. Empieza por el último que modificaste y vuelve a una configuración conocida antes de probar otra solución.
++pantalla-suavizado|Comprobación de la salida activa
++vacia|Recuperación de una biblioteca
+-No arranca|Comprueba el nombre sc64menu.n64 y la raíz de la tarjeta. Si el menú anterior arranca en la misma microSD, compara el archivo nuevo con la huella indicada en el LEEME.
+-No hay señal|Si estás probando vídeo, espera cinco segundos. Después revisa cable, pantalla y escalador. Una imagen recortada se ajusta con Calibración CRT.
+-No se oye la SD|Comprueba el volumen y la fuente de música. Coloca los archivos directamente en /menu/n64ever/music/. Prueba una pista interna y después un WAV64 conocido.
+-No guarda|Revisa el espacio libre. Conserva los archivos .tmp y .bak mientras investigas. Si solo afecta a una partida, verifica el tipo de guardado y la ubicación del .sav.
+!CUÁNDO VOLVER ATRÁS|Si el problema apareció tras actualizar, conserva una copia del estado actual y prueba el menú anterior sin sobrescribir tus partidas.
+@archivos|Dónde está cada cosa
+>Solo el menú se instala en la raíz de la microSD. Los documentos, el conversor y los ejemplos se pueden consultar en el ordenador después de descomprimir el paquete.
+%dirs
+-Guías|LEEME-README.txt y GUIA-RAPIDA.pdf son el punto de partida. En Docs encontrarás el manual, la galería sin conexión, el historial y las sumas de verificación.
+-Herramientas|Tools contiene el conversor de Windows con sus fuentes. Extras reúne la fuente japonesa y un ejemplo de estructura de medios para emuladores.
+-Preferencias|En la tarjeta, /menu/config-lnr.ini guarda los ajustes. En la primera instalación se pueden importar valores compatibles de config.ini. El menú LNR conserva su ruta propia.
+-Colección|En /menu/n64ever/ encontrarás favorites.ini, libraries.ini e history.ini. Los ajustes por ROM están en gameconfigs/. Las listas pueden compartirse con otros menús compatibles.
+!PARA CAMBIAR DE MENÚ|Haz una copia antes de ejecutar otro menú desde la misma tarjeta. Mantener el fichero de ajustes separado protege las preferencias de LNR, pero las listas pueden seguir compartidas.
+@creditos|Quién lo ha hecho posible
+>Esta edición conserva el trabajo de varios proyectos. En Licenses/CREDITOS.txt encontrarás las referencias originales y en Licenses los textos completos de los avisos.
+-Menú original|N64FlashcartMenu V0.3.2, de Robin Jones (NetworkFusion), Mateusz Faderewski (Polprzewodnikowy) y colaboradores.
+-Galería original|N64ever de Bjerreman y colaboradores. El punto de partida de LNR procede del fork de Kunstbanause. Las imágenes del catálogo se importaron de N64Ever-v2 de jsteez47.
+-LaNaveRETRO|PaPer-DJ y LaNaveRETRO. Adaptaciones de memoria, presentación, accesibilidad, navegación, música, utilidades y pruebas con ambos Paks.
+-Motores y datos|libdragon, FatFs, libspng, miniz y minimp3 forman parte de la base técnica. Para contrastar jugadores se emplearon Mupen64Plus y las bases de datos de Libretro y No-Intro.
+-Letras y sonido|Firple de negset y Atkinson Hyperlegible de Braille Institute of America. LNR Access incorpora glifos de Firple. Efectos originales de N64ever y sonidos de Skyscraper_seven, Liecio y Universfield.
+-Documentación|Las vistas de referencia se generaron en PC con datos de ejemplo o proceden de la documentación del proyecto. La señal final depende de la consola y del televisor.
+!CÓDIGO Y ARTE|El menú se distribuye bajo GNU AGPL v3. Las obras gráficas, marcas y logotipos pertenecen a sus titulares. Consulta las condiciones de cada recurso antes de redistribuirlo.
+@consulta|Índice por tareas
+>Elige una fila para saltar a la explicación. Si utilizas la guía impresa, el número de la izquierda indica la página de inicio.
+-06   Instalar|Cambiar el archivo del menú, comprobar la versión y volver atrás.
+-10   Favoritos|Añadir un juego, mover una caja y cancelar el movimiento.
+-11   Bibliotecas|Fijar, actualizar o retirar una galería de N64.
+-13   Carpetas|Acceder a ROMS desde una pestaña independiente.
+-19   Emular|Preparar cada emulador, sus imágenes y el archivo gamelist.xml.
+-23   Galería|Recuperar la cuadrícula 5 × 3 y elegir el arte de cada juego.
+-29   Vídeo|Probar el entrelazado suavizado y confirmar la señal.
+-31   Televisor|Centrar la imagen en un CRT y guardar perfiles para varias pantallas.
+-37   Música|Alternar pistas, ajustar el sonido y convertir archivos en Windows.
+-39   Partidas|Encontrar un .sav o crear una copia completa del Controller Pak.
+-44   Seguridad|Exportar tus preferencias, favoritos y bibliotecas.
+-47   Problemas|Resolver ausencias, errores de tarjeta y cambios de imagen.
+!OTRAS CONSULTAS|El índice de la página 2 agrupa las funciones por capítulos. También puedes buscar palabras en el PDF, por ejemplo “JAP”, “Wheel” o “START”.
+@enlaces|Sigue el proyecto
+>Los botones y los códigos QR abren páginas oficiales del repositorio de LaNaveRETRO. Para leer el resto del manual puedes desconectar el ordenador de la red.
+-Descargas    >|Notas de esta versión, menú original, conversor de Windows y sumas de verificación.
+-Guía web    >|Guía de la edición {ver} con las capturas correspondientes a esa versión y los nombres del paquete original.
+-Código fuente    >|Descarga directa del archivo completo de la versión con sus dependencias y recursos. Está destinado a quien quiera estudiar o reconstruir el menú.
+-Incidencias    >|Consulta problemas conocidos o describe el tuyo. Incluye versión y pasos concretos. Evita adjuntar juegos o datos personales.
+-Arte y memoria    >|Consulta la procedencia de las imágenes, las tipografías, los recursos fijados y las instrucciones de compilación.
+%links
+!LANAVERETRO   /   N64EVER-LNR|Gracias por probar el menú en tu consola. Las pruebas en televisores, mandos y tarjetas diferentes ayudan a localizar problemas que el desarrollo en PC no revela.

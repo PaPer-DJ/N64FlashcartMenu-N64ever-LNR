@@ -1,0 +1,65 @@
+N64ever-LNR   |   GUÍA PARA EL FLUJO DE VERSIONES
+==========================================================================
+
+El kit se ejecuta después de generar el ZIP FULL intermedio y el archivo
+completo de fuentes. Esta copia de la plantilla no modifica el repositorio
+ni crea lanzamientos. El ejemplo describe la integración para una versión
+posterior a v1.5.2 en una rama de trabajo del proyecto.
+
+1. Conserva los archivos del kit en tools/distribucion, sin el entorno virtual.
+   Comprueba que el paquete de fuentes contiene el árbol de la versión con
+   submódulos, avisos y recursos. Las fuentes y sus huellas se finalizan antes
+   de generar la edición documental.
+
+2. En la fase de verificación del flujo de versiones, una vez comprobados el
+   menú y la versión, crea una copia temporal del perfil con los datos del
+   archivo de fuentes final. Así no hace falta guardar un commit que se
+   refiere a sí mismo ni incluir en ese commit la huella de su futuro tar.gz.
+
+   Ejemplo para un ejecutor Linux con Python 3.12 y las variables de GitHub.
+   Ajusta la carpeta de la etapa intermedia según corresponda.
+
+   kit=tools/distribucion
+   perfil="$RUNNER_TEMP/edicion"
+   salida="$RUNNER_TEMP/descargas"
+   base="release/N64ever-LNR-$LNR_VERSION-FULL-SC64.zip"
+   fuente="release/N64ever-LNR-$LNR_VERSION-source.tar.gz"
+   python -m pip install -r "$kit/requirements.txt"
+   python "$kit/perfil_ci.py" --fuente "$fuente" --commit "$GITHUB_SHA" --salida "$perfil"
+   python "$perfil/preparar.py" --base "$base" --src "$GITHUB_WORKSPACE" --out "$salida"
+   python "$perfil/validar.py" "$salida"/*FULL-SC64-Docs-*.zip --base "$base"
+
+   perfil_ci.py verifica el identificador de Git, la huella del menú y la
+   versión de consola en BUILD-SOURCE.txt. La huella del menú se toma del
+   perfil revisado. La huella del archivo de fuentes se calcula de nuevo.
+   El archivo de fuentes debe mantenerse intacto a partir de ese paso.
+
+3. Mantén las comprobaciones del ZIP intermedio. En la verificación del ZIP
+   final, las rutas actuales del ejecutable y de la fuente opcional son
+
+   Tools/LNR-Music-Converter/LNR-Music.exe
+   Extras/Fuentes-Japonesas/Classic-JP.font64
+
+   Revisa tanto el flujo release-n64ever-stable.yml como los scripts de
+   empaquetado. Si cambian las referencias de una versión anterior, actualiza
+   también de dónde se extraen la fuente japonesa y el conversor. Conserva la
+   comprobación de sc64menu.n64 en la raíz y el cotejo con el binario aprobado.
+
+4. Selecciona solo el ZIP documental final para la descarga FULL. Incluye
+   además los dos PDF si se ofrecen individualmente, el conversor independiente
+   y las fuentes de la misma versión. Genera SHA256SUMS.txt sobre los archivos
+   definitivos de la publicación. El manifiesto interior de Docs comprueba el
+   contenido descomprimido y excluye únicamente su propio archivo.
+
+5. Actualiza los nombres de los ficheros en el manifiesto de artefactos, enlaces,
+   comprobaciones de descarga y notas. En una nueva edición estable se puede
+   elegir el nombre habitual FULL-SC64.zip antes de calcular las sumas externas.
+   Para una reedición documental de una etiqueta ya publicada, conserva el
+   sufijo Docs-Rn y la huella del ZIP original en el registro histórico.
+   El binario y el ZIP tienen huellas independientes.
+
+Validación de esta plantilla
+La referencia se preparó con Python 3.12.16 y zlib 1.4. Las versiones de los
+paquetes de Python están en requirements.txt. Una variación del compresor o
+del motor PDF puede cambiar el ZIP. Comprueba siempre los datos del menú y
+la equivalencia de los documentos antes de aceptar la publicación.

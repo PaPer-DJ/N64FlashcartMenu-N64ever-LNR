@@ -1,0 +1,140 @@
+N64ever-LNR   |   PLANTILLA DE DISTRIBUCIÓN   |   R1
+==========================================================================
+
+Esta carpeta es para preparar descargas de N64ever-LNR. Se conserva aparte
+del ZIP de usuario. Contiene los dos libros editables, las fuentes con sus
+licencias, los textos locales, la galería y el verificador de la edición.
+El perfil de ejemplo es v1.5.2 estable. Referencia del 21 de diciembre de
+2026 para LaNaveRETRO. Consulta también el estándar en ESTANDAR.txt.
+
+El programa no compila, no parchea el menú, no descarga archivos y no
+publica nada. Se ejecuta después de construir y revisar una edición FULL.
+
+
+REPRODUCIR LA EDICIÓN
+--------------------------------------------------------------------------
+
+Se necesita Python 3.11 o posterior con los paquetes de requirements.txt.
+Para reproducir el resultado utiliza el mismo entorno de Python y zlib.
+Usa un entorno virtual. En Windows, desde PowerShell, puedes sustituir
+python por py y usar ..\.venv\Scripts\python.exe tras el primer comando.
+
+  python -m venv ../.venv
+  ../.venv/bin/python -m pip install -r requirements.txt
+
+Las órdenes siguientes usan python con el entorno ya activado. Coloca el
+entorno y los resultados fuera de la carpeta de la plantilla si vas a copiar
+la plantilla para integración continua.
+
+Descargas de referencia
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2
+
+Entrada 1. N64ever-LNR-v1.5.2-FULL-SC64.zip, paquete anterior a la revisión
+documental, con sc64menu.n64 en la raíz y los directorios docs, Opcional y
+license. SHA-256 de la descarga publicada el 20 de diciembre
+70c811208258c78e587e80a1624083a8d26ee30f906a8acf144fa1e2b83c6cb2
+
+El ZIP interno de fuentes del conversor se generó en dos equipos. Para
+esta revisión, fuentes_r1.py recupera el orden y las fechas del paquete
+documental aprobado partiendo de la distribución pública. Verifica los 44
+elementos uno a uno y comprueba la huella de ambos ZIP internos. Este paso
+solo se aplica a los dos identificadores fijados para la versión 1.5.2.
+
+Entrada 2. N64ever-LNR-v1.5.2-source.tar.gz, archivo completo de fuentes
+de la misma publicación. Usa el archivo con ese nombre y los submódulos
+incorporados. La descarga automática de fuentes de GitHub puede omitirlos.
+SHA-256 del archivo publicado
+d783cf01eef4912398b7496a67eb76f9e4c8b2f6614d1a1cf7d6a666b027dae0
+
+Descomprime el segundo archivo en una carpeta llamada fuentes. La carpeta
+indicada en --src debe contener ARTWORK.md, GUIA-1.5.2.md, docs, screenshots,
+libdragon y src/libs. El ZIP de entrada permanece comprimido.
+
+En una sola línea, desde la carpeta que contiene preparar.py
+
+  python preparar.py --base N64ever-LNR-v1.5.2-FULL-SC64.zip --src fuentes --out resultado
+
+Se crea un ZIP para el usuario, dos PDF independientes y una copia de lectura
+del LEEME. Todos estos documentos están ya dentro del ZIP. Se imprimen las
+huellas de los cuatro archivos. La salida debe ser una carpeta nueva o vacía.
+Si ya tienes el ZIP reeditado, puedes verificarlo directamente.
+
+  python validar.py resultado/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip
+
+Para comparar además los cuatro archivos binarios y todos los avisos originales
+añade --base y la ruta al ZIP de entrada. El perfil exige las huellas aprobadas
+incluso sin indicar --base. Las pruebas de los PDF comprueban marcadores,
+navegación, área de texto, destinos y el dibujo de cada módulo de los códigos QR.
+Las pruebas de enlaces web verifican los destinos escritos, sin consultar la red.
+
+
+ADAPTAR PARA UNA ENTREGA POSTERIOR
+--------------------------------------------------------------------------
+
+1. Trabaja sobre una copia de esta carpeta. Conserva la última edición validada.
+   Actualiza edicion.json, sus fechas, versión, conteos, huellas aprobadas,
+   revisión y mediciones. Comprueba los datos con el menú y las fuentes de esa
+   edición. No recicles un número de versión para un binario distinto.
+
+2. Revisa LEEME-README.txt, rapida.txt, indice.txt, manual.txt y galeria.json.
+   Usa una única captura vigente por contexto, salvo comparaciones explícitas.
+   Verifica que las instrucciones coinciden con la interfaz y el código.
+   Comprueba las páginas citadas, memoria, rutas, controles, fecha y cambios.
+
+3. Contrasta los componentes con las fuentes y actualiza CREDITOS.txt, Arte.txt,
+   Audio.txt y los avisos extraídos por materiales.py. Revisa cambios de licencia
+   del SDK, fuentes, música y ejemplos. Los textos originales se conservan.
+   El inventario de componentes de R1 no descubre por sí solo dependencias nuevas.
+
+4. El proceso acepta un paquete intermedio con la estructura histórica. Si cambia
+   esa entrada, actualiza BINARIOS en validar.py y las lecturas en materiales.py
+   y manuales.py. La estructura de salida para el usuario debe seguir ESTANDAR.txt.
+   El paquete R1 ya transformado no sirve de entrada a preparar.py.
+
+5. Al terminar la revisión establece version_revisada igual a version. El perfil
+   actual acepta etiquetas estables vX.Y.Z. Para una beta, conserva el formato y
+   cambia el estado, las referencias a compilaciones aprobadas, los enlaces y
+   el control de versión antes de crear un perfil propio. Distingue las pruebas
+   pendientes y mantén la documentación técnica separada del paquete de usuario.
+
+6. Ejecuta preparar.py y valida el resultado. Revisa los PDF en pantalla y en
+   una previsualización A4, y comprueba la galería descomprimida en local.
+   Guarda la plantilla usada junto con los datos de continuidad del proyecto.
+
+
+CÓMO EDITAR LOS LIBROS
+--------------------------------------------------------------------------
+
+rapida.txt y manual.txt se guardan en UTF-8. Cada página comienza con @.
+La portada se prepara automáticamente. El manual añade después un índice.
+
+  @nombre|Título de página
+  >Introducción o indicación de partida
+  +captura-sin-extension|Pie de imagen
+  -Nombre de la opción|Descripción de la acción
+  !CONSEJO|Observación al pie
+
+Puedes repetir + hasta dos veces. Una página sin capturas puede llevar un
+gráfico vectorial con una de estas instrucciones, en su propia línea.
+
+  %sd       Raíz de la microSD
+  %pad      Botones del mando
+  %dirs     Carpetas del paquete
+  %mem      Comparación de memoria
+  %links    Enlaces y códigos QR
+
+Usa {ver} para la versión en los libros y {version} en las plantillas TXT.
+Una virgulilla dentro del texto de un libro fuerza una línea nueva.
+indice.txt agrupa 24 capítulos a dos páginas por tema. La página de tareas y
+el cierre están al final. Para añadir páginas, revisa contents, group y page
+en manuales.py, los destinos de consulta, galeria.json y el verificador.
+
+galeria.json organiza los temas. Cada fila contiene nombre, primera página,
+última página y capturas adicionales con pie y página de referencia. El
+empaquetado se detiene si falta una captura o alguna aparece dos veces.
+
+Se incluyen las fuentes de los manuales con sus textos OFL en fonts.
+Head.ttf es Atkinson Hyperlegible Bold. Regular.ttf y Bold.ttf son IBM Plex
+Sans. Mono.ttf es DM Mono. Se distribuyen bajo sus propias licencias.
+
+Consulta INTEGRACION.txt para incorporar este paso al flujo de GitHub.

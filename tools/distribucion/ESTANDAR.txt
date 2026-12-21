@@ -1,0 +1,59 @@
+N64ever-LNR   |   ESTÁNDAR DE PRESENTACIÓN DE DESCARGAS
+LaNaveRETRO   ·   A partir de v1.5.2, revisión documental R1
+==========================================================================
+
+Al abrir el ZIP debe quedar claro qué se copia al cartucho, dónde está
+la guía y qué archivos son opcionales. Mantén este criterio en futuras
+entregas estables y betas. El árbol de desarrollo permanece en el proyecto.
+
+RAÍZ
+
+  sc64menu.n64             Binario de la versión indicada.
+  LEEME-README.txt         Texto local, primero español y después inglés.
+  GUIA-RAPIDA.pdf          Lectura breve con imágenes. Primera instalación.
+
+CARPETAS
+
+  Docs/                   Un manual completo con índice y enlaces.
+                           Galeria.html con capturas locales en Screenshots/.
+                           CHANGELOG.txt y SHA256SUMS.txt.
+  Tools/                  Herramientas de ordenador por utilidad y plataforma.
+                           Conversor, guía breve y fuentes correspondientes.
+  Extras/                 Material que el usuario puede copiar si le interesa.
+                           Fuente japonesa y ejemplo de medios sin juegos.
+  Licenses/               Índice de autoría y fuentes, licencia, avisos
+                           íntegros, arte, sonidos, datos, SDK y tipografías.
+
+CONTENIDO
+
+  Abre el LEEME con una explicación sencilla y el archivo que debe copiarse.
+  Explica instalación y actualización antes de los detalles técnicos. Incluye
+  conservación de partidas, primer arranque, controles, motivación y créditos.
+  Evita depender de un lector Markdown o de una conexión a Internet.
+
+  En la guía rápida muestra una primera partida, accesos, botones y vídeo.
+  En el manual completo explica cada sección con tareas reproducibles, índices
+  enlazados, recuperación ante fallos y ejemplos de carpetas. Usa capturas
+  sin deformar y señala su procedencia. Revisa la versión de cada enlace.
+
+  Mantén visibles todas las secciones con una selección actual de capturas.
+  Reserva imágenes antiguas para la comparativa histórica identificada.
+  El repositorio conserva guías previas, fuentes, pruebas e informes técnicos.
+  La portada de GitHub explica el proyecto y su evolución. La ficha de cada
+  lanzamiento explica las novedades y proporciona las descargas de su versión.
+
+  Mantén el conversor como descarga separada además de Tools cuando corresponda.
+  La descarga independiente debe conservar sus fuentes y avisos. Revisa estos
+  componentes también cuando actualices únicamente la parte documental.
+
+CONTROL DE SALIDA
+
+  Si es una reedición documental, conserva exactamente el binario previamente
+  probado, comprueba los bytes y registra la revisión en el nombre del ZIP.
+  Si es una beta nueva, identifica la beta en todo el paquete y deja las
+  pruebas pendientes en una nota separada. Una beta privada sigue siendo privada.
+
+  Verifica las rutas internas, el índice, el tamaño y las huellas del menú,
+  los recursos opcionales, los avisos y la descarga de fuentes correspondiente.
+  No publiques enlaces de recursos privados. Actualiza los manifiestos una vez
+  creados los archivos finales y comprueba de nuevo las descargas publicadas.

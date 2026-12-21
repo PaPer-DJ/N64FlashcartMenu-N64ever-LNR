@@ -1,0 +1,9 @@
+[
+  ["Primeros pasos",3,9,[["idioma","Idioma y opciones de texto",33],["coleccion","Herramientas de la colección",9]]],
+  ["Favoritos y bibliotecas",10,16,[]],
+  ["Explorador y emuladores",17,22,[["ocultos","Carpetas que empiezan por un punto",47],["filtrados","Vista con los elementos protegidos ocultos",47],["retrowave-archivos","Archivos con el tema Retrowave",46]]],
+  ["Galería y temas",23,26,[["tema","Selector de temas",25],["retrowave-favoritos","Favoritos con el tema Retrowave",25],["jumper","Galería con Jumper Pak",46]]],
+  ["Indicadores y pantalla",27,32,[["pantalla","Pantalla y tema",29],["pantalla-suavizado","Resumen de la salida suavizada",29],["pantalla-en","Pantalla y tema en inglés",29],["ntsc-en","Salida NTSC en inglés",29]]],
+  ["Fichas y arranque",33,36,[["super-mario-64","Ficha de Super Mario 64",35]]],
+  ["Sonido, partidas y sistema",37,44,[["vacia","Comprobación de una biblioteca vacía",48]]]
+]

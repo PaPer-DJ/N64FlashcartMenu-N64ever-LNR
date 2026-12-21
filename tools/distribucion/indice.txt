@@ -1,0 +1,24 @@
+La historia y las tres etapas del menú
+Preparar la microSD e instalar la edición FULL
+Primer arranque y controles del mando
+El panel Z y los favoritos
+Crear y retirar bibliotecas
+Fijar carpetas y añadir juegos en bloque
+Búsqueda, orden y accesos rápidos
+Explorador y gestión de archivos
+Emuladores y selección de imágenes
+Rutas de imágenes y fichas con gamelist.xml
+Diseño de galería y ajustes por juego
+Temas, arranque y salvapantallas
+Mandos, memoria e indicadores
+Salida de vídeo para NTSC y PAL
+Calibración CRT y perfiles de pantalla
+Tipografías y fichas de juegos
+Compatibilidad, jugadores y pantalla de carga
+Música, vibración y conversor de Windows
+Partidas y copias del Controller Pak
+Opciones avanzadas, Datel y 64DD
+Información del sistema y copias de seguridad
+Uso de memoria y mejoras del menú
+Solución de problemas
+Archivos del paquete, autoría y licencias

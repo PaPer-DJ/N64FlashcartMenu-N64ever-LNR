@@ -1,0 +1,60 @@
+@presenta|Tu colección en la Nintendo 64
+>Con N64ever-LNR puedes elegir un juego por su carátula, consultar su ficha y arrancarlo desde tu SummerCart64. Todo se maneja con el mando.
++modern-favoritos|Favoritos en el tema Modern
+-Qué necesitas|Nintendo 64, mando, SummerCart64 y una microSD compatible. El menú FULL funciona con Jumper Pak de 4 MB y Expansion Pak de 8 MB.
+-Qué incluye|Las carátulas de N64 y las fichas vienen integradas. Tú aportas tus juegos y, si usas otros sistemas, sus emuladores.
+-Qué vas a copiar|Un único archivo, sc64menu.n64. Las guías y el conversor están pensados para el ordenador.
+!YA TIENES LA VERSIÓN {ver}|Esta edición renueva la documentación. Si ya tienes el mismo menú estable, puedes conservar la instalación.
+@instala|Instala el menú en la microSD
+>Prepara la tarjeta en el ordenador con la consola apagada. Si ya usas el cartucho, conserva el contenido y el nombre de las carpetas.
+%sd
+-01   Guarda|Haz una copia de la tarjeta, incluidas las partidas y el menú anterior. Descomprime el ZIP en el ordenador.
+-02   Copia|Coloca sc64menu.n64 en la raíz, al mismo nivel que la carpeta menu. Si estás actualizando, sustituye solo ese archivo.
+-03   Organiza|En una instalación nueva puedes crear ROMS/N64 y poner ahí tus juegos de N64 sin comprimir. Si ya tienes juegos, déjalos donde están.
+-04   Arranca|Expulsa la tarjeta con seguridad, colócala en el cartucho y enciende la consola. Pulsa un botón si ves el logotipo.
+!COMPROBAR LA VERSIÓN|En Ajustes > Sistema y créditos > Información y créditos debe aparecer N64ever-LNR {ver} ESTABLE.
+@primer|Juega tu primera partida
+>Sin favoritos todavía, la bienvenida te guía al explorador. Puedes abrir el mismo explorador desde la última pestaña, Archivos.
++bienvenida|Elige el idioma con A
++archivos-4m|Selecciona un juego de N64
+-01   Idioma|En la bienvenida pulsa A para cambiar el idioma y Z para explorar. Si ya estás en Favoritos, pulsa L para saltar a Archivos.
+-02   Busca|Recorre las carpetas con la cruceta o el stick. A entra en una carpeta y B sube un nivel.
+-03   Añade|Deja seleccionado un juego de N64. Mantén B para añadirlo a Favoritos y pulsa START para volver a la galería.
+-04   Juega|En Favoritos, A abre la ficha y otra pulsación de A lanza el juego. START lo inicia directamente desde la galería.
+!SI NO APARECE LA BIENVENIDA|Es normal al actualizar una tarjeta que ya tiene juegos y ajustes. Conserva tu configuración y entra directamente en Archivos.
+@fijar|Una carpeta, dos formas de verla
+>En Archivos, deja la carpeta seleccionada sin entrar en ella. Pulsa Z y elige qué quieres que aparezca al cambiar de pestaña.
++fijar-biblioteca|Biblioteca con carátulas
++fijar-carpeta|Acceso al explorador
+-Galería de N64|Elige Fijar Biblioteca (Nueva Galería) sobre ROMS/N64. El menú busca juegos también en sus subcarpetas y crea una pestaña de carátulas.
+-Carpeta de ROMs|Elige Fijar Carpeta (Nueva Pestaña) sobre ROMS. Verás sus sistemas, archivos y subcarpetas. Es la opción más práctica para emuladores.
+-Cambiar de vista|L y R recorren las pestañas. La guía + Biblioteca desaparece al fijar la primera biblioteca de N64.
+-Quitar el acceso|Pulsa Z dentro de la pestaña y busca Desfijar. Revisa el nombre y confirma la acción. Los juegos permanecen en la tarjeta.
+!PARA EMPEZAR|Prueba primero con una carpeta pequeña. Cuando distingas las dos vistas, organiza el resto de la colección.
+@botones|El mando en la galería
+>Fíjate en la franja inferior. El mismo botón puede hacer algo distinto en Favoritos, en una biblioteca o dentro de Archivos.
+%pad
+-A   /   START|A abre la ficha. START inicia el juego seleccionado sin pasar por ella.
+-B   /   Favoritos|Con orden manual, pulsa B y mueve la caja. Confirma la posición con A o START. Pulsa B de nuevo para cancelar.
+-B   /   Biblioteca|Una pulsación añade o quita el juego de Favoritos. En Archivos, para añadir un juego mantén B.
+-L   /   R|Recorre las pestañas. Dentro del panel Z, cambia entre Juego, Colección y Ajustes.
+-Botones C|Arriba y abajo pasan de página. Izquierda y derecha saltan al inicio y al final, o recorren iniciales en modo A-Z.
+-Z   /   Opciones|Con un juego seleccionado pulsa Z y después L para abrir Ajustes. Dentro del panel, A elige, B retrocede y Z cierra.
+!ATAJO|Con el salvapantallas habilitado, mantén L y R juntos durante un segundo y medio para verlo al momento.
+@tele|Ajusta la imagen a tu televisor
+>Abre Ajustes > Pantalla y tema. Prueba primero el modo entrelazado suavizado si notas parpadeo al leer los textos.
++pantalla-suavizado|Elige la salida de vídeo
++calibracion-crt|Ajusta los cuatro bordes
+-LCD o escalador|En Salida de vídeo elige Entrelazado suavizado. Pulsa A para probar. Si se ve bien, confirma con START antes de cinco segundos.
+-Imagen perdida|No pulses START. Espera al final de la cuenta para recuperar la señal anterior. B cancela la prueba al instante.
+-Televisor CRT|En Calibración CRT, la cruceta mueve la imagen. C izquierda y derecha cambian el ancho. C arriba y abajo cambian la altura. A guarda y B cancela.
+-Guardar el perfil|En Perfiles de imagen selecciona CRT, LCD o Personal. START guarda la configuración actual tras confirmar. A prueba el perfil guardado.
+!MENÚ Y JUEGOS|En NTSC verás 480i o 240p. En PAL a 50 Hz, 576i o 288p. Los juegos y los emuladores eligen su propia salida al arrancar.
+@final|Si algo no sale a la primera
+>Comprueba primero la ubicación de los archivos. Antes de borrar nada, vuelve al último estado que funcionaba.
+-Menú ausente|Revisa la raíz de la tarjeta. Debe contener sc64menu.n64, sin una segunda extensión ni una carpeta intermedia.
+-Faltan juegos|Desde Archivos, comprueba la ubicación de las ROMs. En tu biblioteca pulsa Z y entra en Colección > Revisar biblioteca.
+-Letra pequeña|Prueba Ajustes > Idioma y texto > Atkinson. Si necesitas más espacio en la pantalla, revisa la calibración CRT.
+-Volver atrás|Apaga la consola y repón tu anterior sc64menu.n64. Preserva las partidas más recientes y los ajustes de tu tarjeta.
+%links
+!PARA SEGUIR|Abre Docs/Manual-N64ever-LNR.pdf para consultar controles, guardados, sonido, emuladores y créditos. La galería funciona sin conexión.
