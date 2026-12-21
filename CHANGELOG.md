@@ -1,5 +1,12 @@
 # Changelog — N64ever-LNR
 
+## v1.5.2 · Revisión documental R1 · 21 de diciembre de 2026
+
+- [Paquete FULL organizado](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip) con el mismo `sc64menu.n64` de la v1.5.2 estable. Quien tenga esa versión puede dejar la microSD como está.
+- [Guía rápida · 8 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Guia-Rapida.pdf) · [Manual de usuario · 52 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Manual-de-Usuario.pdf) · [LEEME en texto](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/LEEME-README.txt).
+- Galería local con 80 capturas en `Docs`, conversor en `Tools`, fuente japonesa y ejemplo en `Extras` y avisos revisados en `Licenses`.
+- [Sumas de la revisión R1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/SHA256SUMS-R1.txt). Se conservan las descargas originales para que los enlaces anteriores sigan funcionando.
+
 ## v1.5.2 · 20 de diciembre de 2026
 
 **Edición estable de cierre de la serie 1.x para SummerCart64.** Reúne las mejoras de las betas 1.5.0 y muestra la versión estable en la primera línea de créditos.
@@ -23,7 +30,7 @@
 ### Distribución
 
 - Se ha recompilado el menú como **v1.5.2 ESTABLE**. La compilación conserva los recursos de la beta.4.
-- El ZIP FULL deja a mano solo el menú, el README y este historial. Las capturas actuales y la documentación complementaria están en `docs`, los avisos en `license` y el conversor de Windows, la fuente japonesa y el ejemplo de medios en `Opcional`.
+- El ZIP FULL original del 20 de diciembre dejaba a mano solo el menú, el README y este historial. Las capturas actuales y la documentación complementaria están en `docs`, los avisos en `license` y el conversor de Windows, la fuente japonesa y el ejemplo de medios en `Opcional`.
 
 [Guía de la v1.5.2](GUIA-1.5.2.md) · [Descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2) · [Compilación](ARTWORK.md#reproduce-v152)
 

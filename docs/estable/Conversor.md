@@ -4,9 +4,11 @@
 
 Puedes reproducir MP3 directamente. Usa este conversor si quieres preparar archivos WAV64 a partir de tus MP3 o WAV.
 
+En el [ZIP FULL R1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip) encontrarás la utilidad en `Tools/LNR-Music-Converter`. Si has descargado el [conversor independiente](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Conversor-Windows-x64.zip), abre su carpeta `Conversor-Windows`.
+
 ## Cómo convertir música
 
-1. Descomprime `Opcional/Conversor-Windows/` en una ubicación del PC donde puedas escribir. Abre `LNR-Music.exe`. Funciona sin conexión.
+1. Descomprime la carpeta del conversor en una ubicación del PC donde puedas escribir. Abre `LNR-Music.exe`. Funciona sin conexión.
 2. Si prefieres otra carpeta de salida, pulsa **Cambiar destino**. Por defecto se crea `music` junto al programa.
 3. Arrastra las canciones o carpetas a la ventana. También puedes pulsar **Elegir canciones** o **Elegir carpeta**.
 4. Revisa los resultados y pulsa **Abrir destino**. El conversor conserva los originales. Al procesar subcarpetas reúne los resultados y numera los nombres repetidos.

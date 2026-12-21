@@ -23,6 +23,8 @@
 
 Se conservan los textos originales de los avisos. Las rutas que mencionan corresponden al árbol de desarrollo o a la distribución inicial. La tabla recoge las ubicaciones de esta edición.
 
+En la revisión R1, `Licenses/CREDITOS.txt` identifica los archivos del ZIP y enlaza las fuentes completas. Los avisos de libdragon, FatFs, Opus/CELT, libspng, minimp3 y miniz están en `Licenses/Software`. Las tipografías de los PDF, Atkinson Hyperlegible, IBM Plex Sans y DM Mono, tienen sus textos OFL en `Licenses/Fonts`. El origen de imágenes, audio y datos de jugadores se documenta por separado.
+
 ### Componentes de terceros
 
 El menú utiliza [libdragon](https://github.com/DragonMinded/libdragon), [libspng](https://github.com/randy408/libspng), [minimp3](https://github.com/lieff/minimp3) y [miniz](https://github.com/richgel999/miniz). Los efectos de cursor, acción y error proceden de Skyscraper_seven, Liecio y Universfield, respectivamente. El proyecto N64ever añadió efectos sintetizados para la navegación, el arranque y los ajustes.
@@ -35,7 +37,7 @@ El menú utiliza [libdragon](https://github.com/DragonMinded/libdragon), [libspn
 
 La [revisión de la estable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/v1.5.2) conserva las guías anteriores, la documentación original y las instrucciones de compilación. El archivo completo de fuentes incluye las dependencias, el material gráfico y el informe de pruebas. Los menús generados dentro de la guía corresponden a esta versión.
 
-La carpeta `docs/screenshots` reúne las vistas que utiliza la guía. Las imágenes de los menús se han generado en PC con las rutinas y fuentes de la v1.5.2 y datos de ejemplo. Para el arranque y el salvapantallas se conservan las vistas de referencia más recientes incluidas en la distribución original.
+La carpeta `Docs/Screenshots` reúne las vistas que utiliza la guía. Las imágenes de los menús se han generado en PC con las rutinas y fuentes de la v1.5.2 y datos de ejemplo. Para el arranque y el salvapantallas se conservan las vistas de referencia más recientes incluidas en la distribución original.
 
 ## Verificar los archivos
 
@@ -43,12 +45,12 @@ La carpeta `docs/screenshots` reúne las vistas que utiliza la guía. Las imáge
 |---|---|
 | Edición | v1.5.2 estable · SummerCart64 FULL |
 | Identificación en consola | `N64ever-LNR v1.5.2 ESTABLE` |
-| Revisión | `v1.5.2` |
+| Revisión | `v1.5.2` · documentación R1 |
 | Tamaño de sc64menu.n64 | 45.875.200 bytes |
 | SHA-256 de sc64menu.n64 | `0d3d0f0050eb2d407f730069757659591441d8c2dc022a2589ecb08955d2a374` |
 | SHA-256 de LNR-Music.exe | `b27fc57f0bae78a0e435bb983767c50f21af7d48897acc038cbef55e47fbbe0f` |
 
-La etiqueta interna de esta compilación identifica expresamente la edición estable. Usa las [sumas de las descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/SHA256SUMS.txt) antes de descomprimir el paquete. Las sumas internas de `docs/SHA256SUMS.txt` se aplican después de descomprimirlo, desde la carpeta que contiene `sc64menu.n64`.
+La etiqueta interna de esta compilación identifica expresamente la edición estable. Usa las [sumas de las descargas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/SHA256SUMS-R1.txt) antes de descomprimir el paquete. El ZIP R1 lleva la huella `c96c338d0056883dfe1ec4068219fedde34420dbf961443ed44a4fe2d3ac9b62`. Las sumas internas de `Docs/SHA256SUMS.txt` se aplican después de descomprimirlo, desde la carpeta que contiene `sc64menu.n64`.
 
 Para consultar la huella del menú en PowerShell, abre la carpeta descomprimida y ejecuta lo siguiente.
 
@@ -59,10 +61,10 @@ Get-FileHash -Algorithm SHA256 .\sc64menu.n64
 Para comprobar todos los archivos con GNU coreutils, ejecuta desde la misma carpeta el siguiente comando.
 
 ```sh
-sha256sum -c docs/SHA256SUMS.txt
+sha256sum -c Docs/SHA256SUMS.txt
 ```
 
 <a id="english"></a>
 ## English
 
-The complete corresponding source is available in the [full source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-source.tar.gz). This build displays N64ever-LNR v1.5.2 STABLE in English. Replace the menu file even if you have beta.4. Use the release checksums for the downloads and docs/SHA256SUMS.txt for the extracted files.
+The complete corresponding source is available in the [full source archive](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-source.tar.gz). This build displays N64ever-LNR v1.5.2 STABLE in English. Replace the menu file even if you have beta.4. Use the release checksums for the downloads and Docs/SHA256SUMS.txt for the extracted files.

@@ -3,7 +3,11 @@
 **LaNaveRETRO · SummerCart64 FULL · Jumper Pak y Expansion Pak**  
 [English](#english) · [Cambios por versión](docs/estable/CHANGELOG.md) · [Créditos y código fuente](docs/estable/Creditos.md)
 
-**Copia solo `sc64menu.n64` a la raíz de la microSD.** Deja `docs`, `license` y `Opcional` en el ordenador.
+**Copia solo `sc64menu.n64` a la raíz de la microSD.** Deja `Docs`, `Tools`, `Extras` y `Licenses` en el ordenador.
+
+[Descargar FULL Docs R1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip) · [Guía rápida · 8 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Guia-Rapida.pdf) · [Manual de usuario · 52 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Manual-de-Usuario.pdf) · [LEEME en texto](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/LEEME-README.txt)
+
+Si ya usas la edición estable v1.5.2, conserva tu instalación. R1 añade la documentación y mantiene el mismo menú. Para ampliar las capturas abre `Docs/Galeria.html` después de descomprimir el paquete completo.
 
 ## Instalar o actualizar
 
@@ -123,7 +127,7 @@ Si tienes `/ROMS/nes/Demo.nes`, utiliza el nombre completo del archivo sin su ú
 
 Si una imagen no es compatible o falta, se prueban alternativas. Para ahorrar memoria, prepara PNG sin entrelazar o JPEG estándar y evita imágenes enormes. No se reproducen vídeos.
 
-**A** abre la ficha. El menú busca `gamelist.xml` en la carpeta de la ROM y muestra los datos disponibles. Revisa el emulador indicado y pulsa **A o START** para iniciarlo, o B para volver. La distribución incluye [un ejemplo sin juegos](docs/Ejemplo/LEEME.txt) con imágenes, estructura de directorios y XML. Usa una carpeta de prueba en la tarjeta para conservar tus datos existentes. Cada sistema requiere su emulador compatible y tus propias ROMs.
+**A** abre la ficha. El menú busca `gamelist.xml` en la carpeta de la ROM y muestra los datos disponibles. Revisa el emulador indicado y pulsa **A o START** para iniciarlo, o B para volver. La distribución incluye [un ejemplo sin juegos](docs/Ejemplo/LEEME.txt) con imágenes, estructura de directorios y XML. En el ZIP R1 está en `Extras/Ejemplo-EmulationStation`. Usa una carpeta de prueba en la tarjeta para conservar tus datos existentes. Cada sistema requiere su emulador compatible y tus propias ROMs.
 
 <a id="coleccion"></a>
 ## Colección y perfiles
@@ -236,7 +240,7 @@ En la galería se muestra el título con la región aparte. Los nombres largos e
 <a id="japones"></a>
 ### Fuente opcional para nombres japoneses
 
-Con la consola apagada, guarda la copia que tengas de `/menu/custom.font64`. Copia `Opcional/Classic-JP.font64` del ZIP a la carpeta `menu` de la microSD y renombra la copia como `custom.font64`. Esta fuente tiene prioridad sobre las internas y consume más memoria. Se recomienda Expansion Pak. Para volver a las fuentes internas, retira la copia personalizada con la consola apagada.
+Con la consola apagada, guarda la copia que tengas de `/menu/custom.font64`. Copia `Extras/Fuentes-Japonesas/Classic-JP.font64` del ZIP a la carpeta `menu` de la microSD y renombra la copia como `custom.font64`. Esta fuente tiene prioridad sobre las internas y consume más memoria. Se recomienda Expansion Pak. Para volver a las fuentes internas, retira la copia personalizada con la consola apagada.
 
 <a id="musica"></a>
 ## Música y vibración

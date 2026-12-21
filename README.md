@@ -4,7 +4,9 @@
 
 # N64ever-LNR · LaNaveRETRO para SummerCart64
 
-**[⬇ Descargar FULL v1.5.2 estable](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Conversor-Windows-x64.zip) · [Guía de uso](GUIA-1.5.2.md) · [Novedades](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2) · [English](#english)
+**[⬇ Descargar v1.5.2 estable · FULL con manuales](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Conversor-Windows-x64.zip) · [Guía de uso](GUIA-1.5.2.md) · [Novedades](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2) · [English](#english)
+
+[Guía rápida · 8 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Guia-Rapida.pdf) · [Manual de usuario · 52 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Manual-de-Usuario.pdf) · [LEEME en texto](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/LEEME-README.txt)
 
 ¿Os acordáis de cuando ibais al videoclub y os tirabais media tarde mirando cajas? Pues eso quería para mi Nintendo 64. Encender la consola y elegir juego viendo las carátulas en la tele de tubo.
 
@@ -57,12 +59,16 @@ Así empezó **N64ever-LNR**. Quería arreglar aquello, poder usar la FULL en un
 
 ## Del ZIP a vuestra primera partida
 
-1. Descargad el **[ZIP FULL para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64.zip)**. Apagad la consola y haced una copia del menú anterior, la carpeta `menu` y las partidas.
+El paquete **FULL Docs R1** incluye las dos guías y una galería con 80 capturas. Si ya tenéis la v1.5.2 estable, podéis consultar la documentación sin tocar la microSD.
+
+1. Descargad el **[ZIP FULL para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip)**. Apagad la consola y haced una copia del menú anterior, la carpeta `menu` y las partidas.
 2. Descomprimidlo en el ordenador y copiad **solo `sc64menu.n64` a la raíz de la microSD**. Conservad vuestra carpeta `menu`. Las imágenes y las dos canciones ya van dentro.
 3. Encended la consola y pulsad un botón para salir de la presentación. En la bienvenida, **A** cambia el idioma y **Z** abre el explorador. Entrad en la carpeta con **A**, mantened **B** sobre un juego y volved a Favoritos con **START**.
 4. Si tenéis toda la colección en una carpeta, seleccionadla en el explorador y pulsad **Z → Fijar Biblioteca (Nueva Galería)**. ¡Ya podéis recorrerla con **L** y **R** sin añadir los juegos de uno en uno!
 
 En **Ajustes → Sistema y créditos → Información y créditos** veréis **N64ever-LNR v1.5.2 ESTABLE**. Aunque tengáis la última beta, sustituid el archivo para instalar la edición definitiva de la serie 1.x.
+
+Abriendo `Docs/Galeria.html` en el ordenador podéis ampliar las capturas sin conexión. El conversor está en `Tools`, la fuente japonesa y el ejemplo de medios en `Extras` y los créditos en `Licenses`.
 
 LNR guarda sus preferencias en `/menu/config-lnr.ini`. Si todavía no existe, importa las opciones compatibles del antiguo `config.ini` y lo deja intacto. Los favoritos, el historial y las bibliotecas mantienen sus rutas.
 
@@ -364,7 +370,9 @@ Solo para ordenar alfabéticamente los favoritos se reservaba espacio para **una
 
 ## English
 
-**[Download the FULL menu](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64.zip)** · [Windows x64 music converter](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Conversor-Windows-x64.zip) · [Installation and controls](GUIA-1.5.2.md#english) · [Latest release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2)
+**[Download FULL Docs R1](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip)** · [Windows x64 music converter](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Conversor-Windows-x64.zip) · [Installation and controls](GUIA-1.5.2.md#english) · [Latest release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2)
+
+[Quick guide](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Guia-Rapida.pdf) · [User manual](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Manual-de-Usuario.pdf) · [Bilingual README](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/LEEME-README.txt). The Spanish PDFs and the offline gallery are included. Existing v1.5.2 stable installations need no update.
 
 I wanted choosing a game on my Nintendo 64 to feel like browsing a shelf of game boxes. The two pictures at the top show GoldenEye selected in both menus. They are PC recreations of the original N64FlashcartMenu file browser and the LNR gallery. N64ever introduced the cover grid, libraries and game information. I started the LaNaveRETRO fork after running into memory crashes, repeated SD reads and long waits when scrolling back to covers I had just seen.
 
@@ -381,7 +389,9 @@ I wanted choosing a game on my Nintendo 64 to feel like browsing a shelf of game
 ## Código, versiones y créditos / Source and credits
 
 - [Última estable y notas de lanzamiento](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/latest) · [Todas las versiones](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases) · [Historial de cambios](CHANGELOG.md)
-- [Fuentes completas / Full source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-source.tar.gz) · [SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/SHA256SUMS.txt) · [Compilación y procedencia del arte](ARTWORK.md) · [GitHub Actions](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/release-n64ever-stable.yml)
+- [Fuentes completas / Full source](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-source.tar.gz) · [SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/SHA256SUMS-R1.txt) · [Compilación y procedencia del arte](ARTWORK.md) · [GitHub Actions](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/actions/workflows/release-n64ever-stable.yml)
+
+[Preparación de las descargas y manuales](tools/distribucion/LEEME.txt) · [Criterios de presentación](tools/distribucion/ESTANDAR.txt)
 
 Para compilar, usad el paquete **`-source.tar.gz`** de la publicación. Incluye las imágenes y dependencias que faltan en los archivos automáticos de GitHub. / Use the named source archive for the complete artwork and pinned dependencies.
 
