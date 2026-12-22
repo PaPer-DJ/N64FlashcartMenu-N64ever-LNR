@@ -38,7 +38,8 @@ unsigned bgm_heap_bytes(void) { return 7408; }
 static bool fonts_is_custom(void){return false;}
 static bool fonts_is_classic(void){return classic;}
 static bool fonts_select(bool v){classic=v;return true;}
-static int get_memory_size(void){return 8<<20;}
+static int ram_mib=8;
+static int get_memory_size(void){return ram_mib<<20;}
 static int library_count(void){return 1;}
 unsigned sound_art_waits(void){return 9;}
 unsigned sound_max_gap(void){return 15;}
@@ -62,6 +63,17 @@ static int rom_config_override_image_view(path_t *p,int i,int v){assert(i>=0&&i<
 static int rom_config_override_presents_as(path_t *p,rom_info_t *info,int v){(void)info;p->region=v;return ROM_OK;}
 static void rom_config_get_art(path_t *p,int8_t *art,int8_t *region){memcpy(art,p->art,3);*region=p->region;}
 struct {bool fav,empty_library,missing_folder; char library[64];} grid_hub;
+#include "sharp_labels.h"
+static int fake_mode=SHARP_INHERIT,fake_slot=8;
+static int rom_sharp_save(path_t *p,int slot,int mode) {
+    assert(p && slot==fake_slot && ram_mib==8);
+    if(save_failure) return -1;
+    fake_mode=mode; return ROM_OK;
+}
+static int rom_sharp_read(path_t *p,int8_t *mode) {
+    assert(p); *mode=fake_mode;
+    return ram_mib==4?SHARP_4M:fake_slot;
+}
 #include "panel.inc"
 
 static hub_t sd_hub;
@@ -108,6 +120,18 @@ int main(void) {
     m.settings.image_view_grid=GRID_IMAGE_BOX_3D;
     hub_begin(&h,false,"A^$£\nB",NULL,"NGEE");
     assert(!strpbrk(h.title,"^$\n") && count()==5 && HIT(settings)==HC_PLAY);
+    HIT(go_up);HIT(enter);
+    assert(h.page==H_OPTIONS && h.sharpness==SHARP_INHERIT && h.sharp_profile==8);
+    h.row[H_OPTIONS]=4; HIT(go_right); assert(fake_mode==SHARP_ORIGINAL);
+    HIT(go_right); assert(fake_mode==SHARP_ENHANCED);
+    HIT(enter); assert(fake_mode==SHARP_MAXIMUM);
+    save_failure=true; HIT(enter);assert(h.sharpness==SHARP_MAXIMUM && h.error[0]);
+    save_failure=false;HIT(enter);assert(fake_mode==SHARP_INHERIT);
+    HIT(back);fake_slot=SHARP_MISSING;HIT(enter);HIT(go_right);
+    assert(h.page==H_OPTIONS && fake_mode==SHARP_INHERIT && !rows.items[4].key);
+    HIT(back);ram_mib=4;HIT(enter);assert(h.sharp_profile==SHARP_4M && !rows.items[3].key);
+    HIT(back);ram_mib=8;fake_slot=8;h.row[H_GAME]=0;
+    puts("Game settings: profile, manual override, inherited defaults, failed write, unknown ROM and 4 MiB OK.");
     HIT(go_down);assert(HIT(enter)==HC_INSPECT);
     HIT(tab_next);assert(h.page==H_COLLECTION && count()==8);
     HIT(tab_next);assert(h.page==H_SETTINGS && count()==7);
@@ -150,7 +174,15 @@ int main(void) {
     HIT(go_left);HIT(go_up);HIT(enter);assert(h.page==H_LANG);
     HIT(enter);assert(ui_spanish);
     HIT(go_down);HIT(enter);assert(classic);
-    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==7);
+    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==8);
+    h.row[H_DISPLAY]=7;
+    HIT(go_right); assert(m.settings.game_sharpness==SHARP_ENHANCED);
+    HIT(enter); assert(m.settings.game_sharpness==SHARP_MAXIMUM);
+    ram_mib=4;
+    HIT(enter);assert(m.settings.game_sharpness==SHARP_MAXIMUM && !rows.items[7].key);
+    ram_mib=8;
+    HIT(go_right);assert(!m.settings.game_sharpness);
+    h.row[H_DISPLAY]=0;
     m.settings.margin_x=16; m.settings.margin_y=12;
     for(int i=1;i<=4;i++) { HIT(go_right); assert(m.settings.theme==i%4); }
     HIT(go_left);assert(m.settings.theme==THEME_RETROWAVE);
@@ -238,7 +270,7 @@ int main(void) {
     region=TV_NTSC;
     m.settings.smooth_interlaced=true;m.settings.force_progressive_scan=false;
     m.settings.offset_x=-7;m.settings.offset_y=4;
-    assert(count()==7);
+    assert(count()==8);
     for(int k=0;k<rows.count;k++) assert(rows.items[k].icon);
     assert(strstr(rows.items[5].value,"480i Suavizado"));
     h.row[H_DISPLAY]=6;HIT(enter);assert(h.page==H_PROFILES);

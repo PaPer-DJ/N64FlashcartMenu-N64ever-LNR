@@ -113,7 +113,7 @@ static void capture(char **argv){
     for (unsigned j=0;j<sizeof(limits)/sizeof(limits[0]);j++)
         if (!strcmp(limits[j].code,argv[5])) cap=limits[j].cap;
     char file[128];
-    snprintf(file,sizeof(file),"%s (USA).z64",!strcmp(argv[5],"NCFE")?"Clay Fighter 63 1-3":game_db[id].title);
+    snprintf(file,sizeof(file),"%s (%s).z64",!strcmp(argv[5],"NCFE")?"Clay Fighter 63 1-3":game_db[id].title,market_code(argv[5][3]));
     inspect_pak_row(paks,44,383,552,cap);
     inspect_file_row(44,407,552,file,id);
     const char *desc=UI(game_db[id].description,catalog_es[id].description);

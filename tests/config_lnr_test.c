@@ -29,6 +29,12 @@ int main(void) {
     settings_init(name); settings_load(&s);
     assert(!settings_write_failed() && file_exists(name) && !file_exists(tmp));
     assert(s.show_file_size && s.bgm_enabled && ui_spanish && s.theme==3 && !s.first_run && s.margin_x==22);
+    assert(s.game_sharpness==SHARP_ORIGINAL);
+    for(int i=0;i<4;i++){
+        s.game_sharpness=i;
+        settings_save(&s);settings_load(&s);
+        assert(s.game_sharpness==(i<3?i:0));
+    }
     assert(s.emu_art==1 && !s.video_presets[0] && !s.shortcuts[5]);
     s.emu_art=2;s.video_presets[2]=233346612;s.shortcuts[5]=strdup("/roms/NES & homebrew");
     settings_save(&s);settings_load(&s);

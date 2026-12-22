@@ -96,7 +96,7 @@ bool file_allocate(char *path, size_t size);
  * @param value The value to fill the file with (byte).
  * @return true if the file was successfully filled, false otherwise.
  */
-bool file_fill(char *path, uint8_t value);
+bool file_fill(char *path, uint8_t value, void (*progress)(float));
 
 /**
  * @brief Check if a file has one of the specified extensions.

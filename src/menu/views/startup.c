@@ -1,4 +1,6 @@
 #include "utils/fs.h"
+#include <libcart/cart.h>
+#include "flashcart/sc64/diagnostics.h"
 #include "views.h"
 
 
@@ -9,6 +11,12 @@ void view_startup_init (menu_t *menu) {
     if(settings_write_failed()) {
         menu->error_return_mode=MENU_MODE_GAMES_GRID;
         menu_show_error(menu,UI("Check /menu/config-lnr.ini and the SD.\nB: Continue","Revisa /menu/config-lnr.ini y la SD.\nB: Continuar"));
+        return;
+    }
+    if(cart_type==CART_SC && sc64_low_supply(flashcart_get_firmware_version())) {
+        menu->error_return_mode=MENU_MODE_GAMES_GRID;
+        menu_show_error(menu,UI("Low supply voltage on SummerCart64\nBelow 3.0 V on two readings.\nCheck the power supply before saving.\nB: Back to menu",
+            "Tensión baja en SummerCart64\nDos lecturas por debajo de 3,0 V.\nRevisa la alimentación antes de guardar.\nB: Volver al menú"));
         return;
     }
     /* ROM boot (userland power-on convenience). Hold START at power-on to DISABLE it -- the

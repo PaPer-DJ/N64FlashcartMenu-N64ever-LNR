@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hub.h"
+#include "../sharp_labels.h"
 #include "../ui_components/shelf.h"
 /* Cold, modal UI only. Keep the resident text budget down on a 4 MiB N64. */
 #if defined(__GNUC__) && defined(__mips__)
@@ -22,7 +23,7 @@ typedef enum {
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST,
-    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR
+    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR, K_SHARP, K_GAME_SHARP
 } key_t_lnr;
 typedef struct {
     const char *name, *value, *help;
@@ -201,6 +202,11 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         GO(H_VIDEO,UI("Video output","Salida de vídeo"),a->scratch[1],
            UI("Test the menu signal for five seconds.","Prueba la señal del menú durante cinco segundos."),4);
         GO(H_PROFILES,UI("Video profiles","Perfiles de imagen"),NULL,UI("Save signal, margins and position.","Guarda la señal, los márgenes y la posición."),5);
+        {
+            int id=get_memory_size()>=(8<<20)?0:SHARP_4M;
+            ADD(UI("Game sharpness","Nitidez en juegos"),sharp_label(id,s->game_sharpness),
+                sharp_hint(id,s->game_sharpness),0,0,id<0?0:K_SHARP,4);
+        }
         a->items[0].icon=13; a->items[1].icon=6;
         a->items[2].icon=3; a->items[3].icon=8;
         break;
@@ -230,6 +236,8 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
             CMD(HC_TV,UI("TV region","Región de TV"),UI("Select the video mode for this game.","Elige el modo de vídeo del juego."),10);
             if(get_memory_size()>=(8<<20))
                 CMD(HC_CHEATS,UI("Datel cheats","Trucos Datel"),UI("Set cheats for this game.","Activa o desactiva los trucos para este juego."),10);
+            ADD(UI("Game sharpness","Nitidez del juego"),sharp_label(h->sharp_profile,h->sharpness),
+                sharp_hint(h->sharp_profile,h->sharpness),0,0,h->sharp_profile<0?0:K_GAME_SHARP,4);
             CMD(HC_ROM,UI("More settings and ROM info","Más ajustes y datos de la ROM"),UI("Accessories, CIC and advanced options.","Accesorios, CIC y opciones avanzadas."),10);
         }
         break;
@@ -463,6 +471,24 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     hub_cmd_t result=HC_NONE;
     if(local && !target) return HC_NONE;
     switch(k) {
+    case K_SHARP: {
+        if(get_memory_size()<(8<<20)) return HC_NONE;
+        uint8_t old=s->game_sharpness;
+        s->game_sharpness=sharp_cycle(old,d,false);
+        settings_save(s);
+        if(settings_write_failed()) {
+            s->game_sharpness=old;
+            hub_literal(h->error,sizeof(h->error),UI("Save failed","No se pudo guardar"));
+        }
+        return HC_NONE;
+    }
+    case K_GAME_SHARP: {
+        if(h->sharp_profile<0 || !target || get_memory_size()<(8<<20)) return HC_NONE;
+        int next=sharp_cycle(h->sharpness,d,true);
+        if(rom_sharp_save(target,h->sharp_profile,next)==ROM_OK) h->sharpness=next;
+        else hub_literal(h->error,sizeof(h->error),UI("Save failed","No se pudo guardar"));
+        return HC_NONE;
+    }
     case K_THEME: s->theme=(s->theme+THEME_COUNT+d)%THEME_COUNT; break;
     case K_HARDWARE: s->show_hardware=!s->show_hardware; break;
     case K_AUDIO_ICON: s->show_audio=!s->show_audio; break;
@@ -773,7 +799,10 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
         sound_play_effect(SFX_ENTER);
         return HC_NONE;
     }
-    if(cmd==HC_MORE) { h->page=H_OPTIONS; sound_play_effect(SFX_ENTER); return HC_NONE; }
+    if(cmd==HC_MORE) {
+        h->sharp_profile=h->disk?SHARP_MISSING:rom_sharp_read(target,&h->sharpness);
+        h->page=H_OPTIONS; sound_play_effect(SFX_ENTER); return HC_NONE;
+    }
     if(cmd==HC_LOOK) {
         if(!target) { sound_play_effect(SFX_ERROR); return HC_NONE; }
         rom_config_get_art(target,h->art,&h->region);

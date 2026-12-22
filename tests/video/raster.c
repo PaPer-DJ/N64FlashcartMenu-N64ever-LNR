@@ -68,6 +68,7 @@ static struct {bool loading;surface_t *image;} image_slot,*load_boxart=&image_sl
 #define rdpq_fill_rectangle(a,b,c,d) fill(a,b,c,d,ink)
 #define ui_components_rainbow_color rainbow_color
 #define ui_components_border_draw(a,b,c,d) dialog_glow_layer(a,b,c,d,1,160,196)
+static bool creating_save;
 #include "load152.inc"
 static void walkthrough(void){
     ui_spanish=true;

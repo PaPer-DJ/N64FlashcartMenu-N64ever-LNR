@@ -17,6 +17,7 @@
 #include "../flashcart_utils.h"
 #include "sc64_ll.h"
 #include "sc64.h"
+#include "diagnostics.h"
 
 #define SRAM_FLASHRAM_ADDRESS       (0x08000000)
 #define ROM_ADDRESS                 (0x10000000)
@@ -248,9 +249,9 @@ static bool disk_load_sector_table (char *path, uint32_t *sector_table_offset, u
  * @return flashcart_firmware_version_t The firmware version.
  */
 static flashcart_firmware_version_t sc64_get_firmware_version (void) {
-    flashcart_firmware_version_t version_info;
-
-    sc64_ll_get_version(&version_info.major, &version_info.minor, &version_info.revision);
+    flashcart_firmware_version_t version_info={0};
+    if(sc64_ll_get_version(&version_info.major, &version_info.minor, &version_info.revision)!=SC64_OK)
+        return (flashcart_firmware_version_t){0};
 
     return version_info;
 }
@@ -452,6 +453,10 @@ static flashcart_err_t sc64_load_file (char *file_path, uint32_t rom_offset, uin
 
     fatfs_fix_file_size(&fil);
 
+    if(file_offset>=f_size(&fil) || rom_offset>=MiB(64)) {
+        f_close(&fil);
+        return FLASHCART_ERR_ARGS;
+    }
     size_t file_size = f_size(&fil) - file_offset;
 
     if (file_size > (MiB(64) - rom_offset)) {
@@ -571,21 +576,21 @@ static flashcart_err_t sc64_load_64dd_ipl (char *ipl_path, flashcart_progress_ca
     return FLASHCART_OK;
 }
 
-static flashcart_err_t sc64_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters) {
+static flashcart_err_t sc64_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count) {
     sc64_disk_mapping_t mapping;
     uint32_t mapping_offset = DISK_MAPPING_ROM_OFFSET;
     sc64_drive_type_t drive_type = (disk_parameters->development_drive ? DRIVE_TYPE_DEVELOPMENT : DRIVE_TYPE_RETAIL);
 
-    for (mapping.count = 0; mapping.count < 1; mapping.count++) {
-        disk_load_thb_table(disk_parameters++, &mapping.disks[mapping.count].thb_table, &mapping_offset);
-        if (disk_load_sector_table(disk_path++, &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
+    if(swap_disk_count<0 || swap_disk_count>3 || (swap_disk_count && !swap_disk_paths)) return FLASHCART_ERR_ARGS;
+    for(mapping.count=0;mapping.count<=swap_disk_count;mapping.count++) {
+        unsigned i=mapping.count;
+        char *path=i ? swap_disk_paths[i-1] : disk_path;
+        if(!path || disk_parameters[i].disk_type>6) return FLASHCART_ERR_ARGS;
+        disk_load_thb_table(&disk_parameters[i],&mapping.disks[i].thb_table,&mapping_offset);
+        if(disk_load_sector_table(path,&mapping.disks[i].sector_table,&mapping_offset))
             return FLASHCART_ERR_LOAD;
-        }
     }
-
-    if (mapping.count == 0) {
-        return FLASHCART_ERR_ARGS;
-    }
+    if(swap_disk_count && sc64_ll_set_config(CFG_ID_TV_TYPE,TV_TYPE_PASSTHROUGH)!=SC64_OK) return FLASHCART_ERR_INT;
 
     if (sc64_ll_set_disk_mapping(&mapping) != SC64_OK) {
         return FLASHCART_ERR_INT;
@@ -599,7 +604,7 @@ static flashcart_err_t sc64_load_64dd_disk (char *disk_path, flashcart_disk_para
         { CFG_ID_DD_SD_ENABLE, true },
         { CFG_ID_DD_DRIVE_TYPE, drive_type },
         { CFG_ID_DD_DISK_STATE, DISK_STATE_INSERTED },
-        { CFG_ID_BUTTON_MODE, BUTTON_MODE_NONE },
+        { CFG_ID_BUTTON_MODE, swap_disk_count ? BUTTON_MODE_DD_DISK_SWAP : BUTTON_MODE_NONE },
     };
 
     for (unsigned int i = 0; i < sizeof(config) / sizeof(config[0]); i++) {
@@ -611,63 +616,8 @@ static flashcart_err_t sc64_load_64dd_disk (char *disk_path, flashcart_disk_para
     return FLASHCART_OK;
 }
 
-static flashcart_err_t sc64_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count) {
-    sc64_disk_mapping_t mapping;
-    uint32_t mapping_offset = DISK_MAPPING_ROM_OFFSET;
-    sc64_drive_type_t drive_type = (disk_parameters->development_drive ? DRIVE_TYPE_DEVELOPMENT : DRIVE_TYPE_RETAIL);
-
-    // Load primary disk
-    mapping.count = 0;
-
-    disk_load_thb_table(disk_parameters, &mapping.disks[mapping.count].thb_table, &mapping_offset);
-
-    if (disk_load_sector_table(disk_path, &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
-        return FLASHCART_ERR_LOAD;
-    }
-    mapping.count++;
-
-    // Load swap disks from passed parameters
-    for (int i = 0; i < swap_disk_count; i++) {
-        if (mapping.count >= 4) {
-            break;
-        }
-        if (swap_disk_paths[i] != NULL) {
-            // Use same disk parameters for swap disks (same physical disk type)
-            disk_load_thb_table(disk_parameters, &mapping.disks[mapping.count].thb_table, &mapping_offset);
-
-            if (disk_load_sector_table(swap_disk_paths[i], &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
-                return FLASHCART_ERR_LOAD;
-            }
-            mapping.count++;
-        }
-    }
-
-    if (mapping.count == 0) {
-        return FLASHCART_ERR_ARGS;
-    }
-
-    if (sc64_ll_set_disk_mapping(&mapping) != SC64_OK) {
-        return FLASHCART_ERR_INT;
-    }
-
-    const struct {
-        sc64_cfg_id_t id;
-        uint32_t value;
-    } config[] = {
-        { CFG_ID_DD_MODE, DD_MODE_FULL },
-        { CFG_ID_DD_SD_ENABLE, true },
-        { CFG_ID_DD_DRIVE_TYPE, drive_type },
-        { CFG_ID_DD_DISK_STATE, DISK_STATE_INSERTED },
-        { CFG_ID_BUTTON_MODE, BUTTON_MODE_DD_DISK_SWAP },
-    };
-
-    for (unsigned int i = 0; i < sizeof(config) / sizeof(config[0]); i++) {
-        if (sc64_ll_set_config(config[i].id, config[i].value) != SC64_OK) {
-            return FLASHCART_ERR_INT;
-        }
-    }
-
-    return FLASHCART_OK;
+static flashcart_err_t sc64_load_64dd_disk(char *path,flashcart_disk_parameters_t *parameters) {
+    return sc64_load_64dd_disks(path,parameters,NULL,0);
 }
 
 static flashcart_err_t sc64_set_save_type (flashcart_save_type_t save_type) {
@@ -764,4 +714,18 @@ static flashcart_t flashcart_sc64 = {
 
 flashcart_t *sc64_get_flashcart (void) {
     return &flashcart_sc64;
+}
+
+bool sc64_sensors(flashcart_firmware_version_t v, uint16_t *mv, int16_t *tc) {
+    uint32_t data=0;
+    if(!sc64_sensors_supported(v) ||
+       sc64_ll_get_diagnostic(DIAGNOSTIC_ID_VOLTAGE_TEMPERATURE,&data)!=SC64_OK) return false;
+    *mv=(uint16_t)(data>>16);
+    *tc=(int16_t)data;
+    return *mv!=0 && *mv!=UINT16_MAX;
+}
+
+int sc64_button_state(void) {
+    uint32_t state;
+    return sc64_ll_get_config(CFG_ID_BUTTON_STATE,&state)==SC64_OK ? (state!=0) : -1;
 }

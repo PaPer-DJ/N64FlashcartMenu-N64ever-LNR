@@ -1,3 +1,4 @@
+#include "utils/fs.h"
 #include "menu/ui_language.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -26,7 +27,13 @@ static bool restore_controller_pak_note(int controller) {
 
     static cpakfs_stats_t cpakfs_stats; //to monitor free space
 
-    extract_title_from_absolute_path(cpak_note_path, title, sizeof title);
+    char escaped[sizeof(title)];
+    extract_title_from_absolute_path(cpak_note_path,escaped,sizeof escaped);
+    cpakfs_decode_fat_filename(title,escaped,sizeof title);
+    if(!title[0] || strlen(title)>61 || !strcmp(title,".") || !strcmp(title,"..")) {
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Invalid note name","Nombre de nota no válido"));
+        return false;
+    }
 
     unmount_all_cpakfs();
 
@@ -37,7 +44,11 @@ static bool restore_controller_pak_note(int controller) {
             return false;
     }
     
-    cpakfs_get_stats(controller, &cpakfs_stats );
+    if(cpakfs_get_stats(controller,&cpakfs_stats)<0) {
+        cpakfs_unmount(controller);
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Cannot read free blocks","No se pudieron leer los bloques libres"));
+        return false;
+    }
 
     //checking free space in the CPAK:
     int free_blocks = cpakfs_stats.pages.total - cpakfs_stats.pages.used;
@@ -61,7 +72,14 @@ static bool restore_controller_pak_note(int controller) {
         return false;
     }
 
-    int size = get_block_size_from_fs_path(cpak_note_path);
+    int64_t bytes=file_get_size(cpak_note_path);
+    if(bytes<=0 || bytes>1024*1024) {
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Invalid note or insufficient space","Nota no válida o espacio insuficiente"));
+        fclose(fSource);
+        cpakfs_unmount(controller);
+        return false;
+    }
+    int size=(int)((bytes+255)/256);
     //debugf("Size in blocks: %d\n", size);
 
     if (size > free_blocks) {
@@ -107,7 +125,7 @@ static bool restore_controller_pak_note(int controller) {
         return false;
     }
 
-    surface_t *d = display_try_get();
+    surface_t *d = display_get();
     rdpq_attach(d, NULL);
     
     ui_components_layout_draw();
@@ -115,10 +133,11 @@ static bool restore_controller_pak_note(int controller) {
     rdpq_detach_show();
 
     char buffer[4096];
-    size_t bytesRead;
+    size_t bytesRead,restored=0;
 
     while ((bytesRead = fread(buffer, 1, sizeof(buffer), fSource)) > 0) {
         size_t bytesWritten = fwrite(buffer, 1, bytesRead, fDestination);
+        restored+=bytesWritten;
         if (bytesWritten < bytesRead) {
             //debugf("Write error while copying to destination!\n");
             fclose(fSource);
@@ -128,9 +147,13 @@ static bool restore_controller_pak_note(int controller) {
         }
     }
 
+    bool failed=ferror(fSource)!=0 || restored!=bytes;
     fclose(fSource);
-    fclose(fDestination);
-
+    if(fclose(fDestination) || failed) {
+        cpakfs_unmount(controller);
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Incomplete restore","Restauración incompleta"));
+        return false;
+    }
     cpakfs_unmount(controller);
 
     snprintf(failure_message_note, sizeof(failure_message_note), UI("Note restored on controller %d!", "Nota restaurada en el mando %d."), controller + 1);
@@ -218,6 +241,11 @@ void view_controller_pak_note_dump_info_init (menu_t *menu) {
 
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
+    if(strlen(path_get(path))>=sizeof(cpak_note_path)) {
+        path_free(path);
+        menu_show_error(menu,UI("Note path too long","Ruta de la nota demasiado larga"));
+        return;
+    }
     snprintf(cpak_note_path, sizeof(cpak_note_path), "%s", path_get(path));
     start_note_restore = false;
     snprintf(failure_message_note, sizeof(failure_message_note), " ");

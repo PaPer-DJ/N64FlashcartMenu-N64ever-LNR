@@ -10,6 +10,8 @@ typedef struct {
     bool busy;
 } es_view_t;
 void es_begin(const char *directory,const char *rom,int mode,bool card,cover_work_t *work);
+/* Only while Files owns both idle gallery lanes. Never used by a launch card. */
+void es_preview_begin(const char *directory,const char *rom,int mode,cover_work_t *work,int lane);
 const es_view_t *es_step(void);
 void es_cancel(void);
 #endif

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <libdragon.h>
 #include "cart_load.h"
+#include "emu_overrides.h"
 #include "path.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -81,6 +82,7 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return UI("Error occurred during 64DD IPL loading", "Error al cargar el IPL de 64DD");
         case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return UI("Error occurred during 64DD disk loading", "Error al cargar el disco de 64DD");
         case CART_LOAD_ERR_EMU_NOT_FOUND: return UI("Required emulator file was not found", "Falta el archivo del emulador");
+        case CART_LOAD_ERR_EMU_CONFIG: return UI("Check /menu/emulators.ini\nB: Back","Revisa /menu/emulators.ini\nB: Volver");
         case CART_LOAD_ERR_EMU_LOAD_FAIL: return UI("Error occurred during emulator ROM loading", "Error al cargar la ROM del emulador");
         case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return UI("Error occurred during emulated ROM loading", "Error al cargar la ROM emulada");
         case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return UI("Couldn't create saves subdirectory", "No se pudo crear la carpeta de partidas");
@@ -97,7 +99,7 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
+cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress, flashcart_progress_callback_t save_progress) {
     path_t *path = path_clone(menu->load.rom_path);
 
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
@@ -118,7 +120,7 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
         path_push_subdir(path, SAVE_DIRECTORY_NAME);
     }
 
-    menu->flashcart_err = flashcart_load_save(path_get(path), save_type);
+    menu->flashcart_err = flashcart_load_save(path_get(path), save_type, save_progress);
     if (menu->flashcart_err != FLASHCART_OK) {
         path_free(path);
         return CART_LOAD_ERR_SAVE_LOAD_FAIL;
@@ -163,12 +165,18 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
     }
 
     path_t *path = path_init(menu->storage_prefix, DDIPL_LOCATION);
-    flashcart_disk_parameters_t disk_parameters;
-
-    disk_parameters.development_drive = (menu->load.disk_slots.primary.disk_info.region == DISK_REGION_DEVELOPMENT);
-    disk_parameters.disk_type = menu->load.disk_slots.primary.disk_info.disk_type;
-    memcpy(disk_parameters.bad_system_area_lbas, menu->load.disk_slots.primary.disk_info.bad_system_area_lbas, sizeof(disk_parameters.bad_system_area_lbas));
-    memcpy(disk_parameters.defect_tracks, menu->load.disk_slots.primary.disk_info.defect_tracks, sizeof(disk_parameters.defect_tracks));
+    flashcart_disk_parameters_t params[4];
+    char *paths[3];
+    int count=0;
+    for(int i=0;i<4;i++) {
+        disk_slot_entry_t *slot=i ? &menu->load.disk_slots.swap_slot[i-1] : &menu->load.disk_slots.primary;
+        if(!slot->disk_path) break;
+        if(i) paths[count++]=path_get(slot->disk_path);
+        params[i].development_drive=slot->disk_info.region==DISK_REGION_DEVELOPMENT;
+        params[i].disk_type=slot->disk_info.disk_type;
+        memcpy(params[i].bad_system_area_lbas,slot->disk_info.bad_system_area_lbas,sizeof(params[i].bad_system_area_lbas));
+        memcpy(params[i].defect_tracks,slot->disk_info.defect_tracks,sizeof(params[i].defect_tracks));
+    }
 
     switch (menu->load.disk_slots.primary.disk_info.region) {
         case DISK_REGION_DEVELOPMENT:
@@ -195,10 +203,9 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
 
     path_free(path);
 
-    // TODO: Support multi-disk 64DD games and implement rules for disk swapping.
-    // e.g. menu->flashcart_err = flashcart_load_64dd_disks(&menu->load.disk_slots.primary.disk_path, &disk_parameters, menu->load.disk_slot[], swap_disk_count);
-
-    menu->flashcart_err = flashcart_load_64dd_disk(path_get(menu->load.disk_slots.primary.disk_path), &disk_parameters);
+    char *primary=path_get(menu->load.disk_slots.primary.disk_path);
+    menu->flashcart_err=count ? flashcart_load_64dd_disks(primary,params,paths,count)
+                              : flashcart_load_64dd_disk(primary,params);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_DISK_LOAD_FAIL;
     }
@@ -214,42 +221,83 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress, flashcart_progress_callback_t save_progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
 
     flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
 
+    const char *emu_section = NULL;
+    const char *default_rom_filename = NULL;
+
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_NES:
-            path_push(path, "neon64bu.rom");
-             // Tested against Neon 64 v1.2, v0.3 and v2
+            emu_section = "nes";
+            default_rom_filename = "neon64bu.rom";
+            // Tested against Neon 64 v1.2, v0.3 and v2
             save_type = FLASHCART_SAVE_TYPE_SRAM_1MBIT;
             break;
         case CART_LOAD_EMU_TYPE_SNES:
-            path_push(path, "sodium64.z64");
+            emu_section = "snes";
+            default_rom_filename = "sodium64.z64";
             save_type = FLASHCART_SAVE_TYPE_SRAM_256KBIT;
             break;
         case CART_LOAD_EMU_TYPE_GAMEBOY:
-            path_push(path, "gb.v64");
+            emu_section = "gb";
+            default_rom_filename = "gb.v64";
             // TODO: Saves might be less problematic by using the FAKE type.
             save_type = FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
             break;
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
-            path_push(path, "gbc.v64");
+            emu_section = "gbc";
+            default_rom_filename = "gbc.v64";
             // TODO: Saves might be less problematic by using the FAKE type.
             save_type = FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
             break;
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            path_push(path, "smsPlus64.z64");
+            emu_section = "sega8bit";
+            default_rom_filename = "smsPlus64.z64";
             save_type = FLASHCART_SAVE_TYPE_NONE;
             break;
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
-            path_push(path, "Press-F.z64");
+            emu_section = "channelf";
+            default_rom_filename = "Press-F.z64";
+            save_type = FLASHCART_SAVE_TYPE_NONE;
+            break;
+        case CART_LOAD_EMU_TYPE_SINCLAIR_ZXSPECTRUM:
+            emu_section = "zxspectrum";
+            default_rom_filename = "zx-spectrum.z64";
+            save_type = FLASHCART_SAVE_TYPE_NONE;
+            break;
+        case CART_LOAD_EMU_TYPE_MICROSOFT_MSX:
+            emu_section = "msx";
+            default_rom_filename = "msx.z64";
+            save_type = FLASHCART_SAVE_TYPE_NONE;
+            break;
+        case CART_LOAD_EMU_TYPE_DEV:
+            emu_section = "dev";
+            default_rom_filename = "dev_emu.z64";
             save_type = FLASHCART_SAVE_TYPE_NONE;
             break;
     }
+
+    path_t *cfg_path=path_init(menu->storage_prefix,"/menu/emulators.ini");
+    file_presence_t exists=file_presence(path_get(cfg_path));
+    ini_t *cfg=NULL;
+    if(exists==FILE_PRESENCE_PRESENT && file_get_size(path_get(cfg_path))<=8192)
+        cfg=ini_load(path_get(cfg_path));
+    path_free(cfg_path);
+    uint32_t mode=save_type;
+    if(!emu_section || (exists!=FILE_PRESENCE_ABSENT && (!cfg ||
+        !emu_override(cfg,emu_section,&default_rom_filename,&mode,&emulated_rom_offset,__FLASHCART_SAVE_TYPE_END)))) {
+        if(cfg) ini_free(cfg);
+        path_free(path);
+        return CART_LOAD_ERR_EMU_CONFIG;
+    }
+    save_type=(flashcart_save_type_t)mode;
+    path_push(path,(char *)default_rom_filename);
+    if(cfg) ini_free(cfg);
 
     if (!file_exists(path_get(path))) {
         path_free(path);
@@ -290,7 +338,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         path_push_subdir(path, SAVE_DIRECTORY_NAME);
     }
 
-    menu->flashcart_err = flashcart_load_save(path_get(path), save_type);
+    menu->flashcart_err = flashcart_load_save(path_get(path), save_type, save_progress);
     if (menu->flashcart_err != FLASHCART_OK) {
         path_free(path);
         return CART_LOAD_ERR_SAVE_LOAD_FAIL;

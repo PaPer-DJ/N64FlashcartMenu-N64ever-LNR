@@ -107,7 +107,7 @@ static bool set_defect_tracks (uint8_t *buffer, disk_info_t *disk_info) {
     for (int head_zone = 0; head_zone < DISK_ZONES; head_zone++) {
         uint8_t start = ((head_zone == 0) ? 0 : buffer[7 + head_zone]);
         uint8_t end = buffer[7 + head_zone + 1];
-        if ((end - start) > DISK_BAD_TRACKS_PER_ZONE) {
+        if (end < start || (end - start) > DISK_BAD_TRACKS_PER_ZONE) {
             return false;
         }
         int track = 0;

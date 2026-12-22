@@ -12,6 +12,8 @@
 #include <libdragon.h>
 
 #include "mp3_player.h"
+#include "flac_stream.h"
+#include <strings.h>
 #include "sound.h"
 
 #define MINIMP3_IMPLEMENTATION
@@ -83,6 +85,13 @@ static void mp3player_fill_buffer (void) {
 static void decode_one(void) {
     if (p->eof || p->queued == 2) return;
     int slot = (p->head + p->queued) & 1;
+    if(flac_active()) {
+        int n=flac_pcm(p->pcm[slot],PCM_CAP);
+        if(n<=0) { p->eof=true; p->bad=n<0; return; }
+        p->count[slot]=n;
+        ++p->queued;
+        return;
+    }
     for (int attempts = 0; attempts < 8; ++attempts) {
         mp3player_fill_buffer();
         if (ferror(p->f) || p->buffer_left < 4) {
@@ -223,6 +232,18 @@ mp3player_err_t mp3player_load (char *path) {
     if (fstat(fileno(p->f), &st) || st.st_size <= 0 || st.st_size > 0x7fffffff) goto invalid;
     p->file_size = st.st_size;
     mp3player_reset_decoder();
+    const char *ext=strrchr(path,'.');
+    if(ext && !strcasecmp(ext,".flac")) {
+        if(!flac_begin(p->f,&p->info.hz,&p->info.channels,&p->duration)) goto invalid;
+        p->data_start=0;
+        p->wave.channels=p->info.channels;
+        p->wave.frequency=p->info.hz;
+        p->bitrate=p->file_size*8.0f/p->duration;
+        p->loaded=true;
+        decode_one();
+        if(p->queued) return MP3PLAYER_OK;
+        goto invalid;
+    }
     /* Bounded search. Large ID3 cover art is skipped with a seek. */
     for (int probe = 0; probe < 6; ++probe) {
         mp3player_fill_buffer();
@@ -267,6 +288,7 @@ void mp3player_unload (void) {
     if (!p) return;
     mp3player_stop();
     p->loaded = false;
+    flac_end();
     if (p->f) fclose(p->f);
     p->f = NULL;
 }
@@ -319,7 +341,7 @@ mp3player_err_t mp3player_play (void) {
     }
     if (!mp3player_is_playing()) {
         if (mp3player_is_finished()) {
-            if (fseek(p->f, p->data_start, SEEK_SET)) {
+            if (flac_active() ? !flac_move(0,0,true) : fseek(p->f, p->data_start, SEEK_SET)) {
                 return MP3PLAYER_ERR_IO;
             }
             mp3player_reset_decoder();
@@ -378,6 +400,11 @@ void mp3player_mute (bool mute) {
  * @param seconds Number of seconds to seek.
  * @return mp3player_err_t Error code.
  */
+static int pending_pcm(void) {
+    int n=-p->pos;
+    for(int i=0;i<p->queued;i++) n+=p->count[(p->head+i)&1];
+    return n;
+}
 mp3player_err_t mp3player_seek (int seconds) {
     // NOTE: Rough approximation using average bitrate to calculate number of bytes to be skipped.
     //       Good enough but not very accurate for variable bitrate files.
@@ -386,6 +413,11 @@ mp3player_err_t mp3player_seek (int seconds) {
         return MP3PLAYER_ERR_NO_FILE;
     }
 
+    if(flac_active()) {
+        if(!flac_move(seconds,pending_pcm(),false)) return MP3PLAYER_ERR_IO;
+        mp3player_reset_decoder();
+        return MP3PLAYER_OK;
+    }
     long bytes_to_move = (long) ((p->bitrate * seconds) / 8);
     if (bytes_to_move == 0) {
         return MP3PLAYER_OK;
@@ -465,6 +497,7 @@ float mp3player_get_progress (void) {
         return 0.0f;
     }
 
+    if(flac_active()) return flac_fraction(pending_pcm());
     long data_size = p->file_size - p->data_start;
     long data_consumed = ftell(p->f) - p->buffer_left;
     long data_position = (data_consumed > p->data_start) ? (data_consumed - p->data_start) : 0;

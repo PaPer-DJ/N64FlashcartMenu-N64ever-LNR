@@ -42,6 +42,9 @@ typedef struct {
  * @brief Array of Controller Pak mount point strings (e.g., "cpak1:/").
  */
 extern const char * const CPAK_MOUNT_ARRAY[4];
+/* Reversible %HH escapes on FAT. '_' is the timestamp separator. */
+void cpakfs_sanitize_fat_filename(char *dst,const char *src,size_t dst_sz);
+void cpakfs_decode_fat_filename(char *dst,const char *src,size_t dst_sz);
 
 /**
  * @brief Get the block size from a Controller Pak file system path.

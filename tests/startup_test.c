@@ -82,6 +82,10 @@ static void rdpq_text_print(const rdpq_textparms_t *p,int f,int x,int y,const ch
     assert(strstr(s,"Pulsa") && strstr(s,"Press"));
 }
 static void rdpq_detach_show(void){}
+enum { CART_SC=1 };
+static int cart_type;
+static int flashcart_get_firmware_version(void) { return 217; }
+static bool sc64_low_supply(int version) { assert(version==217); return false; }
 #include "startup.inc"
 int main(void) {
     menu_t m={0};

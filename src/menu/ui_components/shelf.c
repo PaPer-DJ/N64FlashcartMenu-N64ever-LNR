@@ -94,16 +94,9 @@ void shelf_label(int x,int y,int w,int align,int style,const char *label) {
     rdpq_text_print(&(rdpq_textparms_t){.style_id=style,.width=w,.align=align,.wrap=WRAP_ELLIPSES},
                     FNT_DEFAULT,x,y+5,label);
 }
+#include "../market.h"
 const char *shelf_region(char c) {
-    switch(c) {
-        case 'J': return "JAP";
-        case 'E': return "USA";
-        case 'P': case 'X': case 'Y': case 'D': case 'F': case 'I': case 'S': return "EUR";
-        case 'U': return "AUS";
-        case 'K': return "KOR";
-        case 'A': return "ALL";
-        default: return "";
-    }
+    return market_code(c);
 }
 void shelf_rate(int x,int y) {
     static char text[14];

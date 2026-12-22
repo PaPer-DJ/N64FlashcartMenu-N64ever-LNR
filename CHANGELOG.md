@@ -1,5 +1,16 @@
 # Changelog — N64ever-LNR
 
+## v2.0.0-beta.2 · 22 de diciembre de 2026
+
+- **Nitidez de los juegos con Expansion Pak.** Prueba Original, Mejorada y Máxima desde Pantalla y tema o desde las opciones de cada juego. Hay 112 perfiles experimentales para ediciones concretas. Comprueba tu copia sin conexión con Docs/Vistas.html. Los trucos manuales tienen prioridad. El ajuste es independiente de 480i Suavizado.
+- **Fichas y arranque.** La región se muestra como USA, EUR, JAP y otras abreviaturas según la ROM. Se mantiene la fecha de su edición. Hay aviso de Expansion Pak obligatorio también con START, correcciones de vídeo al arrancar, Datel, CIC 5101 y una opción avanzada de limpieza de RDRAM.
+- **Controller Pak y partidas.** Lectura de capacidad, nombres recuperables al restaurar notas, progreso al crear partidas y protección de la copia .bak.
+- **Explorador.** Mejoras de decodificación de PNG y JPEG. Algunas carátulas grandes siguen tardando al cargarse desde la tarjeta. Se incluyen dos imágenes de prueba. El reproductor de Archivos lee etiquetas ID3 y permite probar FLAC. La música de fondo sigue usando MP3 y WAV64.
+- **Opciones experimentales.** Configuración de emuladores con /menu/emulators.ini y detección de extensiones de MSX y ZX Spectrum con emulador externo. Intercambio de discos 64DD solo con N64 NTSC, 8 MB, discos compatibles y lista .swap explícita. Usa duplicados de los discos.
+
+[Instalación, requisitos y descargas](RELEASE-NOTES.md)
+
+
 ## v1.5.2 · Revisión documental R1 · 21 de diciembre de 2026
 
 - [Paquete FULL organizado](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip) con el mismo `sc64menu.n64` de la v1.5.2 estable. Quien tenga esa versión puede dejar la microSD como está.

@@ -169,7 +169,7 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
  * @param save_type The type of save.
  * @return flashcart_err_t Error code.
  */
-flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type);
+flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type, flashcart_progress_callback_t *save_progress);
 
 /**
  * @brief Load the 64DD IPL (BIOS) onto the flashcart.
@@ -198,6 +198,7 @@ flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parame
  * @param swap_disk_count Number of swap disks.
  * @return flashcart_err_t Error code.
  */
+/* disk_parameters contains one entry per disk, primary then swap disks. */
 flashcart_err_t flashcart_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count);
 
 /**

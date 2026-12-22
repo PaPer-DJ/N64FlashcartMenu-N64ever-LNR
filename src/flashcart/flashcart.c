@@ -280,7 +280,7 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
  * @param save_type The save type.
  * @return flashcart_err_t Error code.
  */
-flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type) {
+flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type, flashcart_progress_callback_t *save_progress) {
     flashcart_err_t err;
 
     if (save_type >= __FLASHCART_SAVE_TYPE_END) {
@@ -295,22 +295,28 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
         return FLASHCART_OK;
     }
 
-    /* (Re)create the save file when it's missing OR the wrong size for this save
-       type. A wrong-sized .sav can't be loaded by the cart anyway (it expects
-       exactly SAVE_SIZE), so this only ever replaces an already-unloadable save —
-       e.g. a stale file left by an earlier/different save-type detection, which
-       otherwise hard-failed the launch (the Majora's Mask FlashRAM case). */
-    if (!file_exists(save_path) || (file_get_size(save_path) != SAVE_SIZE[save_type])) {
-        debugf("[SAVE] (re)creating %s: have %lu bytes, need %u\n",
-               save_path, (unsigned long)file_get_size(save_path), (unsigned)SAVE_SIZE[save_type]);
-        if (file_allocate(save_path, SAVE_SIZE[save_type])) {
-            debugf("[SAVE] file_allocate failed\n");
+    /* Never overwrite a save when an emulator override changes its size.
+     * Keep an incompatible previous file as .sav.bak, never replace that backup.
+     * Fail closed on SD errors. Notify the UI only on actual creation. */
+    file_presence_t exists=file_presence(save_path);
+    if(exists==FILE_PRESENCE_UNKNOWN) return FLASHCART_ERR_LOAD;
+    int64_t old_size=exists==FILE_PRESENCE_PRESENT ? file_get_size(save_path) : 0;
+    if(old_size<0) return FLASHCART_ERR_LOAD;
+    if(old_size!=SAVE_SIZE[save_type]) {
+        char backup[512];
+        if(exists==FILE_PRESENCE_PRESENT) {
+            int n=snprintf(backup,sizeof(backup),"%s.bak",save_path);
+            if(n<0 || (size_t)n>=sizeof(backup) || file_presence(backup)!=FILE_PRESENCE_ABSENT ||
+               rename(save_path,backup)!=0) return FLASHCART_ERR_LOAD;
+        }
+        if(save_progress) save_progress(0);
+        if(file_allocate(save_path,SAVE_SIZE[save_type]) || file_fill(save_path,0xFF,save_progress) ||
+           file_get_size(save_path)!=SAVE_SIZE[save_type]) {
+            remove(save_path);
+            if(exists==FILE_PRESENCE_PRESENT) rename(backup,save_path);
             return FLASHCART_ERR_LOAD;
         }
-        if (file_fill(save_path, 0xFF)) {
-            debugf("[SAVE] file_fill failed\n");
-            return FLASHCART_ERR_LOAD;
-        }
+        if(save_progress) save_progress(1);
     }
 
     if (file_get_size(save_path) != SAVE_SIZE[save_type]) {

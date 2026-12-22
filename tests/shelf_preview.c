@@ -146,6 +146,7 @@ static void host_clock_run(const rdpq_paragraph_t *p,int x,int y) {
     host_paragraph(p,x,y);
 }
 #define rdpq_paragraph_render host_clock_run
+#include "market.h"
 #include "shelf.inc"
 #undef rdpq_paragraph_render
 #define rdpq_paragraph_render host_paragraph

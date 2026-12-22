@@ -194,6 +194,7 @@ void settings_load (settings_t *settings) {
     settings->show_clock=!settings->show_fps && ini_get_bool(ini,"menu","show_clock",true);
     settings->offset_x=crt_limit(ini_get_int(ini,"menu","offset_x",0),-settings->margin_x,settings->margin_x,0);
     settings->offset_y=crt_limit(ini_get_int(ini,"menu","offset_y",0),-settings->margin_y,settings->margin_y,0);
+    settings->game_sharpness=sharp_global(ini_get_int(ini,"menu","game_sharpness",0));
     settings->emu_art=crt_limit(ini_get_int(ini,"menu","emu_art",EMU_ART_FRONT),
                                  EMU_ART_OFF,EMU_ART_COUNT-1,EMU_ART_FRONT);
     for(int i=0;i<3;i++) settings->video_presets[i]=ini_get_int(ini,"profiles",(const char*[]){"crt","lcd","custom"}[i],0);
@@ -293,6 +294,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini,"menu","show_audio",settings->show_audio);
     ini_set_bool(ini,"menu","show_clock",settings->show_clock);
     ini_set_bool(ini,"menu","show_fps",settings->show_fps);
+    ini_set_int(ini,"menu","game_sharpness",sharp_global(settings->game_sharpness));
     ini_set_int(ini,"menu","emu_art",settings->emu_art);
     for(int i=0;i<3;i++) ini_set_int(ini,"profiles",(const char*[]){"crt","lcd","custom"}[i],settings->video_presets[i]);
     for(int i=0;i<6;i++) {

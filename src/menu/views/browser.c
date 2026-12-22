@@ -26,9 +26,9 @@
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
-static const char *emulator_extensions[] = { "nes", "sfc", "smc", "gb", "gbc", "sms", "gg", "sg", "chf", NULL };
+static const char *emulator_extensions[] = { "nes", "sfc", "smc", "gb", "gbc", "sms", "gg", "sg", "chf", "rzx", "mx1", "mx2", "emu", NULL };
 static const char *image_extensions[] = { "png", NULL };
-static const char *music_extensions[] = { "mp3", NULL };
+static const char *music_extensions[] = { "mp3", "flac", NULL };
 static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", NULL };
 static const char *save_extensions[] = { "sav", "eep", "sra", "srm", "fla", NULL };
 static const char *text_extensions[] = { "txt", "ini", "yml", "yaml", NULL };
@@ -1378,11 +1378,13 @@ static void fmt_size_compact(int64_t b, char *out, size_t n) {
     else                            snprintf(out, n, "%lldB", (long long)b);
 }
 
-/* One preview in the gallery's dormant focus lane. Never retain a list
+/* Reuse the two idle lanes only in a live emulator directory. Never retain a list
    pointer, never decode while the cursor is travelling, and never retry
    a missing image on every frame. */
 static struct {
     int index,step,variant;
+    int keys[2],last,lane,mode;
+    surface_t recent[2];
     uint32_t since;
     char code[5],title[21];
     surface_t image;
@@ -1416,17 +1418,33 @@ static void preview_step(menu_t *m) {
         preview.since=get_ticks_ms();
         preview.code[0]=preview.code[3]=preview.title[0]=0;
         preview.image=(surface_t){0};
+        if(!e || e->type!=ENTRY_TYPE_EMULATOR || preview.mode!=m->settings.emu_art)
+            preview.keys[0]=preview.keys[1]=0;
     }
     if(e && e->type==ENTRY_TYPE_EMULATOR) {
-        if(!media_dir || !m->settings.emu_art || preview.step<0 || b_hold || pop_multi ||
-           (uint32_t)(get_ticks_ms()-preview.since)<240) return;
+        if(!media_dir || !m->settings.emu_art || preview.step<0 || b_hold || pop_multi) return;
         if(!preview.step) {
-            if(!sound_before_art()) return;
-            es_begin(path_get(m->browser.directory),e->name,m->settings.emu_art,false,view_grid_preview_work());
+            /* The directory list owns the indices. preview_reset clears both keys
+             * on reload, copy, modal UI, folder changes and view transitions. */
+            for(int i=0;i<2;i++) if(preview.keys[i]==preview.index+1) {
+                preview.image=preview.recent[i];
+                preview.last=i; preview.step=-1;
+                return;
+            }
+            if((uint32_t)(get_ticks_ms()-preview.since)<100u || !sound_before_art()) return;
+            preview.mode=m->settings.emu_art;
+            preview.lane=1-preview.last;
+            preview.keys[preview.lane]=0;
+            es_preview_begin(path_get(m->browser.directory),e->name,preview.mode,
+                             view_grid_preview_work(),preview.lane);
             preview.step=1;
         }
         const es_view_t *v=es_step();
-        if(v) preview.image=v->art;
+        if(v && v->art.buffer) {
+            preview.image=preview.recent[preview.lane]=v->art;
+            preview.keys[preview.lane]=preview.index+1;
+            preview.last=preview.lane;
+        }
         if(!v || !v->busy) preview.step=-1;
         return;
     }
@@ -1494,7 +1512,7 @@ static const char *file_kind(entry_t *e) {
         case ENTRY_TYPE_DIR:return UI("Folder","Carpeta");
         case ENTRY_TYPE_ROM:return "Nintendo 64";
         case ENTRY_TYPE_DISK:return "64DD";
-        case ENTRY_TYPE_MUSIC:return "MP3";
+        case ENTRY_TYPE_MUSIC:return "Audio";
         case ENTRY_TYPE_ARCHIVE:return "ZIP";
         case ENTRY_TYPE_SAVE:return UI("Save data","Partida");
         case ENTRY_TYPE_IMAGE:return UI("Image","Imagen");
@@ -1509,6 +1527,9 @@ static const char *file_kind(entry_t *e) {
                 if(!strcasecmp(ext,".gg")) return "Game Gear";
                 if(!strcasecmp(ext,".sg")) return "SG-1000";
                 if(!strcasecmp(ext,".chf")) return "Channel F";
+                if(!strcasecmp(ext,".rzx")) return "ZX Spectrum";
+                if(!strcasecmp(ext,".mx1") || !strcasecmp(ext,".mx2")) return "MSX";
+                if(!strcasecmp(ext,".emu")) return UI("Development","Desarrollo");
             }
             return UI("Emulator","Emulador");
         }

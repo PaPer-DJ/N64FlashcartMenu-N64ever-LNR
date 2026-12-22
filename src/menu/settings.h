@@ -9,6 +9,7 @@
 
 #include "ui_language.h"
 #include "folder_tabs.h"
+#include "sharpness.h"
 #include <stdint.h>
 
 /* Persisted as menu.emu_art. Keep the existing 0..2 mappings. */
@@ -176,6 +177,7 @@ typedef struct {
 
     /** @brief Show file size in the Files browser */
     bool show_file_size;
+    uint8_t game_sharpness; /* 0 is original. No filtering while in the menu. */
     uint8_t emu_art; /* EMU_ART_* */
     uint32_t video_presets[3]; /* packed mode, safe area and position */
     char *shortcuts[6]; /* paths relative to device root */

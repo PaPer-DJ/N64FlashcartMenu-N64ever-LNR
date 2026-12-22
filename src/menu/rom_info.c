@@ -686,6 +686,8 @@ static rom_tv_type_t determine_tv_type (rom_destination_type_t rom_destination_c
         // check the market type from the ROM destination_code and return best guess!
         switch (rom_destination_code) {
             case MARKET_NORTH_AMERICA:
+            case MARKET_CANADIAN:
+            case MARKET_KOREAN:
             case MARKET_JAPANESE:
             case MARKET_JAPANESE_MULTI:
             case MARKET_GATEWAY64_NTSC:
@@ -708,8 +710,6 @@ static rom_tv_type_t determine_tv_type (rom_destination_type_t rom_destination_c
                 return ROM_TV_TYPE_PAL;
             // FIXME: We cannot be sure on these markets, so just return the default for the moment!
             case MARKET_CHINESE:
-            case MARKET_CANADIAN:
-            case MARKET_KOREAN:
             case MARKET_OTHER_Z:
             default:
                 return ROM_TV_TYPE_UNKNOWN;
@@ -776,8 +776,10 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->meta.age_rating = 0;
     rom_info->meta.short_description = strdup("");
 
+    rom_info->settings.sharpness = SHARP_INHERIT;
     rom_info->settings.cheats_enabled = false;
     rom_info->settings.patches_enabled = false;
+    rom_info->settings.clear_rdram_enabled = false;
 }
 
 /**
@@ -1127,6 +1129,16 @@ static path_t *custom_ini_path(path_t *rom_path) {
     return custom_ini_path_ex(rom_path, false);
 }
 
+int rom_sharp_status(const rom_info_t *info) {
+    if(!is_memory_expanded()) return SHARP_4M;
+    if(!info) return SHARP_MISSING;
+    if(info->settings.cheats_enabled || info->settings.patches_enabled) return SHARP_MANUAL;
+    if(info->features.expansion_pak==EXPANSION_PAK_REQUIRED ||
+       info->features.expansion_pak==EXPANSION_PAK_FAULTY || info->features.disk_conversion ||
+       info->boot_override.cic || info->boot_override.tv) return SHARP_MISSING;
+    return sharp_profile(info->game_code,info->version,(uint64_t)info->check_code);
+}
+
 static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     /* Primary location: <prefix>/menu/n64ever/gameconfigs/<stem>.ini */
     path_t *rom_info_path = custom_ini_path(path);
@@ -1152,10 +1164,17 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     rom_info->boot_override.save = false;
     rom_info->boot_override.tv = false;
 
+    rom_info->settings.clear_rdram_enabled=false;
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
+        rom_info->settings.clear_rdram_enabled = ini_get_bool(rom_config_ini, "", "clear_rdram_enabled", false);
         rom_info->settings.patches_enabled = ini_get_bool(rom_config_ini, "", "patches_enabled", false);
+        char key[SHARP_KEY_SIZE];
+        if(is_memory_expanded() && sharp_key(sharp_profile(rom_info->game_code,rom_info->version,
+                                                    (uint64_t)rom_info->check_code),key)) {
+            rom_info->settings.sharpness=sharp_local(ini_get_int(rom_config_ini,"lnr_video",key,SHARP_INHERIT));
+        }
         rom_info->settings.presents_as = (rom_presents_as_t)ini_get_int(rom_config_ini, "", "presents_as", ROM_PRESENTS_AS_AUTO);
         
         // overrides
@@ -1351,6 +1370,12 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
     return save_rom_config_setting_to_file(path, "", "cheats_enabled", enabled, false);
 }
 
+rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *info, bool enabled) {
+    rom_err_t err = save_rom_config_setting_to_file(path, "", "clear_rdram_enabled", enabled, false);
+    if(err==ROM_OK) info->settings.clear_rdram_enabled = enabled;
+    return err;
+}
+
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.patches_enabled = enabled;
@@ -1450,4 +1475,23 @@ rom_err_t rom_info_load_quick_sized(path_t *path, rom_info_t *rom_info, unsigned
     rom_info->settings.presents_as = ROM_PRESENTS_AS_AUTO;
 
     return ROM_OK;
+}
+
+int rom_sharp_read(path_t *path,int8_t *mode) {
+    *mode=SHARP_INHERIT;
+    if(!is_memory_expanded()) return SHARP_4M;
+    rom_info_t info={0};
+    if(!path || rom_info_load_quick(path,&info)!=ROM_OK) return SHARP_MISSING;
+    load_rom_config_from_file(path,&info);
+    int status=rom_sharp_status(&info);
+    *mode=info.settings.sharpness;
+    rom_info_free_meta(&info);
+    return status;
+}
+
+rom_err_t rom_sharp_save(path_t *path,int profile,int mode) {
+    char key[SHARP_KEY_SIZE];
+    if(!path || !is_memory_expanded() || mode!=sharp_local(mode) ||
+       !sharp_key(profile,key)) return ROM_ERR_SAVE_IO;
+    return save_rom_config_setting_to_file(path,"lnr_video",key,mode,SHARP_INHERIT);
 }

@@ -9,6 +9,10 @@
 #include "../bookkeeping.h"
 #include "../ui_components/constants.h"
 #include <string.h>
+#include <strings.h>
+#include <stdio.h>
+#include "utils/fs.h"
+#include "../disk_swap.h"
 
 #define DISK_SLOTS_MAX 3 // Maximum number of disk slots supported (excluding the primary disk)
 
@@ -74,75 +78,50 @@ static void process (menu_t *menu) {
     }
 }
 
-static void scan_for_swap_disks(menu_t *menu) {
-    uint16_t result;
-    dir_t info;
-
-    // Reset swap disk count
-    swap_disk_count = 0;
-
-    // Free any existing swap disk paths
-    for (uint16_t i = 0; i < DISK_SLOTS_MAX; i++) {
-        if (menu->load.disk_slots.swap_slot[i].disk_path) {
-            path_free(menu->load.disk_slots.swap_slot[i].disk_path);
-            menu->load.disk_slots.swap_slot[i].disk_path = NULL;
-        }
+static void clear_swap_disks(menu_t *menu) {
+    for(int i=0;i<DISK_SLOTS_MAX;i++) {
+        path_free(menu->load.disk_slots.swap_slot[i].disk_path);
+        menu->load.disk_slots.swap_slot[i].disk_path=NULL;
     }
+    swap_disk_count=0;
+}
 
-    // Get directory path from primary disk
-    path_t *dir_path = path_clone(menu->load.disk_slots.primary.disk_path);
-    path_pop(dir_path);
-
-    // Scan directory using dir_findfirst/dir_findnext
-    result = dir_findfirst(path_get(dir_path), &info);
-
-    while (result == 0) {
-        // Skip if we've reached maximum swap disk count
-        if (swap_disk_count >= DISK_SLOTS_MAX) {
-            break;
-        }
-
-        // Skip directories
-        if (info.d_type == DT_DIR) {
-            result = dir_findnext(path_get(dir_path), &info);
-            continue;
-        }
-
-        // Check for .ndd extension
-        size_t name_len = strlen(info.d_name);
-        if (name_len < 4 || strcasecmp(info.d_name + name_len - 4, ".ndd") != 0) {
-            result = dir_findnext(path_get(dir_path), &info);
-            continue;
-        }
-
-        // Skip if this is the primary disk
-        if (strcmp(info.d_name, path_last_get(menu->load.disk_slots.primary.disk_path)) == 0) {
-            result = dir_findnext(path_get(dir_path), &info);
-            continue;
-        }
-
-        // Construct full path for this potential swap disk
-        path_t *candidate_path = path_clone_push(dir_path, info.d_name);
-
-        // Try to load disk info to validate it's a proper disk
-        disk_err_t err = disk_info_load(
-            candidate_path,
-            &menu->load.disk_slots.swap_slot[swap_disk_count].disk_info
-        );
-
-        if (err == DISK_OK) {
-            // Valid disk found - add to swap slots
-            menu->load.disk_slots.swap_slot[swap_disk_count].disk_path = candidate_path;
-            swap_disk_count++;
-        } else {
-            // Invalid disk - free the path
-            path_free(candidate_path);
-        }
-
-        result = dir_findnext(path_get(dir_path), &info);
+static bool scan_for_swap_disks(menu_t *menu) {
+    clear_swap_disks(menu);
+    disk_slot_entry_t *main_disk=&menu->load.disk_slots.primary;
+    if(menu->load.combined_disk_rom || !is_memory_expanded() || get_tv_type()!=TV_NTSC) return true;
+    path_t *dir=path_clone(main_disk->disk_path);
+    path_ext_replace(dir,"swap");
+    FILE *f=fopen(path_get(dir),"rb");
+    if(!f) { path_free(dir); return true; }
+    int64_t len=file_get_size(path_get(dir));
+    path_pop(dir);
+    char line[260];
+    /* The swap protocol maps whole NDD sector tables. Never mount a
+       truncated image with stale sectors from a previously mapped disk. */
+    const int64_t full_ndd=126820LL*512;
+    bool ok=len>0 && len<=1024 && file_get_size(path_get(main_disk->disk_path))==full_ndd;
+    int bytes=0;
+    while(ok && fgets(line,sizeof(line),f)) {
+        bytes+=(int)strlen(line);
+        line[strcspn(line,"\r\n")]=0;
+        if(!line[0]) continue;
+        if(swap_disk_count==DISK_SLOTS_MAX || !dd_name(line) ||
+            !strcasecmp(line,path_last_get(main_disk->disk_path))) { ok=false; break; }
+        for(int i=0;i<swap_disk_count;i++)
+            if(!strcasecmp(line,path_last_get(menu->load.disk_slots.swap_slot[i].disk_path))) ok=false;
+        if(!ok) break;
+        disk_slot_entry_t *s=&menu->load.disk_slots.swap_slot[swap_disk_count];
+        s->disk_path=path_try_child(dir,line);
+        ok=s->disk_path && file_get_size(path_get(s->disk_path))==full_ndd && disk_info_load(s->disk_path,&s->disk_info)==DISK_OK &&
+           s->disk_info.region==main_disk->disk_info.region && dd_pair(main_disk->disk_info.id,s->disk_info.id);
+        if(ok) ++swap_disk_count;
     }
-
-    path_free(dir_path);
+    ok=ok && swap_disk_count && !ferror(f) && bytes==len;
+    fclose(f);
+    path_free(dir);
+    if(!ok) clear_swap_disks(menu);
+    return ok;
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -331,7 +310,7 @@ static void load (menu_t *menu) {
     cart_load_err_t err;
 
     if (menu->load.rom_path && menu->load.combined_disk_rom) {
-        err = cart_load_n64_rom_and_save(menu, draw_progress);
+        err = cart_load_n64_rom_and_save(menu, draw_progress, NULL);
         if (err != CART_LOAD_OK) {
             menu_show_error(menu, cart_load_convert_error_message(err));
             return;
@@ -366,6 +345,7 @@ static void load (menu_t *menu) {
 }
 
 static void deinit (void) {
+    if(ld_menu) clear_swap_disks(ld_menu);
     ui_components_boxart_free(boxart);
 }
 
@@ -498,8 +478,10 @@ void view_load_disk_init (menu_t *menu) {
         return;
     }
 
-    // Scan for swap disks in the same directory
-    scan_for_swap_disks(menu);
+    if(!scan_for_swap_disks(menu)) {
+        menu_show_error(menu,UI("Check the 64DD .swap file","Revisa el archivo .swap de 64DD"));
+        return;
+    }
 
     ui_components_context_menu_init(&options_context_menu);
     /* Art code: the 64DD expansion's OWN art is baked under the DISC code (e.g. EFZE/EFZJ), so

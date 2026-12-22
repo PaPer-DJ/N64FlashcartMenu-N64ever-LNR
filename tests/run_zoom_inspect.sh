@@ -90,12 +90,12 @@ if [ -n "${PREVIEW_DIR:-}" ]; then
         sed -n '/^#define BIT(/,/^};/p' src/menu/ui_components/shelf.c
     } > "$tmp/icon_masks.inc"
     cc "${flags[@]}" -idirafter libdragon/include tests/inspect_preview.c src/menu/game_special.c -o "$tmp/preview" -lm
-    for code in NGEE NDOE NPDE NSME NWRE NCFE; do
+    for code in NGEE NDOE NPDE NSME NWRE NCFE NSMP NSMJ; do
         "$tmp/unpack" "filesystem/boxart/$code/box3d.sprite" > "$tmp/art"
         for font in classic atkinson; do
             "$tmp/preview" "$tmp/$font" "$font" "$tmp/art" 1 "$code" "$tmp/view.ppm" >/dev/null
             convert "$tmp/view.ppm" -strip "$PREVIEW_DIR/$font-$code-box3d.png"
         done
     done
-    echo "Generated 12 reference layouts on the host. Filter, background and RDP output are approximate."
+    echo "Generated 16 reference layouts on the host. Filter, background and RDP output are approximate."
 fi

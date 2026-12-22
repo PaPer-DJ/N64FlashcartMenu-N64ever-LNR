@@ -4,6 +4,10 @@
 
 # N64ever-LNR · LaNaveRETRO para SummerCart64
 
+Esta es la rama de pruebas de **[v2.0.0-beta.2](RELEASE-NOTES.md)**. [Descargar la pre-release](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v2.0.0-beta.2) · [Perfiles de nitidez](docs/nitidez-200.md)
+
+## Descarga estable
+
 **[⬇ Descargar v1.5.2 estable · FULL con manuales](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-FULL-SC64-Docs-R1.zip)** · [Conversor Windows x64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Conversor-Windows-x64.zip) · [Guía de uso](GUIA-1.5.2.md) · [Novedades](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2) · [English](#english)
 
 [Guía rápida · 8 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Guia-Rapida.pdf) · [Manual de usuario · 52 págs.](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/N64ever-LNR-v1.5.2-Manual-de-Usuario.pdf) · [LEEME en texto](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v1.5.2/LEEME-README.txt)

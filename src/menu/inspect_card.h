@@ -6,6 +6,7 @@
 #include <string.h>
 #include "ui_language.h"
 #include "game_metadata.h"
+#include "market.h"
 
 /* Identifies the selected slot, never retains a pointer into the cover cache. */
 typedef struct {
@@ -44,26 +45,17 @@ typedef struct {
 
 static inline inspect_region_t inspect_region(char c, const game_meta_t *m) {
     const char *jp=m->release_jp, *us=m->release_us, *eu=m->release_eu;
+    const char *code=market_code(c);
     switch(c) {
-        case 'J': return (inspect_region_t){UI("Japan","Japón"),"NTSC-J",jp};
-        case 'E': return (inspect_region_t){UI("North America","Norteamérica"),"NTSC",us};
-        case 'N': return (inspect_region_t){UI("Canada","Canadá"),"NTSC",us};
-        case 'P': case 'Y': return (inspect_region_t){UI("Europe","Europa"),"PAL",eu};
-        case 'D': return (inspect_region_t){UI("Germany","Alemania"),"PAL",eu};
-        case 'F': return (inspect_region_t){UI("France","Francia"),"PAL",eu};
-        case 'I': return (inspect_region_t){UI("Italy","Italia"),"PAL",eu};
-        case 'H': return (inspect_region_t){UI("Netherlands","Países Bajos"),"PAL",eu};
-        case 'S': return (inspect_region_t){UI("Spain","España"),"PAL",eu};
-        case 'W': return (inspect_region_t){UI("Scandinavia","Escandinavia"),"PAL",eu};
-        case 'U': return (inspect_region_t){"Australia","PAL",NULL};
-        case 'B': return (inspect_region_t){UI("Brazil","Brasil"),"PAL-M",NULL};
-        case 'C': return (inspect_region_t){"China",NULL,NULL};
-        case 'K': return (inspect_region_t){UI("Korea","Corea"),"NTSC",NULL};
-        case 'G': return (inspect_region_t){"Gateway 64","NTSC",NULL};
-        case 'L': return (inspect_region_t){"Gateway 64","PAL",NULL};
-        case 'A': return (inspect_region_t){UI("Multi-region","Multirregión"),"NTSC",NULL};
-        case 'X': return (inspect_region_t){NULL,"PAL",NULL};
-        default:  return (inspect_region_t){0};
+        case 'J': return (inspect_region_t){code,"NTSC-J",jp};
+        case 'E': case 'N': return (inspect_region_t){code,"NTSC",us};
+        case 'P': case 'Y': case 'D': case 'F': case 'I': case 'H':
+        case 'S': case 'W': return (inspect_region_t){code,"PAL",eu};
+        case 'X': case 'U': case 'L': return (inspect_region_t){code,"PAL",NULL};
+        case 'B': return (inspect_region_t){code,"PAL-M",NULL};
+        case 'C': return (inspect_region_t){code,NULL,NULL};
+        case 'K': case 'G': case 'A': return (inspect_region_t){code,"NTSC",NULL};
+        default: return (inspect_region_t){0};
     }
 }
 

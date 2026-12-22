@@ -2,6 +2,7 @@
 #include "../bookkeeping.h"
 #include "../cart_load.h"
 #include "../datel_codes.h"
+#include "../sharp_labels.h"
 #include "../rom_info.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -16,6 +17,7 @@
 
 static void draw_load_content(float progress); /* forward decl */
 
+static bool ram_warning;
 static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static char *rom_filename = NULL;
@@ -304,6 +306,12 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
 }
 
 /* "Advanced options" — the legacy ROM option popup, now a submenu of Game settings. */
+static char ram_label[64]="RDRAM";
+static void change_ram_option(menu_t *menu, void *arg) {
+    rom_info_t *info=&menu->load.rom_info;
+    if(rom_config_setting_set_clear_rdram(menu->load.rom_path,info,
+        !info->settings.clear_rdram_enabled)!=ROM_OK) sound_play_effect(SFX_ERROR);
+}
 static component_context_menu_t options_context_menu = { .list = {
     { .text = "Set CIC Type", .text_es = "Elegir CIC", .submenu = &set_cic_type_context_menu },
     { .text = "Set Save Type", .text_es = "Tipo de guardado", .submenu = &set_save_type_context_menu },
@@ -311,6 +319,7 @@ static component_context_menu_t options_context_menu = { .list = {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { .text = "Set ROM to autoload", .text_es = "Iniciar ROM al encender", .action = set_autoload_type },
 #endif
+    { .text = ram_label, .action = change_ram_option },
     { .text = "Use Cheats", .text_es = "Usar trucos", .submenu = &set_cheat_options_menu },
     { .text = "Datel Code Editor", .text_es = "Editor de códigos Datel", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_DATEL_CODE_EDITOR) },
 #ifdef FEATURE_PATCHER_GUI_ENABLED
@@ -331,6 +340,16 @@ static char gs_exp_label[48]      = "Expansion PAK";
 static char gs_rumble_label[40]   = "Rumble PAK";
 static char gs_transfer_label[40] = "Transfer PAK";
 static char gs_cheats_label[40]   = "Datel Cheats";
+static char gs_sharp_label[60] = "Game sharpness";
+static void gs_change_sharpness(menu_t *menu,void *arg) {
+    (void)arg;
+    rom_info_t *info=&menu->load.rom_info;
+    int id=rom_sharp_status(info);
+    if(id<0) return;
+    int next=sharp_cycle(info->settings.sharpness,1,true);
+    if(rom_sharp_save(menu->load.rom_path,id,next)==ROM_OK) info->settings.sharpness=next;
+    else sound_play_effect(SFX_ERROR);
+}
 
 static component_context_menu_t game_settings_context_menu = { .list = {
     { .text = gs_save_label,      .submenu = &set_save_type_context_menu },
@@ -339,7 +358,7 @@ static component_context_menu_t game_settings_context_menu = { .list = {
     { .text = gs_rumble_label },                               /* read-only info */
     { .text = gs_transfer_label },                             /* read-only info */
     { .text = gs_cheats_label,    .submenu = &set_cheat_options_menu },
-    { .text = "" },                                            /* separator */
+    { .text = gs_sharp_label, .action = gs_change_sharpness },
     { .text = "Advanced options", .text_es = "Opciones avanzadas", .submenu = &options_context_menu },
     { .text = "Advanced Info", .text_es = "Información avanzada",    .action = gs_show_advanced_info },
     { .text = "Extra ROM Info", .text_es = "Más datos de la ROM",   .action = gs_show_extra_info },
@@ -361,6 +380,11 @@ static void gs_show_extra_info (menu_t *menu, void *arg) {
 }
 
 static void refresh_game_settings_labels (menu_t *menu) {
+    const rom_info_t *info=&menu->load.rom_info;
+    snprintf(ram_label,sizeof(ram_label),UI("Clear RDRAM at boot: %s","Limpiar RDRAM al iniciar: %s"),
+        info->settings.clear_rdram_enabled ? UI("Yes","Sí") : "No");
+    snprintf(gs_sharp_label,sizeof(gs_sharp_label),UI("Sharpness: %s","Nitidez: %s"),
+        sharp_label(rom_sharp_status(info),info->settings.sharpness));
     snprintf(gs_save_label, sizeof(gs_save_label), UI("Save Type: %s", "Guardado: %s"),
         format_rom_save_type(rom_info_get_save_type(&menu->load.rom_info), menu->load.rom_info.features.controller_pak));
     snprintf(gs_tv_label, sizeof(gs_tv_label), UI("TV region: %s", "Región de TV: %s"),
@@ -450,6 +474,13 @@ static void process (menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
+    if (ram_warning) {
+        ui_components_background_draw();
+        ui_components_messagebox_draw(UI("This game requires an Expansion Pak (8 MB).\nOnly 4 MB detected. It may not start.\n\nA: Continue anyway     B: Cancel",
+            "Este juego requiere Expansion Pak (8 MB).\nSolo hay 4 MB. Podría no arrancar.\n\nA: Continuar     B: Cancelar"));
+        rdpq_detach_show();
+        return;
+    }
     if (menu->load_pending.rom_file) {
         prepare_load_panel(menu);
         draw_load_content(0.0f);
@@ -548,6 +579,7 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_detach_show();
 }
 
+static bool creating_save;
 static void draw_progress (float progress) {
     surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
 
@@ -558,18 +590,23 @@ static void draw_progress (float progress) {
     }
 }
 
+static void save_progress(float f) {
+    creating_save=true;
+    draw_progress(f);
+    creating_save=false;
+}
 static void load (menu_t *menu) {
     rumble_launch();
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL);
+        err = cart_load_n64_rom_and_save(menu, NULL, NULL);
     } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress);
+        err = cart_load_n64_rom_and_save(menu, draw_progress, save_progress);
     }
 #else
-    err = cart_load_n64_rom_and_save(menu, draw_progress);
+    err = cart_load_n64_rom_and_save(menu, draw_progress, save_progress);
 #endif
 
     if (err != CART_LOAD_OK) {
@@ -583,6 +620,7 @@ static void load (menu_t *menu) {
 
     menu->next_mode = MENU_MODE_BOOT;
 
+    menu->boot_params->clear_rdram = menu->load.rom_info.settings.clear_rdram_enabled;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->detect_cic_seed = rom_info_get_cic_seed(&menu->load.rom_info, &menu->boot_params->cic_seed);
     switch (rom_info_get_tv_type(&menu->load.rom_info)) {
@@ -592,32 +630,25 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // Handle cheat codes only if Expansion Pak is present and cheats are enabled
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled) {
-        uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
-        size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
-
-        if (cheat_item_count > 2) { // account for at least one valid cheat code (address and value), excluding the last two 0s
-            // Allocate memory for the cheats array
-            uint32_t *cheats = malloc(cheat_item_count * sizeof(uint32_t));
-            if (cheats) {
-                memcpy(cheats, tmp_cheats, cheat_item_count * sizeof(uint32_t));
-                for (size_t i = 0; i + 1 < cheat_item_count; i += 2) {
-                    debugf("Cheat %u: Address: 0x%08lX, Value: 0x%08lX\n", i / 2, cheats[i], cheats[i + 1]);
-                }
-                debugf("Cheats enabled, %u cheats found\n", cheat_item_count / 2);
-                menu->boot_params->cheat_list = cheats;
-            } else {
-                debugf("Failed to allocate memory for cheat list\n");
-                menu->boot_params->cheat_list = NULL;
+    /* Preserve manual lists exactly. Automatic entries are temporary:
+     * they never touch the editor or its files, and never run on 4 MiB. */
+    menu->boot_params->cheat_list=NULL;
+    if(is_memory_expanded()) {
+        uint32_t tmp[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
+        _Static_assert(SHARP_WORDS<=MAX_CHEAT_CODE_ARRAYLIST_SIZE,"Datel list budget");
+        const rom_info_t *info=&menu->load.rom_info;
+        size_t count=info->settings.cheats_enabled
+            ? generate_enabled_cheats_array(get_cheat_codes(),tmp)
+            : sharp_build(tmp,MAX_CHEAT_CODE_ARRAYLIST_SIZE,rom_sharp_status(info),
+                          info->settings.sharpness,menu->settings.game_sharpness,true,
+                          info->settings.patches_enabled);
+        if(count>2 && count<=MAX_CHEAT_CODE_ARRAYLIST_SIZE) {
+            uint32_t *list=malloc(count*sizeof(*list));
+            if(list) {
+                memcpy(list,tmp,count*sizeof(*list));
+                menu->boot_params->cheat_list=list;
             }
-        } else {
-            debugf("Cheats enabled, but no cheats found\n");
-            menu->boot_params->cheat_list = NULL;
         }
-    } else {
-        debugf("Cheats disabled or Expansion Pak not present\n");
-        menu->boot_params->cheat_list = NULL;
     }
 }
 
@@ -661,7 +692,7 @@ static void draw_load_content (float progress) {
     ui_components_box_draw(x+58,y+366,x+582,y+368,line);
     char percent[12];
     snprintf(percent,sizeof(percent),"%d %%",(int)(progress*100));
-    shelf_label(x+59,y+383,380,ALIGN_LEFT,STL_DEFAULT,UI("Loading game","Cargando juego"));
+    shelf_label(x+59,y+383,380,ALIGN_LEFT,STL_DEFAULT,creating_save ? UI("Creating save file","Creando partida") : UI("Loading game","Cargando juego"));
     shelf_label(x+482,y+383,100,ALIGN_RIGHT,STL_YELLOW,percent);
 
     /* Image area: blit the real boxart when we have a sane surface; otherwise show
@@ -729,6 +760,7 @@ static void deinit (void) {
 
 
 void view_load_rom_init (menu_t *menu) {
+    ram_warning=false;
     hub_cmd_t shortcut=requested_option;
     requested_option=HC_NONE;
     direct_option=false;
@@ -839,7 +871,27 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         }
     }
 
-    process(menu);
+    if (ram_warning) {
+        if (menu->actions.back) {
+            ram_warning=false;
+            menu->load_pending.rom_file=false;
+            menu_mode_t origin=launch_origin_mode(menu);
+            leave_view(menu);
+            if(origin==MENU_MODE_GAMES_GRID) menu->next_mode=origin;
+        } else if (menu->actions.enter) {
+            ram_warning=false;
+            menu->load_pending.rom_file=true;
+        }
+    } else {
+        if (!menu->load_pending.rom_file) process(menu);
+        /* Require a new A press even if the request itself came from A. */
+        if (menu->load_pending.rom_file && menu->load.rom_info.features.expansion_pak==EXPANSION_PAK_REQUIRED &&
+            !is_memory_expanded()) {
+            menu->load_pending.rom_file=false;
+            ram_warning=true;
+            sound_play_effect(SFX_ERROR);
+        }
+    }
 
     draw(menu, display);
 

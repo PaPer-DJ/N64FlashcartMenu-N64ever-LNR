@@ -23,7 +23,9 @@ typedef struct {
     es_view_t view;
     surface_t dst;
     int mode,attempt,sw,sh,next_y;
-    bool card,done;
+    uint16_t src_x[200];
+    int row_y,source_y,bpp;
+    bool card,done,second;
 } reader_t;
 static reader_t *active;
 
@@ -60,6 +62,10 @@ void es_begin(const char *dir,const char *rom,int mode,bool card,cover_work_t *w
         ui_components_boxart_forget_focus();
     }
 }
+void es_preview_begin(const char *dir,const char *rom,int mode,cover_work_t *work,int lane) {
+    es_begin(dir,rom,mode,false,work);
+    if(active) active->second=lane==1;
+}
 static void read_xml(reader_t *r) {
     unsigned char chunk[2048];
     size_t n=fread(chunk,1,sizeof(chunk),r->xml);
@@ -89,10 +95,20 @@ static bool open_image(reader_t *r,const char *file) {
         struct spng_ihdr h;
         if(!p || spng_set_image_limits(p,2048,2048) ||
            spng_set_chunk_limits(p,64*1024,64*1024) ||
-           spng_set_png_file(p,r->img) || spng_get_ihdr(p,&h) || h.interlace_method ||
-           spng_decode_image(p,NULL,0,SPNG_FMT_RGBA8,SPNG_DECODE_PROGRESSIVE|SPNG_DECODE_TRNS)) return false;
+           spng_set_png_file(p,r->img) || spng_get_ihdr(p,&h) || h.interlace_method) return false;
+        /* For plain RGB8 avoid expanding every pixel of a large image to
+         * RGBA before selecting the few samples the texture can display. */
+        struct spng_trns trns;
+        bool rgb=h.color_type==SPNG_COLOR_TYPE_TRUECOLOR && h.bit_depth==8 &&
+                 spng_get_trns(p,&trns)==SPNG_ECHUNKAVAIL;
+        r->bpp=rgb?3:4;
+        /* Leave plain RGB/RGBA scanlines in their source format. Only
+         * convert the selected texels, keeping transparency and CRC checks. */
+        bool raw=rgb || (h.color_type==SPNG_COLOR_TYPE_TRUECOLOR_ALPHA && h.bit_depth==8);
+        if(spng_decode_image(p,NULL,0,raw?SPNG_FMT_PNG:SPNG_FMT_RGBA8,
+             SPNG_DECODE_PROGRESSIVE|(raw?0:SPNG_DECODE_TRNS))) return false;
         r->sw=h.width; r->sh=h.height;
-        r->row=malloc(r->sw*4);
+        r->row=malloc(r->sw*r->bpp);
         if(!r->row) return false;
     } else return false;
     int w=r->card?200:152,h=r->card?184:168;
@@ -100,24 +116,25 @@ static bool open_image(reader_t *r,const char *file) {
     else w=(r->sw*h+r->sh-1)/r->sh;
     if(w>r->sw) w=r->sw;
     if(h>r->sh) h=r->sh;
-    uint8_t *out=r->card?(uint8_t*)r->work:r->work->focus.bytes;
+    uint8_t *out=r->card?(uint8_t*)r->work:
+                 r->second?r->work->next.bytes:r->work->focus.bytes;
     r->dst=surface_make(out,FMT_RGBA16,w,h,cover_stride(w));
-    r->next_y=0;
+    r->next_y=r->row_y=r->source_y=0;
+    if(r->png) for(int x=0;x<w;x++) r->src_x[x]=(x*r->sw/w)*r->bpp;
     return true;
 }
 static int png_row(reader_t *r) {
-    struct spng_row_info info;
-    if(spng_get_row_info(r->png,&info)) return -1;
-    int code=spng_decode_row(r->png,r->row,4*r->sw);
+    int code=spng_decode_row(r->png,r->row,r->bpp*r->sw);
     if(code!=SPNG_OK && code!=SPNG_EOI) return -1;
     int w=r->dst.width,h=r->dst.height;
-    if(r->next_y<h && (int)info.row_num==r->next_y*r->sh/h) {
+    /* Non-interlaced input only. Decode scanlines serially for PNG filters. */
+    if(r->row_y++==r->source_y && r->next_y<h) {
         uint16_t *d=(uint16_t*)((uint8_t*)r->dst.buffer+r->next_y*r->dst.stride);
         for(int i=0;i<w;i++) {
-            uint8_t *p=r->row+4*(i*r->sw/w);
-            d[i]=((p[0]>>3)<<11)|((p[1]>>3)<<6)|((p[2]>>3)<<1)|(p[3]>=96);
+            const uint8_t *p=r->row+r->src_x[i];
+            d[i]=((p[0]>>3)<<11)|((p[1]>>3)<<6)|((p[2]>>3)<<1)|(r->bpp==3 || p[3]>=96);
         }
-        r->next_y++;
+        r->source_y=(++r->next_y*r->sh)/h;
     }
     return code==SPNG_EOI ? (r->next_y==h?1:-1) : 0;
 }
@@ -165,10 +182,19 @@ const es_view_t *es_step(void) {
         }
     }
     if(!r->done && (r->card || sound_before_art())) {
-        if(!r->img) next_file(r);
-        else {
-            uint32_t t=get_ticks_ms();
-            for(int i=0;i<64;i++) {
+        /* 3 ms/frame used to stretch a 250 ms decode over ~3 seconds.
+         * Yield to audio every 2 ms and after every open, never busy-wait.
+         * A slow single FAT read may itself exceed this soft budget. */
+        uint32_t start=get_ticks_ms(),service=start;
+        int probes=0;
+        for(int i=0;i<384 && !r->done;i++) {
+            bool opened=!r->img;
+            if(opened) {
+                if(probes++>=3) break;
+                int before=r->attempt;
+                next_file(r);
+                if(!r->img && before==r->attempt) break; /* Waiting on XML. */
+            } else {
                 int result=r->jpg?ej_step(r->jpg,r->dst.buffer,r->dst.width,r->dst.height,r->dst.stride/2):png_row(r);
                 if(result) {
                     if(result>0) {
@@ -177,9 +203,16 @@ const es_view_t *es_step(void) {
                         r->done=true;
                     }
                     close_image(r);
-                    break;
+                    if(r->done) break;
                 }
-                if((uint32_t)(get_ticks_ms()-t)>=(r->card?9u:3u)) break;
+            }
+            uint32_t now=get_ticks_ms();
+            if((uint32_t)(now-start)>=(r->card?10u:12u)) break;
+            if(opened || (uint32_t)(now-service)>=2u) {
+                sound_checkpoint();
+                if(!sound_before_art()) break;
+                service=get_ticks_ms();
+                if((uint32_t)(service-start)>=(r->card?10u:12u)) break;
             }
         }
         sound_checkpoint();

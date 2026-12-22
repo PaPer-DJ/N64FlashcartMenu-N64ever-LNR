@@ -7,6 +7,7 @@
 #include "../fonts.h"
 #include "../ui_components/constants.h"
 #include <errno.h>
+#include <sys/stat.h>
 #include <dir.h>
 #include "utils/fs.h"
 #include "utils/cpakfs_utils.h"
@@ -44,7 +45,7 @@ static bool process_complete_delete;
 static bool error_message_displayed;
 
 static char controller_pak_name_notes[MAX_NUM_NOTES][MAX_STRING_LENGTH];
-static char controller_pak_name_notes_bank_size[MAX_NUM_NOTES][6]; // "(XXX)" = 5 chars + \0
+static char controller_pak_name_notes_bank_size[MAX_NUM_NOTES][8]; /* Includes multi-bank notes. */
 
 static cpakfs_path_strings_t cpakfs_path_strings[MAX_NUM_NOTES];
 
@@ -131,19 +132,10 @@ static void check_accessories(int controller) {
         return;
     }
 
-    if (!mounted[controller]) {
-        corrupted[controller] = (mount_cpakfs(controller) < 0);
-        if (!corrupted[controller]) {
-            cpakfs_get_stats(controller, &stats_per_port[controller]);
-            mounted[controller] = true;
-        } else {
-            mounted[controller] = false;
-        }
-    } else {
-        if (!corrupted[controller]) {
-            cpakfs_get_stats(controller, &stats_per_port[controller]);
-        }
-    }
+    if(!mounted[controller]) mounted[controller]=(mount_cpakfs(controller)>=0);
+    corrupted[controller]=!mounted[controller] ||
+        cpakfs_get_stats(controller,&stats_per_port[controller])<0;
+    if(corrupted[controller]) memset(&stats_per_port[controller],0,sizeof(stats_per_port[controller]));
 
     has_mem       = has_pak[controller];
     corrupted_pak = corrupted[controller];
@@ -303,7 +295,24 @@ static void dump_single_note(int _port, int16_t selected_index) {
         return;
     }
 
-    snprintf(filename_note, sizeof(filename_note), "%s/%s_%s%s", CPAK_NOTES_PATH, controller_pak_name_notes[selected_index], string_datetime_cpak, CPAK_NOTE_EXTENSION);
+    char encoded[3*MAX_STRING_LENGTH];
+    /* cpakfs implements fstat on open notes, including non-padded length. */
+    struct stat st;
+    int64_t expected=fstat(fileno(fSource),&st)==0 ? st.st_size : -1;
+    if(expected<=0) {
+        fclose(fSource);
+        error_message_displayed=true;
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Invalid note size","Tamaño de nota no válido"));
+        return;
+    }
+    cpakfs_sanitize_fat_filename(encoded, controller_pak_name_notes[selected_index],sizeof(encoded));
+    int len=snprintf(filename_note, sizeof(filename_note), "%s/%s_%s%s", CPAK_NOTES_PATH, encoded, string_datetime_cpak, CPAK_NOTE_EXTENSION);
+    if(len<0 || (size_t)len>=sizeof(filename_note) || file_presence(filename_note)!=FILE_PRESENCE_ABSENT) {
+        fclose(fSource);
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Check the backup name or the SD card.","Revisa el nombre de la copia o la SD."));
+        error_message_displayed=true;
+        return;
+    }
 
     fDump = fopen(filename_note, "wb");
     if (fDump == NULL) {
@@ -313,7 +322,7 @@ static void dump_single_note(int _port, int16_t selected_index) {
         return;
     }
 
-    surface_t *d = display_try_get();
+    surface_t *d = display_get();
     rdpq_attach(d, NULL);
     
     ui_components_messagebox_draw(
@@ -339,14 +348,21 @@ static void dump_single_note(int _port, int16_t selected_index) {
         if (bytesWritten < bytesRead) {
             fclose(fSource);
             fclose(fDump);
+            remove(filename_note);
             snprintf(failure_message_note, sizeof(failure_message_note), UI("Write error while copying to destination!", "Error al escribir en el destino."));
             error_message_displayed = true;
             return;
         }
     }
 
+    bool failed=ferror(fSource)!=0;
     fclose(fSource);
-    fclose(fDump);
+    if(fclose(fDump) || failed || file_get_size(filename_note)!=expected) {
+        remove(filename_note);
+        snprintf(failure_message_note,sizeof(failure_message_note),UI("Incomplete copy","Copia incompleta"));
+        error_message_displayed=true;
+        return;
+    }
     process_complete_note_dump = true;
 
 }
@@ -635,7 +651,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (has_mem && !corrupted_pak) {
             style = STL_GREEN;
-            snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), UI("%d/123 free blocks", "%d/123 bloques libres"), cpakfs_stats.pages.total - cpakfs_stats.pages.used);
+            snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), UI("%d/%d free blocks", "%d/%d bloques libres"), cpakfs_stats.pages.total - cpakfs_stats.pages.used, cpakfs_stats.pages.total);
         } else if (has_mem && corrupted_pak) {
             snprintf(has_mem_text, sizeof(has_mem_text), UI("Controller Pak detected (Corrupted)", "Controller Pak dañado"));
             style = STL_ORANGE;

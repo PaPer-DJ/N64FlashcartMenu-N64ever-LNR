@@ -37,6 +37,7 @@ static joypad_8way_t dir;
 #define view_grid_paging() 1
 #define get_ticks_ms() fake_ms
 #define rumble_input(i) ((void)0)
+#include "market.h"
 #include "page.inc"
 
 static void pages(void) {

@@ -2,6 +2,7 @@
 #include "views.h"
 #include "../sound.h"
 #include <libcart/cart.h>
+#include "flashcart/sc64/diagnostics.h"
 
 
 static inline const char *format_boolean_type (bool bool_value) {
@@ -27,11 +28,35 @@ static const char *format_cart_type () {
     }
 }
 
-static const char *format_cart_version () {
-    flashcart_firmware_version_t version = flashcart_get_firmware_version();
-    static char buffer[16];
-    snprintf(buffer, sizeof(buffer), "%u.%u.%lu", version.major, version.minor, version.revision);
-    return buffer;
+static flashcart_firmware_version_t version;
+static char version_string[32];
+static char sensors[68];
+static uint32_t measured, polled;
+static int button;
+static const char *diagnostics(void) {
+    static char info[112];
+    if(cart_type!=CART_SC) return "";
+    uint32_t now=get_ticks_ms();
+    if(now-polled>=100) {
+        button=sc64_button_state();
+        polled=now;
+    }
+    if(now-measured>=1000) {
+        int16_t tc;
+        uint16_t mv;
+        if(!sc64_sensors_supported(version))
+            snprintf(sensors,sizeof(sensors),"%s",UI("Sensors need FW 2.18.1+","Sensores desde FW 2.18.1"));
+        else if(sc64_sensors(version,&mv,&tc)) {
+            int t=tc<0 ? -tc : tc;
+            snprintf(sensors,sizeof(sensors),"%u.%03u V   /   %s%d.%d C%s",
+                (unsigned)(mv/1000),(unsigned)(mv%1000),tc<0?"-":"",t/10,t%10,
+                mv<3000?UI("   LOW","   BAJA"):"");
+        } else snprintf(sensors,sizeof(sensors),"%s",UI("Sensor data unavailable","Sin datos de sensores"));
+        measured=now;
+    }
+    snprintf(info,sizeof(info),"%s\n%s: %s\n",sensors,UI("Button","Botón"),
+        button<0?"--":button?UI("Pressed","Pulsado"):UI("Released","Suelto"));
+    return info;
 }
 
 static void process (menu_t *menu) {
@@ -55,7 +80,7 @@ static void draw (menu_t *menu, surface_t *d) {
            "Flashcart Information\n"
         "\n"
         "Type: %s\n"
-        "Firmware: %s\n"
+        "Firmware: %s\n%s"
         "\n"
         "Virtual 64DD:     %s\n"
         "Real Time Clock:  %s\n"
@@ -68,7 +93,7 @@ static void draw (menu_t *menu, surface_t *d) {
            "Información del cartucho\n"
         "\n"
         "Tipo: %s\n"
-        "Firmware: %s\n"
+        "Firmware: %s\n%s"
         "\n"
         "64DD virtual:   %s\n"
         "Reloj (RTC):    %s\n"
@@ -79,7 +104,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "Actualización automática: %s\n"
         "Reinicio rápido: %s"),
         format_cart_type(),
-        format_cart_version(),
+        version_string, diagnostics(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_RTC)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_USB)),
@@ -95,7 +120,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
 
 void view_flashcart_info_init (menu_t *menu) {
-    // Nothing to initialize (yet)
+    version=flashcart_get_firmware_version();
+    snprintf(version_string,sizeof(version_string),"%u.%u.%lu",version.major,version.minor,version.revision);
+    polled=measured=(uint32_t)get_ticks_ms()-1000;
+    button=-1;
 }
 
 void view_flashcart_info_display (menu_t *menu, surface_t *display) {

@@ -2,6 +2,10 @@
 #include "../mp3_player.h"
 #include "../sound.h"
 #include "views.h"
+#include "hub.h"
+#include "../audio_tags.h"
+#include <strings.h>
+static id3_metadata_t tags;
 
 
 #define SEEK_SECONDS        (5)
@@ -10,11 +14,10 @@
 
 static char *convert_error_message (mp3player_err_t err) {
     switch (err) {
-        case MP3PLAYER_ERR_OUT_OF_MEM: return UI("MP3 player failed due to insufficient memory", "Memoria insuficiente para reproducir el MP3.");
-        case MP3PLAYER_ERR_IO: return UI("I/O error during MP3 playback", "Error de lectura al reproducir el MP3.");
-        case MP3PLAYER_ERR_NO_FILE: return UI("No MP3 file is loaded", "No hay ningún MP3 cargado.");
-        case MP3PLAYER_ERR_INVALID_FILE: return UI("Invalid MP3 file", "Archivo MP3 no válido.");
-        default: return UI("Unknown MP3 player error", "Error del reproductor MP3.");
+        case MP3PLAYER_ERR_OUT_OF_MEM: return UI("Not enough memory for audio","Memoria insuficiente para el audio.");
+        case MP3PLAYER_ERR_IO: return UI("Audio read error","Error al leer el audio.");
+        case MP3PLAYER_ERR_NO_FILE: return UI("No audio loaded","No hay audio cargado.");
+        default: return UI("Invalid or unsupported audio","Audio no válido o no compatible.");
     }
 }
 
@@ -71,14 +74,8 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        UI(
-           "MUSIC PLAYER\n"
-        "\n"
-        "%s",
-           "REPRODUCTOR DE MÚSICA\n"
-        "\n"
-        "%s"),
-        menu->browser.entry->name
+        "%s\n%s\n%s",
+        tags.title, tags.artist, tags.album
     );
 
     char formatted_track_elapsed_length[64];
@@ -159,6 +156,16 @@ void view_music_player_init (menu_t *menu) {
 
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
+    id3_metadata_t raw={0};
+    const char *name=menu->browser.entry->name;
+    const char *ext=strrchr(name,'.');
+    if(ext && !strcasecmp(ext,".mp3")) {
+        FILE *f=fopen(path_get(path),"rb");
+        if(f) { audio_tags(f,&raw); fclose(f); }
+    }
+    hub_literal(tags.title,41,*raw.title ? raw.title : name);
+    hub_literal(tags.artist,41,*raw.artist ? raw.artist : UI("Music player","Reproductor de música"));
+    hub_literal(tags.album,41,raw.album);
     err = mp3player_load(path_get(path));
     if (err != MP3PLAYER_OK) {
         menu_show_error(menu, convert_error_message(err));

@@ -20,6 +20,8 @@ typedef enum {
 typedef struct {
     uint8_t page, row[H_COUNT], confirm, browser_index, choice;
     bool from_sd, fav, music_dirty, disk, empty_library, missing_folder, direct_files, emulator;
+    int16_t sharp_profile;
+    int8_t sharpness;
     int8_t art[3], region;
     video_output_t trial;
     uint32_t trial_preset;

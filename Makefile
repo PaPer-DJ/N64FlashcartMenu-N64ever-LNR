@@ -57,12 +57,15 @@ SRCS = \
 	menu/menu.c \
 	menu/bgm.c \
 	menu/music_stream.c \
+	utils/utf_converter.c \
+	menu/flac_stream.c \
 	menu/mp3_player.c \
 	menu/path.c \
 	menu/png_decoder.c \
 	menu/es_media.c \
 	menu/snapshots.c \
 	menu/rom_custom.c \
+	menu/sharpness.c \
 	menu/rom_info.c \
 	menu/settings.c \
 	menu/sound.c \
@@ -173,6 +176,11 @@ $(BUILD_DIR)/flashcart/ed64/ed64_xseries.o: FLAGS+=-DLNR_SC64_FULL
 # Keep the renderer, loader, navigation, audio and hardware drivers at -O2.
 SMALL_OBJS := $(filter-out $(BUILD_DIR)/menu/views/games_grid.o,$(filter $(BUILD_DIR)/menu/views/%.o,$(OBJS))) $(MINIZ_OBJS) $(SPNG_OBJS)
 SMALL_OBJS += $(BUILD_DIR)/menu/rumble.o $(BUILD_DIR)/menu/settings.o $(BUILD_DIR)/menu/fonts.o
+# Cold paths. Keep hardware I/O loops, audio, gallery and thumbnail code at -O2.
+SMALL_OBJS += $(addprefix $(BUILD_DIR)/menu/,flac_stream.o ini_parser.o datel_codes.o disclink.o disk_info.o snapshots.o rom_custom.o sharpness.o rom_info.o cart_load.o bookkeeping.o)
+SMALL_OBJS += $(filter $(BUILD_DIR)/utils/%.o $(BUILD_DIR)/boot/%.o,$(OBJS))
+SMALL_OBJS += $(addprefix $(BUILD_DIR)/menu/,usb_comm.o game_special.o game_metadata.o hdmi.o path.o png_decoder.o ui_components/file_list.o ui_components/file_info.o ui_components/context_menu.o ui_components/tabs.o)
+SMALL_OBJS += $(BUILD_DIR)/flashcart/flashcart.o $(BUILD_DIR)/flashcart/flashcart_utils.o
 $(SMALL_OBJS): N64_CFLAGS+=-Os
 # Store the long descriptions in DragonFS. Only the index belongs in RAM.
 ROM_DESCRIPTIONS := $(FILESYSTEM_DIR)/descriptions.bin
@@ -263,7 +271,15 @@ $(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
 	fi
 	@mv "$@.tmp" "$@"
 
-$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM) $(ROM_DESCRIPTIONS)
+# FLAC is an on-demand module, never resident while browsing.
+N64_ROM_DSOCOMPRESS=0
+DSO_CFLAGS+=-fno-lto -Os -Wno-unused-function
+$(FILESYSTEM_DIR)/lnr_flac.dso: $(BUILD_DIR)/menu/flac_codec.o
+$(BUILD_DIR)/$(PROJECT_NAME).externs: $(FILESYSTEM_DIR)/lnr_flac.dso
+$(BUILD_DIR)/$(PROJECT_NAME).elf: $(BUILD_DIR)/$(PROJECT_NAME).externs
+$(BUILD_DIR)/$(PROJECT_NAME).msym: $(BUILD_DIR)/$(PROJECT_NAME).elf $(BUILD_DIR)/$(PROJECT_NAME).externs
+$(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).msym
+$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM) $(ROM_DESCRIPTIONS) $(FILESYSTEM_DIR)/lnr_flac.dso
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
 ifeq ($(MENU_VERSION),v1.5.2)

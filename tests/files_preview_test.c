@@ -9,13 +9,15 @@ typedef struct { char *buffer; } surface_t;
 typedef struct { char game_code[5], title[21]; } rom_info_t;
 typedef struct {struct {entry_t *entry;int selected;char *directory;} browser;struct {int image_view_grid,image_region_default,emu_art;} settings;}menu_t;
 typedef char path_t;
-static struct { int index,step,variant; uint32_t since; char code[5],title[21];surface_t image;int type;} preview={.index=-1};
+static struct { int index,step,variant,keys[2],last,lane,mode; surface_t recent[2]; uint32_t since; char code[5],title[21];surface_t image;int type;} preview={.index=-1};
 static bool media_dir;
 typedef struct { surface_t art; bool busy; } es_view_t;
 static int media_starts;
 #define es_cancel() ((void)0)
-#define es_begin(d,n,a,c,w) ((void)++media_starts)
-static const es_view_t *es_step(void) { static es_view_t v; return &v; }
+static int written;
+static char lanes[2][4];
+#define es_preview_begin(d,n,a,w,lane_id) ((void)(written=(lane_id),++media_starts))
+static const es_view_t *es_step(void) { static es_view_t v; v.art.buffer=lanes[written]; return &v; }
 static bool b_hold,pop_multi,ready=true,failure;
 static int headers,settings,decodes,checkpoints;
 static uint32_t now;
@@ -74,9 +76,16 @@ int main(void) {
     for(int i=0;i<300;i++)preview_step(&m);
     assert(decodes==7 && headers==3 && settings==2);
     entry.type=ENTRY_TYPE_EMULATOR; m.browser.selected++;
-    media_dir=true; m.settings.emu_art=1; preview_step(&m); now+=239; preview_step(&m);
+    media_dir=true; m.settings.emu_art=1; preview_step(&m); now+=99; preview_step(&m);
     assert(!media_starts); now++; preview_step(&m); assert(media_starts==1);
+    char *prior=preview.image.buffer;
+    assert(prior);
+    m.browser.selected++;preview_step(&m); now+=100;ready=false;preview_step(&m);
+    assert(media_starts==1);ready=true;preview_step(&m);
+    assert(media_starts==2 && preview.image.buffer!=prior);
+    m.browser.selected--;preview_step(&m);
+    assert(media_starts==2 && preview.image.buffer==prior);
     m.settings.emu_art=0; m.browser.selected++; preview_step(&m); now+=500;preview_step(&m);
-    assert(media_starts==1);
-    puts("Files preview OK. 80 fast moves, 240 ms debounce, unsigned wrap, audio deferral, B/range, header, override, Japan fallback, folder, bad code and no repeated lookup for missing artwork.");
+    assert(media_starts==2 && !preview.image.buffer);
+    puts("Files preview OK. 80 fast moves, 240/100 ms debounce and two-lane cache, unsigned wrap, audio deferral, B/range, header, override, Japan fallback, folder, bad code and no repeated lookup for missing artwork.");
 }

@@ -28,7 +28,7 @@ p.write_bytes(b'ID3\x03\x00\x00\x00\x04\x00\x00'+bytes(65536)+p.read_bytes())
 PY
 sed -n '/^static bool servicing;/,$p' src/menu/sound.c > "$tmp/pump.inc"
 cc -std=gnu11 -O2 -I src/menu -idirafter libdragon/include -c tests/music_cover_fixture.c -o "$tmp/covers.o"
-cc -std=gnu11 -O1 -g -I "$tmp" -I tests/music_host -I src -I src/libs -I src/menu -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -DMINIMP3_NO_SIMD tests/music_test.c "$tmp/covers.o" -o "$tmp/audio" -lm
+cc -std=gnu11 -O1 -g -I "$tmp" -I tests/music_host -I src -I src/libs -I src/menu -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -DMINIMP3_NO_SIMD tests/music_test.c src/menu/flac_stream.c "$tmp/covers.o" -o "$tmp/audio" -lm
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1} UBSAN_OPTIONS=halt_on_error=1 "$tmp/audio" "$tmp"
 cc -std=gnu11 -O1 -g -I tests/host -I src -I src/menu -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie tests/music_config_test.c src/menu/ini_parser.c src/menu/settings.c -o "$tmp/config"
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1} UBSAN_OPTIONS=halt_on_error=1 "$tmp/config" "$tmp/config.ini"

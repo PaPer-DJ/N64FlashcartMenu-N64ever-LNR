@@ -8,12 +8,20 @@
 #include <string.h>
 typedef struct {
     uint8_t count[16],values[256];
+    uint16_t fast[128]; /* length:symbol for common codes, 0 = slow path */
     bool valid;
 } es_huff_t;
 typedef struct {
-    int w,h,n,hx,vy,interval,mcus,x,y,bits,byte;
+    int w,h,n,hx,vy,interval,mcus,x,y,bits;
     FILE *f;
     bool bad;
+    unsigned bitpool;
+    int pos,end,marker;
+    /* Prepared once per image. The VR4300 can shift by one instead of
+       dividing for each chroma sample. These tables live in the decoder. */
+    uint16_t src_x[200],src_y[184];
+    int next_x,next_y;
+    unsigned char stream[4096];
     uint8_t q[4][64],pixel[6][64];
     es_huff_t huff[2][4];
     struct { int id,dc,q,h,v,t0,t1,base; } c[3];
@@ -54,6 +62,15 @@ static bool ej_open(es_jpg_t *j,FILE *f) {
                     if(left<0) return false;
                 }
                 if(n>256 || size<17+n || (int)fread(p->values,1,n,f)!=n) return false;
+                memset(p->fast,0,sizeof(p->fast));
+                unsigned slot=0,k=0;
+                for(unsigned length=1;length<=7;length++) {
+                    for(int i=0;i<p->count[length-1];i++) {
+                        unsigned symbol=p->values[k++],copies=128u>>length;
+                        if(slot+copies>128) return false;
+                        while(copies--) p->fast[slot++]=(length<<8)|symbol;
+                    }
+                }
                 p->valid=true; size-=17+n;
             }
         } else if(code==0xc0) {
@@ -91,17 +108,49 @@ static bool ej_open(es_jpg_t *j,FILE *f) {
     }
     return false;
 }
-static int ej_bit(es_jpg_t *j) {
-    if(!j->bits) {
-        j->byte=ej_u8(j); j->bits=8;
-        if(j->byte==255 && ej_u8(j)) j->bad=true;
+/* Batch entropy bytes. Keep marker lookahead separate from the bit pool:
+ * EOI / restart can follow a short code with <7 bits still pending. */
+static inline int ej_byte(es_jpg_t *j) {
+    if(j->pos==j->end) {
+        j->end=(int)fread(j->stream,1,sizeof(j->stream),j->f);
+        j->pos=0;
+        if(!j->end) { j->bad=true; return 0; }
     }
-    return (j->byte>>--j->bits)&1;
+    return j->stream[j->pos++];
+}
+static inline int ej_marker(es_jpg_t *j) {
+    int m=j->marker;
+    j->marker=0;
+    if(!m) {
+        if(ej_byte(j)!=255) return -1;
+        do { m=ej_byte(j); } while(m==255 && !j->bad);
+    }
+    return j->bad?-1:m;
+}
+static inline bool ej_fill(es_jpg_t *j,int n) {
+    while(j->bits<n) {
+        if(j->marker || j->bad) return false;
+        int a=ej_byte(j);
+        if(a==255) {
+            int b;
+            do { b=ej_byte(j); } while(b==255 && !j->bad);
+            if(b) { j->marker=b; return false; }
+        }
+        if(j->bad) return false;
+        j->bitpool=(j->bitpool<<8)|(unsigned)a;
+        j->bits+=8;
+    }
+    return true;
 }
 static int ej_symbol(es_jpg_t *j,es_huff_t *t) {
+    if(ej_fill(j,7)) {
+        uint16_t v=t->fast[(j->bitpool>>(j->bits-7))&127];
+        if(v) { j->bits-=v>>8; return v&255; }
+    }
     int code=0,index=0;
     for(int i=0;i<16;i++) {
-        code=2*code+ej_bit(j);
+        if(!ej_fill(j,1)) break;
+        code=2*code+((j->bitpool>>--j->bits)&1);
         if(code<t->count[i]) return t->values[index+code];
         index+=t->count[i]; code-=t->count[i];
     }
@@ -109,12 +158,13 @@ static int ej_symbol(es_jpg_t *j,es_huff_t *t) {
 }
 static int ej_extend(es_jpg_t *j,int n) {
     if(!n) return 0;
-    int v=0;
-    for(int i=0;i<n;i++) v=2*v+ej_bit(j);
+    if(!ej_fill(j,n)) { j->bad=true; return 0; }
+    j->bits-=n;
+    int v=(j->bitpool>>j->bits)&((1u<<n)-1);
     return v<(1<<(n-1))?v+1-(1<<n):v;
 }
 static int ej_clip(int n) { return n<0?0:n>255?255:n; }
-static bool ej_block(es_jpg_t *j,int i,uint8_t *dst) {
+static bool ej_block(es_jpg_t *j,int i,uint8_t *dst,unsigned xs,unsigned ys) {
     static const uint8_t zig[64]={
         0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,
         7,14,21,28,35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,
@@ -134,6 +184,7 @@ static bool ej_block(es_jpg_t *j,int i,uint8_t *dst) {
     if(dc>4095 || dc< -4095) return false;
     coeff[0]=dc;
     int lim=1;
+    uint8_t last[8]={1};
     for(int k=1;k<64;) {
         int s=ej_symbol(j,&j->huff[1][j->c[i].t1]);
         if(j->bad) return false;
@@ -144,17 +195,22 @@ static bool ej_block(es_jpg_t *j,int i,uint8_t *dst) {
         int v=ej_extend(j,s&15)*q[k];
         if(v>4095 || v< -4095) return false;
         coeff[zig[k]]=v;
+        last[zig[k]>>3]=(zig[k]&7)+1; /* zigzag runs left to right within each row */
         if(zig[k]>=lim) lim=zig[k]+1;
         k++;
     }
+    /* Entropy and DC predictors must always advance. The inverse transform
+     * only needs the rows and columns actually sampled by the output.
+     * Same coefficients, integer rounding and chroma position as v1.5.2. */
+    if(!xs || !ys) return !j->bad;
     if(lim==1) { memset(dst,ej_clip(128+((dc+4)>>3)),64); return !j->bad; }
     int rows=(lim+7)/8;
-    for(int y=0;y<rows;y++) for(int x=0;x<8;x++) {
+    for(int y=0;y<rows;y++) for(int x=0;x<8;x++) if(xs&(1u<<x)) {
         int sum=0;
-        for(int k=0;k<8;k++) sum+=coeff[8*y+k]*basis[x][k];
+        for(int k=0;k<last[y];k++) sum+=coeff[8*y+k]*basis[x][k];
         tmp[8*y+x]=sum;
     }
-    for(int y=0;y<8;y++) for(int x=0;x<8;x++) {
+    for(int y=0;y<8;y++) if(ys&(1u<<y)) for(int x=0;x<8;x++) if(xs&(1u<<x)) {
         int sum=0;
         for(int k=0;k<rows;k++) sum+=tmp[8*k+x]*basis[y][k];
         dst[8*y+x]=ej_clip(128+((sum+8192)>>14));
@@ -162,30 +218,54 @@ static bool ej_block(es_jpg_t *j,int i,uint8_t *dst) {
     return !j->bad;
 }
 static int ej_step(es_jpg_t *j,uint16_t *pixels,int dw,int dh,int pitch) {
+    if(dw<1 || dh<1 || dw>j->w || dh>j->h || pitch<dw || !pixels) return -1;
+    if(dw>200 || dh>184) return -1;
+    if(!j->mcus) {
+        for(int x=0;x<dw;x++) j->src_x[x]=x*j->w/dw;
+        for(int y=0;y<dh;y++) j->src_y[y]=y*j->h/dh;
+    }
     if(j->interval && j->mcus && !(j->mcus%j->interval)) {
         j->bits=0;
-        if(ej_u8(j)!=255 || ej_u8(j)!=208+((j->mcus/j->interval-1)&7)) return -1;
+        if(ej_marker(j)!=208+((j->mcus/j->interval-1)&7)) return -1;
         for(int i=0;i<3;i++) j->c[i].dc=0;
     }
     j->mcus++;
-    for(int i=0;i<j->n;i++)
-        for(int k=0;k<j->c[i].h*j->c[i].v;k++)
-            if(!ej_block(j,i,j->pixel[j->c[i].base+k])) return -1;
     int x1=j->x+8*j->hx,y1=j->y+8*j->vy;
-    for(int y=(j->y*dh+j->h-1)/j->h;y<dh && y*j->h<y1*dh;y++) {
-        int v=y*j->h/dh-j->y;
-        for(int x=(j->x*dw+j->w-1)/j->w;x<dw && x*j->w<x1*dw;x++) {
-            int u=x*j->w/dw-j->x;
+    int x0=j->next_x,y0=j->next_y;
+    int sx=j->hx-1,sy=j->vy-1;
+    uint8_t xx[16],yy[16];
+    unsigned xm=0,ym=0,cxm=0,cym=0;
+    int nx=0,ny=0;
+    for(int x=x0;x<dw && j->src_x[x]<x1;x++) {
+        int u=j->src_x[x]-j->x;
+        xx[nx++]=u; xm|=1u<<u; cxm|=1u<<((u>>sx));
+    }
+    for(int y=y0;y<dh && j->src_y[y]<y1;y++) {
+        int v=j->src_y[y]-j->y;
+        yy[ny++]=v; ym|=1u<<v; cym|=1u<<((v>>sy));
+    }
+    for(int i=0;i<j->n;i++) {
+        for(int k=0;k<j->c[i].h*j->c[i].v;k++) {
+            unsigned xs=i?cxm:(xm>>(8*(k&sx)))&255u;
+            unsigned ys=i?cym:(ym>>(8*(k>>sx)))&255u;
+            if(!ej_block(j,i,j->pixel[j->c[i].base+k],xs,ys)) return -1;
+        }
+    }
+    for(int y=y0;y<y0+ny;y++) {
+        int v=yy[y-y0];
+        for(int x=x0;x<x0+nx;x++) {
+            int u=xx[x-x0];
             int l=j->pixel[v/8*j->hx+u/8][(v%8)*8+u%8];
-            int p=(v/j->vy)*8+u/j->hx;
+            int p=((v>>sy))*8+(u>>sx);
             int cb=j->n==1?0:j->pixel[j->c[1].base][p]-128;
             int cr=j->n==1?0:j->pixel[j->c[2].base][p]-128;
             int r=ej_clip(l+((359*cr)>>8)),g=ej_clip(l-((88*cb+183*cr)>>8)),b=ej_clip(l+((454*cb)>>8));
             pixels[y*pitch+x]=((r>>3)<<11)|((g>>3)<<6)|((b>>3)<<1)|1;
         }
     }
-    if((j->x=x1)>=j->w) { j->x=0; j->y=y1; }
+    j->next_x+=nx;
+    if((j->x=x1)>=j->w) { j->x=0; j->y=y1; j->next_x=0; j->next_y+=ny; }
     if(j->y<j->h) return 0;
-    return ej_u16(j)==0xffd9 && !j->bad ? 1 : -1;
+    return ej_marker(j)==0xd9 ? 1 : -1;
 }
 #endif

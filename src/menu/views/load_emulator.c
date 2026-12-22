@@ -36,6 +36,9 @@ static const char *format_emulator_name (cart_load_emu_type_t emulator_info,cons
                    file_has_extensions((char*)name,(const char*[]){"sg",NULL})?"SEGA SG-1000":"SEGA Master System";
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
             return "Fairchild Channel F";
+        case CART_LOAD_EMU_TYPE_SINCLAIR_ZXSPECTRUM: return "ZX Spectrum";
+        case CART_LOAD_EMU_TYPE_MICROSOFT_MSX: return "MSX";
+        case CART_LOAD_EMU_TYPE_DEV: return UI("Development","Desarrollo");
         default:
             return UI("Unknown", "Desconocido");
     }
@@ -145,6 +148,7 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_detach_show();
 }
 
+static bool creating_save;
 static void draw_progress (float progress) {
     surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
 
@@ -153,14 +157,19 @@ static void draw_progress (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, UI("Loading emulated ROM...", "Cargando ROM emulada..."));
+        ui_components_loader_draw(progress, creating_save ? UI("Creating save file","Creando partida") : UI("Loading emulated ROM...", "Cargando ROM emulada..."));
 
         rdpq_detach_show();
     }
 }
 
+static void save_progress(float f) {
+    creating_save=true;
+    draw_progress(f);
+    creating_save=false;
+}
 static void load (menu_t *menu) {
-    cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress);
+    cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress, save_progress);
 
     if (err != CART_LOAD_OK) {
         menu_show_error(menu, cart_load_convert_error_message(err));
@@ -192,6 +201,12 @@ void view_load_emulator_init (menu_t *menu) {
         emu_type = CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT;
     } else if (file_has_extensions(path_get(path), emu_fairchild_channelf_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF;
+    } else if (file_has_extensions(path_get(path),(const char*[]){"rzx",NULL})) {
+        emu_type=CART_LOAD_EMU_TYPE_SINCLAIR_ZXSPECTRUM;
+    } else if (file_has_extensions(path_get(path),(const char*[]){"mx1","mx2",NULL})) {
+        emu_type=CART_LOAD_EMU_TYPE_MICROSOFT_MSX;
+    } else if (file_has_extensions(path_get(path),(const char*[]){"emu",NULL})) {
+        emu_type=CART_LOAD_EMU_TYPE_DEV;
     } else {
         menu_show_error(menu, UI("Unsupported ROM", "ROM incompatible"));
     }

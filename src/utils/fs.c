@@ -111,7 +111,7 @@ bool file_allocate(char *path, size_t size) {
     if ((f = fopen(path, "wb")) == NULL) {
         return true;
     }
-    if (fseek(f, size, SEEK_SET)) {
+    if (!size || fseek(f,size-1,SEEK_SET) || fputc(0xff,f)==EOF) {
         fclose(f);
         return true;
     }
@@ -134,7 +134,7 @@ bool file_allocate(char *path, size_t size) {
  * @param value The value to fill the file with (byte).
  * @return true if the file was successfully filled, false otherwise.
  */
-bool file_fill(char *path, uint8_t value) {
+bool file_fill(char *path, uint8_t value, void (*progress)(float)) {
     FILE *f;
     bool error = false;
     uint8_t buffer[FS_SECTOR_SIZE * 8];
@@ -150,16 +150,18 @@ bool file_fill(char *path, uint8_t value) {
 
     setbuf(f, NULL);
 
-    fseek(f, 0, SEEK_END);
-    size_t size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-
+    if (fseek(f,0,SEEK_END)) { fclose(f); return true; }
+    long length=ftell(f);
+    if(length<=0 || fseek(f,0,SEEK_SET)) { fclose(f); return true; }
+    size_t size=(size_t)length;
     for (size_t i = 0; i < size; i += sizeof(buffer)) {
-        bytes_to_write = MIN(size - ftell(f), sizeof(buffer));
+        bytes_to_write = MIN(size-i, sizeof(buffer));
         if (fwrite(buffer, 1, bytes_to_write, f) != bytes_to_write) {
             error = true;
             break;
         }
+        size_t done=i+bytes_to_write;
+        if(progress && done<size && (done%16384)==0) progress((float)done/(float)size);
     }
 
     if (fclose(f)) {
