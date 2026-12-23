@@ -14,8 +14,8 @@ typedef enum {
     HC_NONE, HC_CLOSE, HC_PLAY, HC_INSPECT, HC_FAV, HC_ROM, HC_META,
     HC_FAVORITES, HC_LIBRARY, HC_HISTORY, HC_BROWSER, HC_SORT, HC_AUTO,
     HC_SCAN, HC_CLEAR, HC_HISTORY_CLEAR, HC_RESET, HC_EXTERNAL,
-    HC_LAYOUT, HC_LOCAL, HC_UI, HC_BROWSER_ROW, HC_FOLDER_CLEAR, HC_VIDEO, HC_LOOK, HC_MORE, HC_DELETE, HC_LINKS, HC_SAVE, HC_TV, HC_CHEATS, HC_ADD_TAB, HC_UNPIN, HC_OPEN_LIB, HC_PRESET, HC_STORE, HC_QUICK, HC_MARK,
-    HC_FIND, HC_DICE, HC_TEMP, HC_UNDO, HC_AUDIT, HC_EXPORT, HC_IMPORT, HC_STATS
+    HC_LAYOUT, HC_LOCAL, HC_UI, HC_BROWSER_ROW, HC_FOLDER_CLEAR, HC_VIDEO, HC_LOOK, HC_MORE, HC_DELETE, HC_LINKS, HC_SAVE, HC_TV, HC_CHEATS, HC_SESSION, HC_ADD_TAB, HC_UNPIN, HC_OPEN_LIB, HC_PRESET, HC_STORE, HC_QUICK, HC_MARK,
+    HC_FIND, HC_DICE, HC_TEMP, HC_UNDO, HC_AUDIT, HC_EXPORT, HC_IMPORT, HC_STATS, HC_RENAME_TAB
 } hub_cmd_t;
 typedef struct {
     uint8_t page, row[H_COUNT], confirm, browser_index, choice;
@@ -39,11 +39,19 @@ typedef struct {
     hub_cmd_t command;
     bool more;
 } hub_action_t;
+#define HUB_MAX_ACTIONS 11
 typedef struct {
     const char *title;
     int count;
-    hub_action_t entries[10];
+    hub_action_t entries[HUB_MAX_ACTIONS];
 } hub_context_t;
+/* Shared label and hardware gate for the first page and the deeper ROM menu.
+   Read-only items remain selectable so the help and shortcuts are visible. */
+#define SX_LABEL_EN "Save states and IGR"
+#define SX_LABEL_ES "Savestates y menú IGR"
+#define SX_LABEL UI(SX_LABEL_EN,SX_LABEL_ES)
+#define SX_LOCKED UI("8 MB Expansion Pak required","Se necesita el Expansion Pak de 8 MB")
+#define SX_HINT (get_memory_size()<(8<<20) ? SX_LOCKED : UI("Save states, screenshots and virtual Pak.","Guardado instantáneo, capturas y Pak virtual."))
 void hub_literal(char *out,int capacity,const char *src);
 void view_load_rom_option(hub_cmd_t command);
 void hub_begin(hub_t *h, bool sd, const char *name, const char *caption, const char *code);

@@ -130,6 +130,7 @@ typedef struct {
         char revision;              /**< The SDK revision defined in the ROM's header */
     } libultra;
 
+    bool libdragon,libdragon_old,libdragon_handoff,check_code_from_content;
     int64_t check_code;            /**< The check code defined in the ROM's header */
     char title[20];                 /**< The title defined in the ROM's header */
 
@@ -171,6 +172,7 @@ typedef struct {
     struct {
         int8_t sharpness;     /**< -1 means inherit the global preference */
         bool cheats_enabled;        /**< Cheats enabled */
+        uint16_t session;
         bool clear_rdram_enabled; /* N64brew compatibility option, off by default. */
         bool patches_enabled;       /**< Patches enabled */
         rom_presents_as_t presents_as; /**< Region presentation override */
@@ -313,10 +315,13 @@ rom_err_t rom_config_override_image_view(path_t *path, int context, int value);
  * @param enabled True to enable cheats, false to disable
  * @return rom_err_t Error code
  */
+rom_err_t rom_session_save(path_t *,rom_info_t *,unsigned);
 rom_err_t rom_config_setting_set_clear_rdram(path_t *, rom_info_t *, bool);
 rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, bool enabled);
 
 /* No metadata scans. Negative profile indicates a locked row. */
+/* Intrinsic support for this exact cartridge revision, irrespective of preferences. */
+int rom_sharp_profile(const rom_info_t *info);
 int rom_sharp_status(const rom_info_t *info);
 int rom_sharp_read(path_t *path,int8_t *mode);
 rom_err_t rom_sharp_save(path_t *path,int profile,int mode);

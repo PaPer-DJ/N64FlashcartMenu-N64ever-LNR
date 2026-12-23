@@ -57,7 +57,9 @@ static void actions_update_direction (menu_t *menu) {
        one frame into several queued jumps. Other contexts keep their repeat. */
     static bool paging;
     static uint32_t page_tick;
-    bool pages=menu->actions.go_fast && menu->mode==MENU_MODE_GAMES_GRID && view_grid_paging();
+    bool pages=menu->actions.go_fast &&
+        ((menu->mode==MENU_MODE_GAMES_GRID && view_grid_paging()) ||
+         (menu->mode==MENU_MODE_BROWSER && view_browser_paging()));
     if (pages) {
         uint32_t now=get_ticks_ms();
         unsigned delay=dir_hold_count==0?370u:dir_hold_count<5?190u:dir_hold_count<12?125u:90u;

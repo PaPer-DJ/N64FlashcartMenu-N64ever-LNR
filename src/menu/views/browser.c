@@ -1,4 +1,5 @@
 #include "menu/ui_language.h"
+#include "../az_nav.h"
 #include <errno.h>
 #include <fatfs/ff.h>   /* f_rename: libdragon doesn't hook libc rename(), so Move uses fatfs directly */
 #include <miniz.h>
@@ -591,9 +592,11 @@ static void cycle_rom_boot_countdown (menu_t *menu, void *arg) {
 /* ===================== On-screen keyboard (Rename / Create folder) =====================
    A small modal text-entry widget driven from File management. While active it owns input and
    the screen: process()/draw() early-return into it. Buttons follow the standard action bar --
-   A = type the highlighted key, B = backspace, START = OK, R = cancel; the D-pad/stick move the
+   A = type the highlighted key, B = backspace, START = OK, Z = cancel; the D-pad/stick move the
    cursor, and the bottom row holds Shift (case) and Space. */
-static int  kb_mode = 0;            /* 0 = off, 1 = rename, 2 = new folder */
+enum { KB_LIBRARY=3, KB_FOLDER_TAB=4 };
+static int kb_mode, kb_tab_index;
+static bool kb_changed;
 static char kb_text[256] = "";
 static int  kb_len = 0;
 static int  kb_sel = 0;             /* index into kb_layout of the highlighted key */
@@ -633,8 +636,23 @@ static void kb_open (menu_t *menu, int mode) {
     sound_play_effect(SFX_SETTING);
 }
 
+static void kb_open_tab(int mode,int index,const char *label) {
+    kb_mode=mode; kb_tab_index=index;
+    kb_caps=true; kb_sel=0; kb_changed=false;
+    hub_literal(kb_text,TAB_NAME_BYTES,label);
+    kb_len=strlen(kb_text);
+    sound_play_effect(SFX_SETTING);
+}
+void view_edit_library_title(menu_t *menu,int index) {
+    (void)menu;
+    library_t *lib=library_get(index);
+    if(lib) kb_open_tab(KB_LIBRARY,index,library_title(lib));
+}
+bool view_library_editor_active(void) { return kb_mode==KB_LIBRARY; }
+
 static void kb_insert (char c) {
-    if (kb_len < (int)sizeof(kb_text) - 1) {
+    if (kb_len < (kb_mode>=KB_LIBRARY ? TAB_NAME_BYTES : (int)sizeof(kb_text)) - 1) {
+        kb_changed=true;
         kb_text[kb_len++] = c;
         kb_text[kb_len] = '\0';
     }
@@ -643,6 +661,20 @@ static void kb_insert (char c) {
 static void kb_commit (menu_t *menu) {
     int mode = kb_mode;
     while (kb_len > 0 && kb_text[kb_len - 1] == ' ') kb_text[--kb_len] = '\0';   /* trim trailing spaces */
+    if(mode>=KB_LIBRARY) {
+        /* Return before any FatFs action, even when resetting a label. */
+        kb_mode=0;
+        if(!kb_changed) { sound_play_effect(SFX_EXIT); return; }
+        const char *label=kb_text;
+        while(*label==' ') label++;
+        bool saved=mode==KB_LIBRARY ? library_rename_tab(kb_tab_index,label) :
+            settings_folder_alias(&menu->settings,kb_tab_index,label);
+        if(!saved) {
+            menu->error_return_mode=mode==KB_LIBRARY ? MENU_MODE_GAMES_GRID : MENU_MODE_BROWSER;
+            menu_show_error(menu,UI("Could not save tab name.","No se pudo guardar el nombre de la pestaña."));
+        } else sound_play_effect(SFX_ENTER);
+        return;
+    }
     if (kb_len == 0) { kb_mode = 0; sound_play_effect(SFX_EXIT); return; }       /* empty -> cancel */
 
     path_t *dst = path_clone_push(menu->browser.directory, kb_text);
@@ -711,7 +743,13 @@ static void kb_process (menu_t *menu) {
             kb_insert(c); sound_play_effect(SFX_CURSOR);
         }
     } else if (menu->actions.back) {                    /* B: backspace */
-        if (kb_len > 0) { kb_text[--kb_len] = '\0'; sound_play_effect(SFX_CURSOR); }
+        if (kb_len > 0) {
+            do { --kb_len; } while(kb_len && (kb_text[kb_len]&0xc0)==0x80);
+            kb_text[kb_len]=0; kb_changed=true; sound_play_effect(SFX_CURSOR);
+        }
+    } else if (kb_mode>=KB_LIBRARY && menu->actions.tab_prev) {
+        kb_text[0]=0; kb_len=0; kb_changed=true;
+        sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.settings) {                /* START: OK */
         kb_commit(menu);
     } else if (menu->actions.options) {                 /* Z: cancel */
@@ -733,13 +771,16 @@ static void kb_popup_draw (void) {
     int interior_w = box_w - PAD * 2;
 
     rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = interior_w, .align = ALIGN_CENTER },
-                    FNT_DEFAULT, cx0, by0 + PAD + 14, kb_mode == 2 ? UI("New folder", "Nueva carpeta") : UI("Rename", "Cambiar nombre"));
+                    FNT_DEFAULT, cx0, by0 + PAD + 14, kb_mode>=KB_LIBRARY ? UI("Rename tab","Renombrar pestaña") :
+                    kb_mode == 2 ? UI("New folder", "Nueva carpeta") : UI("Rename", "Cambiar nombre"));
 
     int fy0 = by0 + PAD + 22 + 8;
     int fy1 = fy0 + 28;
     ui_components_border_draw(cx0 - 1, fy0 - 1, cx0 + interior_w + 1, fy1 + 1);
     char disp[260];
-    snprintf(disp, sizeof disp, "%s|", kb_text);
+    if(kb_mode>=KB_LIBRARY && !kb_len)
+        strcpy(disp,UI("Automatic name","Nombre automático"));
+    else snprintf(disp, sizeof disp, "%s|", kb_text);
     rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = interior_w - 12, .align = ALIGN_LEFT, .wrap = WRAP_ELLIPSES },
                     FNT_DEFAULT, cx0 + 6, fy0 + 19, disp);
 
@@ -763,6 +804,18 @@ static void kb_popup_draw (void) {
         rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = kw, .align = ALIGN_CENTER },
                         FNT_DEFAULT, kx, ky + 18, label);
     }
+}
+
+void view_library_editor_input(menu_t *menu) { kb_process(menu); }
+
+void view_library_editor_draw(menu_t *menu,surface_t *display) {
+    rdpq_attach(display,NULL);
+    if(kb_mode>=KB_LIBRARY) ui_components_background_draw();
+    else view_games_grid_draw_background(menu,display);
+    kb_popup_draw();
+    ui_components_actions_bar_buttons_draw(UI("A: Select","A: Elegir"), UI("B: Delete","B: Borrar"),
+        UI("S: OK","S: Aceptar"), kb_mode>=KB_LIBRARY ? UI("L: Clear","L: Vaciar") : "", UI("Z: Cancel","Z: Cancelar"));
+    rdpq_detach_show();
 }
 
 static void rename_entry (menu_t *menu, void *arg) {
@@ -1391,7 +1444,36 @@ static struct {
     file_image_type_t type;
 } preview;
 static struct { int key; bool marked; } file_marks[POPUP_MAX_VIS];
+/* A-Z within the selected file type. A folder, a save and a ROM may
+   all have the same initial without stealing each other's targets. */
+static az_index_t files_az;
+static entry_type_t files_kind;
+static char files_letter;
+static int files_target;
+static uint32_t files_tick;
+static void files_jump(menu_t *m,int dir) {
+    entry_t *e=m->browser.entry;
+    if(!e)return;
+    if(!files_az.ready || files_kind!=e->type) {
+        files_az=(az_index_t){0};
+        files_kind=e->type;
+        for(int i=0;i<m->browser.entries;i++) {
+            entry_t *it=&m->browser.list[i];
+            if(it->type==files_kind)az_record(&files_az,first_initial(it->name),i);
+            if((i&255)==255)sound_checkpoint();
+        }
+        files_az.ready=true;
+    }
+    int t=az_target(&files_az,first_initial(e->name),m->browser.selected,dir);
+    if(t==m->browser.selected)return;
+    m->browser.selected=files_target=t;
+    m->browser.entry=&m->browser.list[t];
+    files_letter=first_initial(m->browser.entry->name);
+    files_tick=get_ticks_ms();
+    sound_play_effect(SFX_CURSOR);
+}
 static void preview_reset(void) {
+    files_az.ready=false; files_letter=0;
     es_cancel();
     if(preview.image.buffer) rspq_wait();
     memset(&preview,0,sizeof(preview));
@@ -1431,6 +1513,7 @@ static void preview_step(menu_t *m) {
                 preview.last=i; preview.step=-1;
                 return;
             }
+            if(az_wait(files_letter,files_target,preview.index,get_ticks_ms(),files_tick))return;
             if((uint32_t)(get_ticks_ms()-preview.since)<100u || !sound_before_art()) return;
             preview.mode=m->settings.emu_art;
             preview.lane=1-preview.last;
@@ -1449,6 +1532,7 @@ static void preview_step(menu_t *m) {
         return;
     }
     if(!e || e->type!=ENTRY_TYPE_ROM || preview.step<0 || b_hold || pop_multi ||
+       az_wait(files_letter,files_target,preview.index,get_ticks_ms(),files_tick) ||
        (uint32_t)(get_ticks_ms()-preview.since)<240 || !sound_before_art()) return;
     if(!preview.step) {
         path_t *p=path_clone_push(m->browser.directory,e->name);
@@ -1597,8 +1681,10 @@ static void draw_file_popup(menu_t *menu) {
         hub_literal(name,sizeof(name),tail);
         snprintf(label,sizeof(label),"SD:%s%.80s",len>37?"...":"",name);
         shelf_label(l+33,top+15,r-l-202,ALIGN_LEFT,STL_DEFAULT,label);
-        snprintf(label,sizeof(label),UI("%d items","%d elementos"),n);
-        shelf_label(r-161,top+15,153,ALIGN_RIGHT,STL_GRAY,label);
+        if(files_target!=sel || (uint32_t)(get_ticks_ms()-files_tick)>=1000u)files_letter=0;
+        if(files_letter)snprintf(label,sizeof(label),"%c  ·  %d/%d",files_letter,sel+1,n);
+        else snprintf(label,sizeof(label),UI("%d items","%d elementos"),n);
+        shelf_label(r-161,top+15,153,ALIGN_RIGHT,files_letter?STL_YELLOW:STL_GRAY,label);
     }
     ui_components_box_draw(split,t,split+1,bottom,shelf->edge);
     if(!n) {
@@ -1649,15 +1735,15 @@ static void draw_file_popup(menu_t *menu) {
         else if(link_pick_src_is_disc?et==ENTRY_TYPE_ROM:et==ENTRY_TYPE_DISK) a=UI("A: Link","A: Vincular");
         ui_components_actions_bar_buttons_draw(a,UI("B: Up","B: Subir"),NULL,UI("C: Page","C: Pág."),UI("Z: Cancel","Z: Cancelar"));
     } else {
-        ui_components_actions_bar_buttons_draw(n?UI("A: Open","A: Abrir"):NULL,UI("B: Back","B: Volver"),UI("S: Grid","S: Galería"),n?UI("C: Page","C: Pág."):NULL,UI("Z: Menu","Z: Menú"));
+        ui_components_actions_bar_buttons_draw(n?UI("A: Open","A: Abrir"):NULL,UI("B: Back","B: Volver"),UI("S: Grid","S: Galería"),n?UI("C: ▲▼ Page ◀▶ A/Z","C: ▲▼ Pág. ◀▶ A/Z"):NULL,UI("Z: Menu","Z: Menú"));
     }
 }
 /* Build the SD tab from the current entry. Nothing points into a previous
  * listing when a directory is reloaded or a sub-view returns. */
 typedef void (*sd_fn_t)(menu_t *,void *);
-typedef struct { hub_context_t ctx; sd_fn_t fn[10]; } sd_actions_t;
+typedef struct { hub_context_t ctx; sd_fn_t fn[HUB_MAX_ACTIONS]; } sd_actions_t;
 static void sd_add(sd_actions_t *a,const char *label,const char *hint,hub_cmd_t cmd,bool more,sd_fn_t fn) {
-    if(a->ctx.count>=10) return;
+    if(a->ctx.count>=HUB_MAX_ACTIONS) return;
     int i=a->ctx.count++;
     a->ctx.entries[i]=(hub_action_t){label,hint,cmd,more};
     a->fn[i]=fn;
@@ -1684,6 +1770,7 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
 #define NEXT(label,hint,f) sd_add(a,label,hint,HC_BROWSER_ROW,true,f)
     sd_hub.direct_files=!dir && !game;
     if(m->browser.folder_missing) {
+        sd_add(a,UI("Rename tab","Renombrar pestaña"),sd_hub.library,HC_RENAME_TAB,true,NULL);
         DO(UI("Unpin folder","Desfijar carpeta"),sd_hub.library,unpin_active_tab);
         return;
     }
@@ -1716,6 +1803,7 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
             sd_add(a,UI("Play","Jugar"),sd_hub.title,HC_PLAY,false,rom?launch_game:disk_launch_action);
             sd_add(a,fav_toggle_label,NULL,HC_FAV,false,toggle_favorite);
             if(rom) {
+                sd_add(a,SX_LABEL,SX_HINT,HC_SESSION,true,NULL);
                 sd_add(a,UI("Artwork for this game","Carátulas de este juego"),UI("Only this game will change.","Solo afecta a este juego."),HC_LOOK,true,NULL);
                 NEXT(UI("Game settings","Ajustes del juego"),sd_hub.title,open_game_settings);
             }
@@ -1744,8 +1832,11 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
         NEXT(UI("Manage Files (MicroSD)","Gestionar Archivos (MicroSD)"),
              UI("Properties, new folders, rename and delete.","Propiedades, crear carpetas, renombrar y borrar."),sd_manage);
     }
-    if(sd_hub.page==H_GAME && m->browser.folder_slot)
+    if(sd_hub.page==H_GAME && m->browser.folder_slot) {
+        sd_add(a,UI("Rename tab","Renombrar pestaña"),
+               UI("Only the title changes. L clears it.","Solo cambia el título. L lo vacía."),HC_RENAME_TAB,true,NULL);
         DO(UI("Unpin this tab","Desfijar esta pestaña"),sd_hub.library,unpin_active_tab);
+    }
 #undef NEXT
 #undef DO
 }
@@ -1848,6 +1939,23 @@ static void sd_process(menu_t *m) {
     }
     if(target) path_free(target);
     switch(cmd) {
+    case HC_SESSION:
+        if(e && e->type==ENTRY_TYPE_ROM) {
+            sd_close(m);
+            m->load.load_return_mode=MENU_MODE_BROWSER;
+            view_load_rom_option(HC_SESSION);
+            open_game_settings(m,NULL);
+            sound_play_effect(SFX_SETTING);
+        }
+        break;
+    case HC_RENAME_TAB: {
+        int i=m->browser.folder_slot-1;
+        if((unsigned)i<m->settings.folders.count) {
+            sd_close(m);
+            kb_open_tab(KB_FOLDER_TAB,i,folder_title(&m->settings.folders,i));
+        }
+        break;
+    }
     case HC_QUICK: case HC_MARK: shortcut(m,cmd==HC_MARK); break;
     case HC_EXTERNAL:
         sd_close(m);
@@ -1908,6 +2016,10 @@ static void sd_draw(menu_t *m,surface_t *display) {
     rdpq_detach_show();
 }
 
+bool view_browser_paging(void) {
+    return !kb_mode && !sd_open && !fcopy_phase && !folder_fav_working &&
+           !b_hold && !pop_multi && !link_pick_active;
+}
 static void process (menu_t *menu) {
     /* On-screen keyboard (Rename / Create folder): when open it owns all input. */
     if (kb_mode) { kb_process(menu); return; }
@@ -1958,7 +2070,15 @@ static void process (menu_t *menu) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    /* Left/Right (incl. C-left/right): scroll the selected long name. */
+    /* The D-pad and stick keep manual filename scrolling. A range
+       selection or a disk link must never jump across unvisited entries. */
+    if(menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right) &&
+       !menu->actions.go_up && !menu->actions.go_down && !b_hold && !pop_multi && !link_pick_active) {
+        files_jump(menu,menu->actions.go_right?1:-1);
+        return;
+    }
+    if(menu->actions.go_up || menu->actions.go_down || menu->actions.enter || menu->actions.options)
+        files_letter=0;
     if (menu->actions.go_left)  { popup_hscroll -= 24; if (popup_hscroll < 0) popup_hscroll = 0; }
     if (menu->actions.go_right) { popup_hscroll += 24; }
 
@@ -2098,17 +2218,8 @@ static void process (menu_t *menu) {
 
 static void draw (menu_t *menu, surface_t *d) {
     if(sd_open) { sd_draw(menu,d); return; }
+    if(kb_mode) { view_library_editor_draw(menu,d); return; }
     rdpq_attach(d,NULL);
-
-    /* On-screen keyboard overlay: grid backdrop + the keyboard popup + the standard action bar
-       (A / B / S / -- / R). Drawn standalone so it sits cleanly over everything. */
-    if (kb_mode) {
-        view_games_grid_draw_background(menu, d);
-        kb_popup_draw();
-        ui_components_actions_bar_buttons_draw(UI("A: Select", "A: Elegir"), UI("B: Delete", "B: Borrar"), UI("S: OK", "S: Aceptar"), "", UI("Z: Cancel", "Z: Cancelar"));
-        rdpq_detach_show();
-        return;
-    }
 
     ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
     draw_file_popup(menu);

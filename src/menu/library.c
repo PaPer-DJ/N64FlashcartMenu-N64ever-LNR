@@ -14,6 +14,7 @@
 #include "ini_parser.h"
 #include "lnr_store.h"
 #include "library.h"
+#include "folder_tabs.h"
 #include "utils/fs.h"
 
 #define LIBRARIES_INI_SECTION "libraries"
@@ -86,6 +87,8 @@ void library_load (void) {
         library_t *lib = &libraries[libraries_count];
         strncpy(lib->name, name_str, sizeof(lib->name) - 1);
         lib->name[sizeof(lib->name) - 1] = '\0';
+        snprintf(key,sizeof(key),"%d_literal",i);
+        lib->literal=ini_get_bool(ini,LIBRARIES_INI_SECTION,key,false);
         lib->path    = path_create(path_str);
         lib->items   = NULL;
         lib->count   = 0;
@@ -110,6 +113,10 @@ static bool library_write_except(int skip) {
         snprintf(key,sizeof(key),"%d_name",dst);
         ini_set_string(ini,LIBRARIES_INI_SECTION,key,libraries[i].name);
         ok=!strcmp(ini_get_string(ini,LIBRARIES_INI_SECTION,key,""),libraries[i].name);
+        if(libraries[i].literal) {
+            snprintf(key,sizeof(key),"%d_literal",dst);
+            ini_set_bool(ini,LIBRARIES_INI_SECTION,key,true);
+        }
         snprintf(key,sizeof(key),"%d_path",dst++);
         ini_set_string(ini,LIBRARIES_INI_SECTION,key,path);
         ok=ok && !strcmp(ini_get_string(ini,LIBRARIES_INI_SECTION,key,""),path);
@@ -144,6 +151,7 @@ bool library_add (const char *name, path_t *folder) {
     const char *label = (name && name[0]) ? name : path_last_get(folder);
     strncpy(lib->name, label, sizeof(lib->name) - 1);
     lib->name[sizeof(lib->name) - 1] = '\0';
+    lib->literal=name && *name;
     lib->path    = path_clone(folder);
     if (!lib->path) return false;
     lib->items   = NULL;
@@ -158,6 +166,29 @@ bool library_add (const char *name, path_t *folder) {
         return false;
     }
     return true;
+}
+
+const char *library_title(const library_t *lib) {
+    const char *leaf=path_last_get(lib->path);
+    /* Legacy pins stored the first 31 bytes of the actual folder name.
+       Preserve hand-edited INI names, even if they start with digits. */
+    if(*lib->name && (lib->literal || strncmp(lib->name,leaf,sizeof(lib->name)-1)))
+        return lib->name;
+    return tab_auto_title(leaf);
+}
+
+bool library_rename_tab(int index,const char *label) {
+    library_t *lib=library_get(index);
+    if(!lib || strlen(label)>=sizeof(lib->name)) return false;
+    char old[sizeof(lib->name)];
+    memcpy(old,lib->name,sizeof(old));
+    bool literal=lib->literal;
+    lib->literal=!!*label;
+    snprintf(lib->name,sizeof(lib->name),"%s",*label?label:path_last_get(lib->path));
+    if(library_write_except(-1)) return true;
+    memcpy(lib->name,old,sizeof(old));
+    lib->literal=literal;
+    return false;
 }
 
 bool library_remove (int i) {

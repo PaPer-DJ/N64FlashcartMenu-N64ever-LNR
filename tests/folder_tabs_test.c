@@ -72,6 +72,26 @@ static void select_entry(menu_t *m,const char *s) {
     m->browser.entry=m->browser.list+m->browser.selected;
 }
 int main(void) {
+    const char *names[]={"01 - Nintendo 64","02. Nintendo 64","03_Nintendo 64","04 Nintendo 64","05-Nintendo 64"};
+    for(unsigned i=0;i<sizeof(names)/sizeof(*names);i++)
+        assert(!strcmp(tab_auto_title(names[i]),"Nintendo 64"));
+    const char *plain[]={"","1","01","01 - ","64DD","1080 Snowboarding","N64","007 - GoldenEye","F-Zero X"};
+    for(unsigned i=0;i<sizeof(plain)/sizeof(*plain);i++)
+        assert(tab_auto_title(plain[i])==plain[i]);
+    assert(!strcmp(tab_auto_title("01 - 02 - NES"),"02 - NES"));
+    for(int h=0;h<=1;h++) for(int l=0;l<=8;l++) for(int f=0;f<=8;f++) {
+        folder_tabs_t tabs={.history=h,.visible=f};
+        int count=files_tab(&tabs,l)+1+h, id=0;
+        for(int p=0;p<count;p++) {
+            assert(tab_visual(&tabs,id)==p && tab_logical(&tabs,p)==id);
+            if(p==1) assert(id==(h?HISTORY_TAB_ID:1));
+            if(p==count-1) assert(id==files_tab(&tabs,l));
+            int next=tab_destination(id,1,l,&tabs);
+            assert(tab_destination(next,-1,l,&tabs)==id);
+            id=next;
+        }
+        assert(!id);
+    }
     assert(requested_folder==-1);
     assert(!folder_path_valid("/../bad") && !folder_path_valid("/x/./y") &&
         !folder_path_valid("/x/..") && !folder_path_valid("/") &&
@@ -99,6 +119,7 @@ int main(void) {
     select_entry(&m,".BAK"); toggle_folder_tab(&m,NULL);
     select_entry(&m,"SEGA"); toggle_folder_tab(&m,NULL);
     assert(visits==reads && t->count==3 && t->visible==3 && !strcmp(t->path[0],"/ROMS"));
+    strcpy(t->alias[0],"Cartuchos");strcpy(t->alias[1],"Backup");strcpy(t->alias[2],"Mega Drive");
     libs=0; browse_adjacent_tab(&m,-1);assert(m.browser.folder_slot==3);
     browse_adjacent_tab(&m,-1);assert(m.browser.folder_slot==2 && !m.browser.entries);
     m.settings.show_protected_entries=false;folder_tabs_refresh(t,false);ensure_folder_visible(&m);
@@ -122,9 +143,13 @@ int main(void) {
     assert(!rmdir("sd:/SEGA")); change_file_tab(&m,3);
     assert(m.browser.folder_missing && folder_at_anchor(&m) && !m.browser.entries);
     fail=true; unpin_active_tab(&m,NULL);assert(t->count==3 && m.browser.folder_slot==3);
+    assert(!strcmp(folder_title(t,2),"Mega Drive"));
     fail=false; unpin_active_tab(&m,NULL);assert(t->count==2 && !m.browser.folder_slot);
+    assert(!*t->alias[2]);
     select_entry(&m,"ROMS"); toggle_folder_tab(&m,NULL);
     assert(t->count==1 && !t->visible && directory_exists("sd:/ROMS"));
+    assert(!strcmp(folder_title(t,0),"Backup") && !*t->alias[1]);
+    puts("Prefix display, alias compaction and rollback OK.");
     assert(!push_directory(&m,"Pack.zip",true));
     assert(m.browser.entries==2 && m.browser.list[find(&m,"Main.nes")].index==2);
     m.settings.show_protected_entries=true;folder_tabs_refresh(t,true);

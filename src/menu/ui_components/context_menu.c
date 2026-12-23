@@ -152,6 +152,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     for (int i = first; i < end; i++) {
         const char *text = MENU_LABEL(i);
+        if(cm->muted_row) rdpq_paragraph_builder_style(i+1==cm->muted_row?STL_GRAY:STL_DEFAULT);
         rdpq_paragraph_builder_span(text, strlen(text));
         if (i + 1 < end) {
             rdpq_paragraph_builder_newline();

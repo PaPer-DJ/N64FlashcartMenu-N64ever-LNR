@@ -288,6 +288,7 @@ typedef struct component_context_menu {
     int row_selected; /**< Index of the selected row */
     bool hide_pending; /**< Flag to indicate if hiding is pending */
     bool left_align; /**< When true, text is left-aligned instead of centered */
+    uint8_t muted_row; /**< One-based preview row, still selectable. Zero disables dimming. */
     struct component_context_menu *parent; /**< Pointer to the parent context menu */
     struct component_context_menu *submenu; /**< Pointer to the submenu */
     int (*get_default_selection)(menu_t *menu); /**< Optional function to get the default selected row */

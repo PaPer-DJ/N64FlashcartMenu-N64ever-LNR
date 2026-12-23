@@ -1,0 +1,93 @@
+﻿LNR • CONVERSOR DE CARÁTULAS    /    v2.0.0-beta.3    /    LaNaveRETRO
+========================================================================
+
+PRIMERA CONVERSIÓN
+
+1. Descomprime Tools/LNR-Cover-Converter en el PC. Abre LNR-Caratulas.html
+   con Edge o Chrome reciente. Todo se procesa localmente. Puedes probarlo
+   sin conexión y sin instalar aplicaciones, servidores ni complementos.
+
+2. Suelta imágenes sobre el recuadro o usa Elegir carpeta. Si tu colección
+   de EmulationStation ya tiene media, selecciona esa carpeta para conservar
+   su nombre, las subcarpetas y los nombres de los ficheros. Admite PNG,
+   JPG, JPEG, BMP y WebP que pueda leer el navegador. Omite carpetas ocultas,
+   las ROM, los vídeos y las imágenes de más de 64 MiB por archivo.
+
+3. Mantén Nativo .lnra, 158 × 158, sin tramado y umbral 96 para empezar.
+   Es el perfil recomendado para la beta.3. El límite coincide con el de las
+   carátulas integradas. Respeta las proporciones, sin recortar ni agrandar.
+   Una portada de 497 × 680 se reduce a 115 × 158. La opción de 152 × 168
+   prioriza la vista del explorador. La de 200 × 184 prioriza la ficha.
+   Para una colección muy grande, prueba 128 × 128 o 96 × 96.
+
+4. Revisa la vista previa y el nombre de destino. Pulsa Preparar ZIP y luego
+   Descargar ZIP. Para lotes grandes puede haber varios ZIP independientes.
+   Extrae todos en una carpeta nueva del PC y revísala antes de copiar a la
+   SD. Si el navegador se queda sin memoria, trabaja por sistemas. Detener
+   conserva los resultados ya procesados. Cambiar ajustes retira los enlaces.
+   La aplicación no escribe en el origen. Evita reemplazar tus PNG originales
+   al copiar manualmente los resultados.
+
+5. Para ROMS/nes/Juego.nes, coloca la imagen en una de estas rutas
+
+      ROMS/nes/media/Juego.lnra
+      ROMS/nes/media/box2dfront/Juego.lnra
+      ROMS/nes/media/mix2/Juego.lnra
+      ROMS/nes/media/wheel/Juego.lnra
+
+   Si has soltado imágenes sueltas, activa Colocar imágenes sueltas dentro
+   de media/ para que el ZIP incluya esa carpeta. Con una carpeta de origen
+   se respeta la estructura. Evita media/media. Si ScreenScraper añade un
+   sufijo, comprueba el nombre de la ROM antes de activar Quitar sufijos.
+   Con dos resultados que apuntan al mismo nombre, se conserva el primero
+   y se muestra un aviso. No se modifica gamelist.xml ni se inventan rutas.
+
+6. Activa Carátulas de emuladores en el menú. En cada ruta se comprueba
+   .lnra antes de .png, .jpg y .jpeg. La imagen directa en media tiene
+   prioridad para frontal y Mix2. Wheel da prioridad al logo. Los ficheros
+   enlazados únicamente en gamelist.xml mantienen su ruta original. Para
+   aprovechar el formato rápido usa el mismo nombre base que la ROM.
+
+ELEGIR FORMATO
+
+   Nativo      Pensado para N64ever-LNR desde esta beta. Evita descomprimir
+               imágenes en la consola. La cabecera LNR1 contiene ancho y
+               alto de 16 bits en orden big endian. Siguen píxeles RGBA5551
+               sin relleno por fila. Cinco bits por color y uno de alfa.
+               No requiere copiar un lector ni otro archivo a la microSD.
+               Es un formato específico de LNR. Conserva tus originales
+               para EmulationStation y otras versiones del menú.
+
+   PNG indexado  16, 32, 64, 128 o 256 entradas en total, con una paleta
+               adaptativa por imagen. La tabla tRNS conserva transparencia
+               por entrada. Un píxel totalmente transparente comparte la
+               entrada reservada si la imagen la necesita. Admite gradación
+               de alfa en el archivo. La N64 lo convierte en visible u oculto.
+               Puede ocupar menos que .lnra, aunque requiere descompresión.
+
+   PNG real    Color completo y alfa. Útil para otras aplicaciones y para
+               comparar la reducción sin cambiar la paleta. En esta opción
+               se desactivan los ajustes que no se aplican.
+
+   Ambos       Produce .lnra y PNG indexado. La vista previa muestra el
+               primero. Para forzar PNG, retira el .lnra del directorio de
+               prueba o copia cada variante en un directorio diferente.
+
+TRAMADO Y ALFA
+
+   Sin tramado           Evita ruido en letras y logos. Es el valor inicial.
+   Floyd–Steinberg       Difunde el error a píxeles vecinos en degradados.
+   Ordenado 4 × 4        Patrón regular. Compara los fondos en tu CRT.
+   Umbral 96             Valor inicial de alfa para .lnra, como usa el lector
+                         PNG. Prueba 128 para recortar bordes, 1 para conservar
+                         píxeles tenues y 255 para dejar solo los opacos.
+
+PRUEBA EN CONSOLA
+
+   En Extras hay muestras sintéticas grandes y reducidas. Usa dos copias
+   de tu propia ROM bajo los nombres indicados. Mide desde que detienes
+   el cursor, en frío y con música, y apunta formato, Pak y tiempo. El coste
+   final depende del acceso a la SD y del tamaño de cada directorio.
+
+Código y utilidad de LaNaveRETRO / PaPer-DJ. GNU AGPL v3.
+El HTML contiene todo el código. Licenses/LICENSE-AGPL-3.0.txt en el ZIP.

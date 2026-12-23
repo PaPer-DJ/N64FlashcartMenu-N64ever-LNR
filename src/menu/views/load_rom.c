@@ -351,6 +351,9 @@ static void gs_change_sharpness(menu_t *menu,void *arg) {
     else sound_play_effect(SFX_ERROR);
 }
 
+static void leave_view(menu_t *);
+#include "session_ui.inc"
+
 static component_context_menu_t game_settings_context_menu = { .list = {
     { .text = gs_save_label,      .submenu = &set_save_type_context_menu },
     { .text = gs_tv_label,        .submenu = &set_tv_type_context_menu },
@@ -358,10 +361,12 @@ static component_context_menu_t game_settings_context_menu = { .list = {
     { .text = gs_rumble_label },                               /* read-only info */
     { .text = gs_transfer_label },                             /* read-only info */
     { .text = gs_cheats_label,    .submenu = &set_cheat_options_menu },
-    { .text = gs_sharp_label, .action = gs_change_sharpness },
+    { .text=SX_LABEL_EN, .text_es=SX_LABEL_ES, .action=sx_open },
     { .text = "Advanced options", .text_es = "Opciones avanzadas", .submenu = &options_context_menu },
     { .text = "Advanced Info", .text_es = "Información avanzada",    .action = gs_show_advanced_info },
     { .text = "Extra ROM Info", .text_es = "Más datos de la ROM",   .action = gs_show_extra_info },
+    /* Keep last so unsupported revisions need no row or empty separator. */
+    { .text = gs_sharp_label, .action = gs_change_sharpness },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -428,6 +433,7 @@ static hub_cmd_t requested_option;
 static bool direct_option;
 void view_load_rom_option(hub_cmd_t command) { requested_option=command; }
 static void process (menu_t *menu) {
+    if(sx_screen){sx_input(menu);return;}
     if(direct_option && (menu->actions.back || menu->actions.options ||
        game_settings_context_menu.row_selected<0)) {
         if(menu->actions.options) view_grid_from_browser(0);
@@ -471,6 +477,32 @@ static void process (menu_t *menu) {
     ui_components_context_menu_process(menu, &game_settings_context_menu);
 }
 
+static void prepare_boot_codes(menu_t *menu){
+    /* Preserve manual lists exactly. Automatic entries are temporary:
+     * they never touch the editor or its files, and never run on 4 MiB. */
+    *menu->boot_params=(boot_params_t){0};
+    sharp_launch=SHARP_ORIGINAL;
+    if(is_memory_expanded()) {
+        uint32_t tmp[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
+        _Static_assert(SHARP_WORDS<=MAX_CHEAT_CODE_ARRAYLIST_SIZE,"Datel list budget");
+        const rom_info_t *info=&menu->load.rom_info;
+        size_t count=info->settings.cheats_enabled
+            ? generate_enabled_cheats_array(get_cheat_codes(),tmp)
+            : sharp_build(tmp,MAX_CHEAT_CODE_ARRAYLIST_SIZE,rom_sharp_status(info),
+                          info->settings.sharpness,menu->settings.game_sharpness,true,
+                          info->settings.patches_enabled);
+        if(count>2 && count<=MAX_CHEAT_CODE_ARRAYLIST_SIZE) {
+            uint32_t *list=malloc(count*sizeof(*list));
+            if(list) {
+                memcpy(list,tmp,count*sizeof(*list));
+                menu->boot_params->cheat_list=list;
+                if(!info->settings.cheats_enabled)sharp_launch=info->settings.sharpness==SHARP_INHERIT
+                    ? sharp_global(menu->settings.game_sharpness):info->settings.sharpness;
+            }
+        }
+    }
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
@@ -482,6 +514,7 @@ static void draw (menu_t *menu, surface_t *d) {
         return;
     }
     if (menu->load_pending.rom_file) {
+        prepare_boot_codes(menu);
         prepare_load_panel(menu);
         draw_load_content(0.0f);
         rdpq_detach_show();
@@ -496,6 +529,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_background_draw();
     }
 
+    if(sx_screen){sx_draw(menu);rdpq_detach_show();return;}
     ui_components_context_menu_draw(&game_settings_context_menu);
 
     if (show_extra_info_message) {
@@ -595,7 +629,28 @@ static void save_progress(float f) {
     draw_progress(f);
     creating_save=false;
 }
+static void session_error(menu_t *menu, void *mod, uint32_t *codes, const char *why){
+    snprintf(sx_error_message,sizeof(sx_error_message),"%s",why);
+    if(mod)dlclose(mod);
+    free(codes);
+    *menu->boot_params=(boot_params_t){0};
+    menu->error_return_mode=launch_origin_mode(menu);
+    menu_show_error(menu,sx_error_message);
+}
+
 static void load (menu_t *menu) {
+    void *mod=NULL;
+    bool (*arm)(menu_t *,void (*)(float))=NULL;
+    uint32_t *codes=menu->boot_params->cheat_list;
+    if(is_memory_expanded()&&sx_active(menu->load.rom_info.settings.session)){
+        if(strcmp(menu->storage_prefix,"sd:/") || !(mod=session_open())){
+            session_error(menu,mod,codes,UI("Session unavailable. Check RAM and SC64.","Sesión no disponible. Revisa memoria y SC64."));return;
+        }
+        const char *(*check)(menu_t *,bool)=dlsym(mod,"lnr_ss_check");
+        arm=dlsym(mod,"lnr_ss_arm");
+        const char *why=(check&&arm)?check(menu,codes!=NULL):UI("Session module error.","Error en el módulo de sesión.");
+        if(why){session_error(menu,mod,codes,why);return;}
+    }
     rumble_launch();
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
@@ -611,11 +666,20 @@ static void load (menu_t *menu) {
 
     if (err != CART_LOAD_OK) {
         /* Return to wherever the launch came from (grid/history), not always Files. */
-        menu->error_return_mode = launch_origin_mode(menu);
-        menu_show_error(menu, cart_load_convert_error_message(err));
+        session_error(menu,mod,codes,cart_load_convert_error_message(err));
         return;
     }
 
+    if(arm){
+        state_progress=true;
+        draw_progress(0);
+        bool ok=arm(menu,draw_progress);
+        state_progress=false;
+        if(!ok){
+            session_error(menu,mod,codes,UI("Cannot prepare the session. Check free space and settings.",
+               "Error al preparar la sesión. Revisa espacio y ajustes."));return;
+        }
+    }
     bookkeeping_history_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
 
     menu->next_mode = MENU_MODE_BOOT;
@@ -630,26 +694,7 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    /* Preserve manual lists exactly. Automatic entries are temporary:
-     * they never touch the editor or its files, and never run on 4 MiB. */
-    menu->boot_params->cheat_list=NULL;
-    if(is_memory_expanded()) {
-        uint32_t tmp[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
-        _Static_assert(SHARP_WORDS<=MAX_CHEAT_CODE_ARRAYLIST_SIZE,"Datel list budget");
-        const rom_info_t *info=&menu->load.rom_info;
-        size_t count=info->settings.cheats_enabled
-            ? generate_enabled_cheats_array(get_cheat_codes(),tmp)
-            : sharp_build(tmp,MAX_CHEAT_CODE_ARRAYLIST_SIZE,rom_sharp_status(info),
-                          info->settings.sharpness,menu->settings.game_sharpness,true,
-                          info->settings.patches_enabled);
-        if(count>2 && count<=MAX_CHEAT_CODE_ARRAYLIST_SIZE) {
-            uint32_t *list=malloc(count*sizeof(*list));
-            if(list) {
-                memcpy(list,tmp,count*sizeof(*list));
-                menu->boot_params->cheat_list=list;
-            }
-        }
-    }
+
 }
 
 /* Both gallery and Files reuse the decoded surface. No new framebuffer,
@@ -692,8 +737,15 @@ static void draw_load_content (float progress) {
     ui_components_box_draw(x+58,y+366,x+582,y+368,line);
     char percent[12];
     snprintf(percent,sizeof(percent),"%d %%",(int)(progress*100));
-    shelf_label(x+59,y+383,380,ALIGN_LEFT,STL_DEFAULT,creating_save ? UI("Creating save file","Creando partida") : UI("Loading game","Cargando juego"));
-    shelf_label(x+482,y+383,100,ALIGN_RIGHT,STL_YELLOW,percent);
+    shelf_label(x+59,y+383,210,ALIGN_LEFT,STL_DEFAULT,state_progress?UI("Preparing session","Preparando sesión"):creating_save ? UI("Creating save file","Creando partida") : UI("Loading game","Cargando juego"));
+    /* The mode is set only after allocating and copying the automatic list. */
+    if(sharp_launch>SHARP_ORIGINAL) {
+        ui_components_box_draw(x+278,y+371,x+498,y+395,RGBA32(13,54,49,255));
+        ui_components_box_draw(x+278,y+371,x+281,y+395,RGBA32(57,229,169,255));
+        shelf_label(x+283,y+383,211,ALIGN_CENTER,STL_GREEN,sharp_launch==SHARP_MAXIMUM?
+            UI("Maximum sharpness","Nitidez máxima"):UI("Enhanced sharpness","Nitidez mejorada"));
+    }
+    shelf_label(x+502,y+383,80,ALIGN_RIGHT,STL_YELLOW,percent);
 
     /* Image area: blit the real boxart when we have a sane surface; otherwise show
        the cart placeholder (same as the grid/inspect). The dimension guard rejects a
@@ -761,6 +813,7 @@ static void deinit (void) {
 
 void view_load_rom_init (menu_t *menu) {
     ram_warning=false;
+    sx_screen=sx_direct=state_progress=false;
     hub_cmd_t shortcut=requested_option;
     requested_option=HC_NONE;
     direct_option=false;
@@ -819,6 +872,15 @@ void view_load_rom_init (menu_t *menu) {
         menu_show_error(menu, convert_error_message(err));
         return;
     }
+    /* The direct session panel never launches or displays a cover. Skip the
+       extra artwork and its SD reads, especially on the read-only 4 MiB path.
+       Keep the underlying menu closed on the frame that returns to the hub. */
+    if(shortcut==HC_SESSION && !menu->load_pending.launch_rom && !menu->load_pending.rom_file) {
+        ui_components_context_menu_init(&game_settings_context_menu);
+        sx_open(menu,NULL);
+        sx_direct=true;
+        return;
+    }
     {
         char gc[5];
         memcpy(gc, menu->load.rom_info.game_code, 4);
@@ -840,6 +902,8 @@ void view_load_rom_init (menu_t *menu) {
         ui_components_context_menu_init(&options_context_menu);
         refresh_game_settings_labels(menu);
         ui_components_context_menu_init(&game_settings_context_menu);
+        game_settings_context_menu.muted_row=is_memory_expanded()?0:7;
+        if(rom_sharp_status(&menu->load.rom_info)==SHARP_MISSING) --game_settings_context_menu.row_count;
         /* Don't open the menu when we're launching straight through. */
         if (!menu->load_pending.launch_rom) {
             ui_components_context_menu_show(&game_settings_context_menu);

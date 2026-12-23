@@ -130,9 +130,9 @@ static void test_footer(const char *name) {
     const char *bars[][5]={
         {"A: Inspect","B: Move (hold)","S: Launch","C: Page","Z: Menu"},
         {"A: Ver","B: Añadir *","S: Jugar","C: ▲▼ Pág. ◀▶ Ini/Fin","Z: Menú"},
-        {"A: Ver","B: Quitar *","S: Jugar","C: ▲▼ Pág. ◀▶ A-Z","Z: Menú"},
+        {"A: Ver","B: Quitar *","S: Jugar","C: ▲▼ Pág. ◀▶ A/Z","Z: Menú"},
         {"A: View","B: Remove *","S: Launch","C: ▲▼ Page ◀▶ Ends","Z: Menu"},
-        {"A: View","B: Remove *","S: Launch","C: ▲▼ Page ◀▶ A-Z","Z: Menu"},
+        {"A: View","B: Remove *","S: Launch","C: ▲▼ Page ◀▶ A/Z","Z: Menu"},
         {"A: Ver","B: Quitar *","S: Jugar","C: Pág.","Z: Menú"},
         {"A: Ver","B: Mover","S: Jugar","C: Pág.","Z: Menú"},
         {"A: Colocar","B: Cancelar","S: Colocar",NULL,"R: Quitar (mant.)"},
@@ -214,7 +214,7 @@ static void test_footer(const char *name) {
    the current selection even with an empty separator before the last rows. */
 typedef struct {
     int row_count, row_selected;
-    bool left_align, hide_pending;
+    bool left_align, hide_pending; unsigned char muted_row;
     struct { const char *text, *text_es; } list[32];
 } component_context_menu_t;
 static component_context_menu_t *get_current_submenu(component_context_menu_t *m){return m;}
@@ -252,14 +252,18 @@ static void check_menu(const rdpq_paragraph_t *p,float x,float y) {
 #define rdpq_paragraph_render check_menu
 #define ui_components_dialog_draw check_dialog
 #define ui_components_box_draw check_highlight
+#define STL_DEFAULT 0
+#define STL_GRAY 6
 #include "context.inc"
+#undef STL_DEFAULT
+#undef STL_GRAY
 #undef rdpq_paragraph_render
 #undef ui_components_dialog_draw
 #undef ui_components_box_draw
 static void test_menu(void) {
     component_context_menu_t m={0};
     for(int count=5; count<=22;count++)for(int left=0;left<2;left++){
-        m.left_align=left;
+        m.left_align=left; m.muted_row=left?1:0;
         m.row_count=lines_in_menu=count;
         int split=count-4; m.list[split].text_es=NULL;
         for(int i=0;i<count;i++)

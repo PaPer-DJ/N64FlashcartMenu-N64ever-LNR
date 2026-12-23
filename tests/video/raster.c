@@ -68,7 +68,15 @@ static struct {bool loading;surface_t *image;} image_slot,*load_boxart=&image_sl
 #define rdpq_fill_rectangle(a,b,c,d) fill(a,b,c,d,ink)
 #define ui_components_rainbow_color rainbow_color
 #define ui_components_border_draw(a,b,c,d) dialog_glow_layer(a,b,c,d,1,160,196)
-static bool creating_save;
+#include "menu/session.h"
+#include "menu/sharpness.h"
+#define CART_SC 3
+#define cart_type CART_SC
+#define is_memory_expanded() (ram_profile==8)
+#define SX_ROWS 7
+static bool creating_save,state_progress,sx_error;
+static int sharp_launch=SHARP_ORIGINAL,sx_row;
+#include "session_draw.inc"
 #include "load152.inc"
 static void walkthrough(void){
     ui_spanish=true;
@@ -86,6 +94,14 @@ static void walkthrough(void){
     launch_date(&panel,&day);
     image_slot.image=cards+2;draw_load_content(0.68f);dump("carga");
     image_slot.image=cards;draw_load_content(0.68f);dump("carga-3d");
+    sharp_launch=SHARP_ENHANCED; draw_load_content(0.68f);dump("carga-nitidez");
+    sharp_launch=SHARP_MAXIMUM;state_progress=true;draw_load_content(0.32f);dump("carga-sesion");
+    sharp_launch=SHARP_ORIGINAL;state_progress=false;
+    ram_profile=8; m.load.rom_info.settings.session=SX_STATES;
+    sx_row=0;sx_draw(&m);dump("sesion");
+    m.load.rom_info.settings.session|=4;
+    sx_row=1;sx_draw(&m);dump("sesion-pak");
+    ram_profile=4;sx_draw(&m);dump("sesion-4m");ram_profile=8;
 }
 
 int main(int argc,char **argv){

@@ -22,6 +22,6 @@ g=src/menu/views/games_grid.c
 } > "$tmp/nav.inc"
 cc -std=gnu11 -Wall -Wextra -Werror -I tests/host -I src -I src/menu -I "$tmp" -g -O1 -fsanitize=address,undefined -no-pie tests/navigation_test.c -o "$tmp/nav"
 (cd "$tmp" && UBSAN_OPTIONS=halt_on_error=1 ./nav)
-sed -n '/^static void preview_step(/,/^}/p' src/menu/views/browser.c > "$tmp/previewstep.inc"
+sed -n '/^static az_index_t files_az;/,/^}/p; /^static void preview_step(/,/^}/p' src/menu/views/browser.c > "$tmp/previewstep.inc"
 cc -std=gnu11 -Wall -Wextra -Werror -I "$tmp" -g -O1 -fsanitize=address,undefined -no-pie tests/files_preview_test.c -o "$tmp/previewstep"
 UBSAN_OPTIONS=halt_on_error=1 "$tmp/previewstep"

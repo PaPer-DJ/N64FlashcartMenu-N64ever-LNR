@@ -20,6 +20,8 @@ static int grid_tab,sel_fav,prev_sel_fav,move_tick,move_r_held,fav_count,errors,
 static int xof[FAVORITES_COUNT],wof[FAVORITES_COUNT],row_of[FAVORITES_COUNT];
 static int16_t fav_indices[FAVORITES_COUNT];
 static float sel_enter_t;
+#include "az_nav.h"
+static az_index_t grid_az;
 static bool move_mode, fav_meta_dirty, az_letter_ready;
 static int inspect_fav_i_cached, inspect_logo_fav;
 static int move_origin, move_scroll, scroll_row, total_rows, grid_items_cap;

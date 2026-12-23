@@ -148,7 +148,7 @@ void panels(bool is_classic) {
         h.page=H_QUICK; FRAME("rapidos");
         h.page=H_SORT; FRAME("orden");
         h.page=H_LANG; FRAME("idioma");
-        h.page=H_LAYOUT; FRAME("diseno");h.row[H_LAYOUT]=3;m.settings.image_region_default=3;FRAME("japon");m.settings=init;
+        h.page=H_LAYOUT; FRAME("diseno"); h.row[H_LAYOUT]=4;m.settings.folders.history=true;FRAME("pestana-historial");h.row[H_LAYOUT]=3;m.settings.image_region_default=3;FRAME("japon");m.settings=init;
         h.page=H_START; FRAME("inicio");
         h.page=H_FILES; FRAME("partidas");
         h.page=H_SYSTEM; FRAME("sistema");

@@ -254,5 +254,6 @@ void settings_toggle_language(settings_t *settings);
 /** @brief Reset settings to defaults */
 bool settings_reset_to_defaults(void);
 bool settings_write_failed(void);
+bool settings_folder_alias(settings_t *s,int index,const char *label);
 
 #endif

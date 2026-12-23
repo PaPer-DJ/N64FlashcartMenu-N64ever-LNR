@@ -1,0 +1,51 @@
+N64ever-LNR   |   v2.0.0-beta.7 PÚBLICA   |   FULL para SummerCart64
+
+FUENTES Y REPRODUCCIÓN
+
+Utiliza Linux x86-64, GCC y G++, Bash, GNU Make, Git, Python 3, dpkg-deb y
+las dependencias de compilación de libdragon. Algunas pruebas adicionales
+usan FFmpeg e ImageMagick. El script requiere que /tmp/lnr-200b3 y
+/tmp/lnr-200b3-sdk estén libres en el entorno de compilación.
+
+Utiliza el paquete N64ever-LNR-v2.0.0-beta.7-source.tar.gz de esta
+publicación. Ya incluye los recursos, submódulos y la corrección del RSP.
+Descomprime el paquete en una carpeta nueva. Para reproducir la ROM
+emplea el compilador con la huella indicada a continuación.
+
+sdk.deb
+https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb
+fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d
+
+La descarga continua del compilador puede cambiar. Se requiere la huella
+indicada. La base incluye libdragon 5cb976aab11eb30622c33b112c120a1107eedb5e.
+El parche de beta.4 incorpora la corrección de la PR #952 de libdragon.
+
+Coloca el compilador en la carpeta superior a la del código y ejecuta
+desde la raíz del código descomprimido
+
+  bash tests/reproduce_200b7.sh ../sdk.deb
+
+El script verifica la huella de la ROM final y los dos modos del IGR.
+
+Pruebas adicionales desde la raíz del código
+
+  export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+  export UBSAN_OPTIONS=halt_on_error=1
+  bash tests/run_igr.sh
+  bash tests/run_130b1.sh
+  bash tests/run_140b1.sh
+  bash tests/run_sharpness.sh
+  bash tests/run_session_200b3.sh
+  bash tests/run_hub.sh
+  bash tests/run_zoom_inspect.sh
+  bash tests/run_gallery.sh
+  bash tests/run_music.sh
+  bash tests/run_200b2.sh
+  bash tests/run_startup.sh
+  bash tests/run_folder_tabs.sh
+  bash tests/run_tab_edit.sh
+  bash tests/run_120b3.sh
+  bash tests/run_131b1.sh
+  bash tests/run_discovery.sh
+  bash tests/run_presentation.sh
+  bash tests/run_150.sh

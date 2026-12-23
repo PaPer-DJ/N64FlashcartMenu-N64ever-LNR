@@ -205,13 +205,18 @@ void settings_load (settings_t *settings) {
         settings->shortcuts[i]=(*folder && !strchr(folder,':') && !strstr(folder,"..")) ? strdup(folder) : NULL;
     }
     folder_tabs_clear(&settings->folders);
+    settings->folders.history=ini_get_bool(ini,"menu","history_tab",false);
     for(int i=0;i<FOLDER_TABS_MAX;i++) {
         char key[]="tab1"; key[3]+=i;
         const char *path=ini_get_string(ini,"quick",key,"");
         if(!folder_path_valid(path) || folder_find(&settings->folders,path)) continue;
         char *copy=strdup(path);
         if(!copy) { failed=blocked=true; break; }
-        settings->folders.path[settings->folders.count++]=copy;
+        int slot=settings->folders.count++;
+        settings->folders.path[slot]=copy;
+        char label[]="label1"; label[5]+=i;
+        const char *alias=ini_get_string(ini,"quick",label,"");
+        if(strlen(alias)<TAB_NAME_BYTES) strcpy(settings->folders.alias[slot],alias);
     }
     folder_tabs_refresh(&settings->folders,settings->show_protected_entries);
     settings->show_file_size    = first || ini_get_bool(ini, "menu", "show_file_size", init.show_file_size);
@@ -296,6 +301,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini,"menu","show_fps",settings->show_fps);
     ini_set_int(ini,"menu","game_sharpness",sharp_global(settings->game_sharpness));
     ini_set_int(ini,"menu","emu_art",settings->emu_art);
+    ini_set_bool(ini,"menu","history_tab",settings->folders.history);
     for(int i=0;i<3;i++) ini_set_int(ini,"profiles",(const char*[]){"crt","lcd","custom"}[i],settings->video_presets[i]);
     for(int i=0;i<6;i++) {
         char key[2]={'1'+i,0};
@@ -304,6 +310,10 @@ void settings_save (settings_t *settings) {
     for(int i=0;i<settings->folders.count;i++) {
         char key[]="tab1"; key[3]+=i;
         ini_set_string(ini,"quick",key,settings->folders.path[i]);
+        if(*settings->folders.alias[i]) {
+            char label[]="label1"; label[5]+=i;
+            ini_set_string(ini,"quick",label,settings->folders.alias[i]);
+        }
     }
     ini_set_bool(ini, "menu", "show_file_size",      settings->show_file_size);
     ini_set_int(ini,  "menu", "screensaver_mode",    (int)settings->screensaver_mode);
@@ -331,6 +341,18 @@ void settings_save (settings_t *settings) {
     }
 
     ini_free(ini);
+}
+
+bool settings_folder_alias(settings_t *s,int index,const char *label) {
+    if((unsigned)index>=s->folders.count || strlen(label)>=TAB_NAME_BYTES) return false;
+    char previous[TAB_NAME_BYTES];
+    char *slot=s->folders.alias[index];
+    strcpy(previous,slot);
+    strcpy(slot,label);
+    settings_save(s);
+    if(!settings_write_failed()) return true;
+    strcpy(slot,previous);
+    return false;
 }
 
 void settings_toggle_language(settings_t *settings) {

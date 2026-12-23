@@ -113,6 +113,7 @@ static int libs,players,ram_profile=8,states=-1;
 static struct {char name[32];} lib[8]={{"Arcade"},{"Carreras"},{"Aventura"},{"Acción"},{"Deportes"},{"Nintendo"},{"Japón"},{"USA"}};
 #define library_count() libs
 #define library_get(i) (&lib[i])
+#define library_title(p) ((p)->name)
 #define bgm_playing() 1
 static uint32_t ticks;
 #define get_ticks_ms() ticks
@@ -128,7 +129,7 @@ typedef struct {char *name;entry_type_t type;int size;} entry_t;
 #define RTC_SOURCE_NONE 0
 static int host_clock=1;
 #define rtc_get_source() host_clock
-typedef struct {time_t current_time;settings_t settings;struct {entry_t *list,*entry;int entries,selected;char *directory;int folder_slot;bool folder_missing;} browser;struct { bool go_down,go_up; } actions;} menu_t;
+typedef struct {time_t current_time;settings_t settings;struct {entry_t *list,*entry;int entries,selected;char *directory;int folder_slot;bool folder_missing;} browser;struct { bool go_down,go_up; } actions;struct {struct {struct {unsigned session;} settings;} rom_info;} load;} menu_t;
 void hub_literal(char *out,int capacity,const char *src);
 static void host_clock_run(const rdpq_paragraph_t *p,int x,int y) {
     assert(p->nchars==5 && p->chars[2].glyph==__rdpq_font_glyph(&font,':'));
@@ -217,7 +218,7 @@ static void check(const char *folder,int t,int f) {
             assert(!(rgb[y][x][0]|rgb[y][x][1]|rgb[y][x][2]));
     if(folder) {
         char file[512];
-        static const char *names[]={"Favoritos","Archivos","4P","AZ","Solo","1y3","Rumble","Mixto","Paks","NES","Portada","Mix2","SinMedios","Buscar","UnaBiblioteca","Fijada","ArchivosFijada","Ocultos","Filtrados","Perdida","Wheel","Wheel-Archivos","Guia","Guia-en","Mover"};
+        static const char *names[]={"Favoritos","Archivos","4P","AZ","Solo","1y3","Rumble","Mixto","Paks","NES","Portada","Mix2","SinMedios","Buscar","UnaBiblioteca","Fijada","ArchivosFijada","Ocultos","Filtrados","Perdida","Wheel","Wheel-Archivos","Guia","Guia-en","Mover","Historial"};
         snprintf(file,sizeof(file),"%s/%s-%s%s.ppm",folder,((const char*[]){"Modern","Classic","Premium","Retrowave"})[t],names[f],ram_profile==4?"-4M":"");
         FILE *out=fopen(file,"wb"); assert(out);
         fprintf(out,"P6\n640 480\n255\n");fwrite(rgb,1,sizeof(rgb),out);fclose(out);
@@ -389,6 +390,15 @@ static void capture(char **argv){
             libs=1; shelf_header(&m,0);
             memcpy(rgb[SHELF_TOP],copy+sizeof(rgb[0])*SHELF_TOP,sizeof(rgb[0])*(480-SHELF_TOP));
             check(argv[2],t,14);
+            libs=0; m.settings.folders.history=true;
+            shelf_header(&m,HISTORY_TAB_ID);
+            memcpy(rgb[SHELF_TOP],copy+sizeof(rgb[0])*SHELF_TOP,sizeof(rgb[0])*(SHELF_BOTTOM-SHELF_TOP));
+            shelf_footer(NULL,"USA",7,15);
+            title_line(grid_work.draw.next.bytes,"GoldenEye 007",VISIBLE_AREA_X0+85,SHELF_BOTTOM+14,
+                   VISIBLE_AREA_WIDTH-188,STL_YELLOW,sel_fav,true);
+            ui_components_actions_bar_buttons_draw("A: Ver","B: Añadir *","S: Jugar","C: ▲▼ Pág. ◀▶ Ini/Fin","Z: Menú");
+            check(argv[2],t,25);
+            m.settings.folders.history=false;
             libs=0; memcpy(rgb,copy,sizeof(rgb)); free(copy);
         }
         if(pass==1) check(argv[2],t,2);

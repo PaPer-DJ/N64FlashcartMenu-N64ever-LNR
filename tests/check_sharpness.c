@@ -9,6 +9,55 @@
 static bool expansion;
 #define is_memory_expanded() expansion
 #include "status.inc"
+/* Compile the loader's actual decision and allocation path. */
+#include <stdlib.h>
+typedef struct { uint32_t *cheat_list; } boot_params_t;
+typedef struct {
+    boot_params_t *boot_params;
+    struct { rom_info_t rom_info; } load;
+    struct { int game_sharpness; } settings;
+} menu_t;
+static int sharp_launch;
+static bool deny_alloc;
+static void *test_alloc(size_t bytes){return deny_alloc?NULL:malloc(bytes);}
+static const uint32_t manual_list[]={0x80000000,1,0,0};
+static const uint32_t *get_cheat_codes(void){return manual_list;}
+static size_t generate_enabled_cheats_array(const uint32_t *src,uint32_t *out){
+    memcpy(out,src,sizeof(manual_list));return 4;
+}
+#define malloc test_alloc
+#include "prepare.inc"
+#undef malloc
+static void check_launch(rom_info_t info,int profile){
+    boot_params_t params={0};
+    menu_t m={.boot_params=&params,.load.rom_info=info};
+    rom_info_t *r=&m.load.rom_info;
+    for(int local=-1;local<=2;local++)for(int global=0;global<=2;global++){
+        m.settings.game_sharpness=global;
+        r->settings.sharpness=local;
+        for(int variant=0;variant<=7;variant++){
+            expansion=variant!=1;
+            r->settings.cheats_enabled=variant==2;
+            r->settings.patches_enabled=variant==3;
+            r->check_code=info.check_code^(variant==4);
+            r->boot_override.cic=variant==5;
+            r->boot_override.tv=variant==6;
+            deny_alloc=variant==7;
+            sharp_launch=SHARP_MAXIMUM;
+            prepare_boot_codes(&m);
+            int want=variant?SHARP_ORIGINAL:(local<0?global:local);
+            assert(sharp_launch==want);
+            if(variant==2)assert(params.cheat_list && !memcmp(params.cheat_list,manual_list,sizeof(manual_list)));
+            else if(want){
+                uint32_t ref[SHARP_WORDS];
+                size_t words=sharp_build(ref,SHARP_WORDS,profile,local,global,true,false);
+                assert(words>2 && params.cheat_list && !memcmp(params.cheat_list,ref,4*words));
+            }else assert(!params.cheat_list);
+            free(params.cheat_list);
+        }
+    }
+    expansion=true;deny_alloc=false;
+}
 static void run(uint32_t *seq,size_t n,uint32_t base,uint8_t *ram) {
     assert(n==10 || n==18);
     for(unsigned i=0;i<n-2;i+=4) {
@@ -25,6 +74,7 @@ static void run(uint32_t *seq,size_t n,uint32_t base,uint8_t *ram) {
 static void directory_create(const char *p) {
     assert(!mkdir(p,0700) || errno==EEXIST);
 }
+#include "session.h"
 #include "store.inc"
 static void check_store(void) {
     directory_create("sd:");directory_create("sd:/menu");
@@ -35,6 +85,7 @@ static void check_store(void) {
     expansion=false;
     assert(rom_sharp_save(p,us,1)==ROM_ERR_SAVE_IO);
     rom_info_t ram={0};
+    assert(rom_session_save(p,&ram,SX_STATES)==ROM_ERR_SAVE_IO && !ram.settings.session);
     assert(rom_config_setting_set_clear_rdram(p,&ram,true)==ROM_OK);
     ram.settings.clear_rdram_enabled=false;
     load_rom_config_from_file(p,&ram);
@@ -44,7 +95,25 @@ static void check_store(void) {
     load_rom_config_from_file(p,&ram);
     assert(!ram.settings.clear_rdram_enabled);
     expansion=true;
+    for(unsigned x=0;x<2048;x++) {
+        unsigned normalized=sx_normalize(x);
+        assert(normalized==((x<1024 && ((x>>1)&7)<5)?x:0));
+        assert(sx_port(normalized)<=4 && sx_spare(normalized)<=48);
+    }
+    unsigned opt=SX_STATES | SX_SHOT | 6u | SX_KEYS;
+    assert(rom_session_save(p,&ram,opt)==ROM_OK);
+    ram.settings.session=0;
+    load_rom_config_from_file(p,&ram);
+    assert(ram.settings.session==opt && sx_active(opt) && sx_port(opt)==3);
     assert(rom_sharp_save(p,us,SHARP_MAXIMUM)==ROM_OK);
+    ram.settings.session=0;
+    load_rom_config_from_file(p,&ram);
+    assert(ram.settings.session==opt);
+    assert(rom_session_save(p,&ram,0)==ROM_OK);
+    ram.settings.session=opt;
+    load_rom_config_from_file(p,&ram);
+    assert(!ram.settings.session);
+    puts("Session: flag validation, port selection, persistence alongside sharpness and removal OK.");
     assert(rom_sharp_save(p,jp,SHARP_ORIGINAL)==ROM_OK);
     assert(save_rom_config_setting_to_file(p,"presentation","test",9,0)==ROM_OK);
     for(int pass=0;pass<2;pass++) {
@@ -83,12 +152,19 @@ int main(void) {
         memcpy(info.game_code,p->id,4);
         info.version=rev;info.check_code=(int64_t)crc;
         expansion=false;
+        assert(rom_sharp_profile(&info)==(int)i);
+        info.check_code^=1;
+        assert(rom_sharp_profile(&info)==SHARP_MISSING && rom_sharp_status(&info)==SHARP_MISSING);
+        info.check_code^=1;
+        info.features.disk_conversion=true;
+        assert(rom_sharp_profile(&info)==SHARP_MISSING);
+        info.features.disk_conversion=false;
         assert(rom_sharp_status(&info)==SHARP_4M);
         expansion=true;
         if(rom_sharp_status(&info)!=(int)i) {
             fprintf(stderr,"ineligible %.4s %d\n",p->id,rev);continue;
         }
-        count++;
+        count++;check_launch(info,i);
         info.settings.cheats_enabled=true;
         assert(rom_sharp_status(&info)==SHARP_MANUAL);
         info.settings.cheats_enabled=false;
@@ -135,5 +211,6 @@ int main(void) {
     assert(!sharp_build(out,17,0,2,2,true,false));
     assert(!sharp_build(out,18,0,-1,9,true,false));
     assert(sharp_cycle(-1,1,true)==0 && sharp_cycle(0,-1,false)==2 && sharp_cycle(-1,-1,true)==2);
+    printf("%u loader combinations, active label, manual lists, blocked and failed launches OK.\n",count*12*8);
     return count!=PROFILES;
 }

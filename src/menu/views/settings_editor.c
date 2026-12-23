@@ -23,7 +23,7 @@ typedef enum {
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST,
-    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR, K_SHARP, K_GAME_SHARP
+    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR, K_SHARP, K_GAME_SHARP, K_HISTORY_TAB
 } key_t_lnr;
 typedef struct {
     const char *name, *value, *help;
@@ -32,7 +32,7 @@ typedef struct {
 typedef struct {
     const char *section, *title;
     int count;
-    row_t items[10];
+    row_t items[HUB_MAX_ACTIONS]; /* Eleven ROM actions or ten file actions plus the emulator selector. */
     char scratch[7][64];
 } rows_t;
 
@@ -236,8 +236,10 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
             CMD(HC_TV,UI("TV region","Región de TV"),UI("Select the video mode for this game.","Elige el modo de vídeo del juego."),10);
             if(get_memory_size()>=(8<<20))
                 CMD(HC_CHEATS,UI("Datel cheats","Trucos Datel"),UI("Set cheats for this game.","Activa o desactiva los trucos para este juego."),10);
-            ADD(UI("Game sharpness","Nitidez del juego"),sharp_label(h->sharp_profile,h->sharpness),
-                sharp_hint(h->sharp_profile,h->sharpness),0,0,h->sharp_profile<0?0:K_GAME_SHARP,4);
+            if(h->sharp_profile!=SHARP_MISSING)
+                ADD(UI("Game sharpness","Nitidez del juego"),sharp_label(h->sharp_profile,h->sharpness),
+                    sharp_hint(h->sharp_profile,h->sharpness),0,0,h->sharp_profile<0?0:K_GAME_SHARP,4);
+            CMD(HC_SESSION,SX_LABEL,SX_HINT,10);
             CMD(HC_ROM,UI("More settings and ROM info","Más ajustes y datos de la ROM"),UI("Accessories, CIC and advanced options.","Accesorios, CIC y opciones avanzadas."),10);
         }
         break;
@@ -284,6 +286,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         OPT(K_SHAPE,UI("Shape","Formato"),s->grid_square_tiles?UI("Square","Cuadrado"):UI("Box","Caja"),UI("Use square or box-shaped tiles.","Elige el formato de cada casilla."));
         OPT(K_CAPTIONS,UI("Game titles","Títulos de juegos"),on_off(s->grid_show_captions_favorites),UI("Show names in Favorites and libraries.","En Favoritos y en las bibliotecas."));
         OPT(K_REGION,UI("Preferred region","Región preferida"),region_label(s->image_region_default),UI("Use regional art where available.","Usa la edición regional cuando esté disponible."));
+        OPT(K_HISTORY_TAB,UI("History tab","Pestaña Historial"),on_off(s->folders.history),UI("Latest games just after Favorites.","Últimos juegos justo después de Favoritos."));
         break;
     case H_AUDIO: {
         a->title=sound;
@@ -536,6 +539,7 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_ZOOM: adjust_zoom(s,d); return HC_NONE;
     case K_SHAPE: s->grid_square_tiles=!s->grid_square_tiles; result=HC_LAYOUT; break;
     case K_BIG: s->grid_large_tiles=!s->grid_large_tiles; result=HC_LAYOUT; break;
+    case K_HISTORY_TAB: s->folders.history=!s->folders.history; result=HC_LAYOUT; break;
     case K_CAPTIONS: s->grid_show_captions_favorites=!s->grid_show_captions_favorites; result=HC_LAYOUT; break;
     case K_MUSIC: case K_ORDER: case K_SONG: case K_VOLUME:
         music_adjust(h,m,k,d); return HC_NONE;
@@ -1168,7 +1172,8 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
         if(q->icon && q->icon!=10) { icon(q->icon,x,y); x+=36; }
         int end=arrow?548:571;
         int split=p==H_PROFILES ? 275 : q->key==K_SONG ? 210 : q->key==K_VOLUME ? 327 : 385;
-        txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,(p==H_GAME && h->missing_folder && !i)?STL_GRAY:
+        bool preview=q->cmd==HC_SESSION && get_memory_size()<(8<<20);
+        txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,preview || (p==H_GAME && h->missing_folder && !i)?STL_GRAY:
             q->icon==11?STL_ORANGE:STL_DEFAULT,q->name);
         if(q->key==K_VOLUME) {
             for(int j=0;j<10;j++) box(350+j*14,y-7,10,15,j<m->settings.bgm_volume?(sel?GOLD:C(103,201,247)):LINE);
@@ -1182,7 +1187,7 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
             }
             txt(x0,y,x1-x0,ALIGN_RIGHT,sel?STL_YELLOW:STL_BLUE,q->value);
         }
-        if(arrow) tip(564,y,1,sel?GOLD:C(166,181,202));
+        if(arrow) tip(564,y,1,preview?C(145,151,166):sel?GOLD:C(166,181,202));
     }
     row_t q=a.items[row];
     const char *hint=q.help;

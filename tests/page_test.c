@@ -10,6 +10,8 @@
 #define attach_details(m,r) ((void)0)
 
 int ui_margin_x=16,ui_margin_y=12,ui_offset_x,ui_offset_y;
+#define LIBRARY_ITEMS_MAX 1024
+#define FAVORITES_COUNT 2048
 static int scroll_row, fav_count, total_rows, grid_tab, sel_fav, orientation;
 static int row_of[2048],xof[2048],wof[2048],hof[2048],row_first[2048],row_h[2048],fav_indices[2048];
 static bool temp_order,grid_sq,grid_large,grid_caption_favs,library_az,az_letter_ready;
@@ -27,7 +29,11 @@ typedef struct {
     struct { bool always_sort_az; } settings;
     struct { bool go_fast,go_left,go_right,go_up,go_down; } actions;
 } menu_t;
-static void game_display_name(int i,char *buf,int n) { assert(0); }
+#include "az_nav.h"
+static az_index_t grid_az;
+#define sound_checkpoint() ((void)0)
+#define MENU_MODE_BROWSER 6
+#define view_browser_paging() 1
 enum { MENU_MODE_GAMES_GRID=5,JOYPAD_2D_DPAD=1,JOYPAD_2D_STICK=2,JOYPAD_2D_C=4 };
 typedef enum { JOYPAD_8WAY_NONE,JOYPAD_8WAY_RIGHT,JOYPAD_8WAY_UP_RIGHT,JOYPAD_8WAY_UP,
     JOYPAD_8WAY_UP_LEFT,JOYPAD_8WAY_LEFT,JOYPAD_8WAY_DOWN_LEFT,JOYPAD_8WAY_DOWN,JOYPAD_8WAY_DOWN_RIGHT } joypad_8way_t;
@@ -78,7 +84,7 @@ static void pages(void) {
     page_jump(-1);assert(sel_fav==21 && scroll_row==3);
     page_jump(-1);assert(sel_fav==6 && !scroll_row);
     menu_t m={0};
-    jump_group(&m,1);assert(sel_fav==30 && scroll_row==4);
+    grid_tab=1; library_az=false; jump_group(&m,1);assert(sel_fav==30 && scroll_row==4);
     jump_group(&m,-1);assert(!sel_fav && !scroll_row);
     printf("%u C page steps: mixed, JP, 3 CRT margins, normal/large, short last page and both ends OK.\n",checks);
 }
@@ -93,18 +99,22 @@ static void titles(void) {
     jump_group(&m,1); assert(sel_fav==3 && jump_letter=='M');
     sel_fav=4;jump_group(&m,-1);assert(sel_fav==1 && jump_letter=='B');
     jump_group(&m,-1);jump_group(&m,-1);assert(sel_fav==0);
-    fav_indices[1]=5;fav_indices[5]=1;assert(!library_letters());
+    fav_indices[1]=5;fav_indices[5]=1;assert(library_letters());
+    assert(fav_indices[0]==0 && fav_indices[1]==2 && fav_indices[2]==1 && fav_indices[5]==5);
+    fav_indices[2]=2;
     fav_indices[1]=1;fav_indices[5]=5;
     grid_tab=0; m.settings.always_sort_az=true;
     for(int i=0;i<3;i++) jump_group(&m,1);
     assert(sel_fav==5 && jump_selection==5 && jump_letter=='Y');
     m.settings.always_sort_az=false;az_letter_ready=true;assert(letter_mode(&m));
-    az_letter_ready=false;assert(!letter_mode(&m));
+    az_letter_ready=false;assert(letter_mode(&m));
     jump_group(&m,1); assert(sel_fav==5);
     char out[128];
     strcpy(grid_items[3].game_code,"NSME");
     grid_display_title(3,out,sizeof(out));assert(!strcmp(out,"Super Mario 64"));
     assert(!strcmp(path_last_get(grid_items[3].primary_path),files[3]));
+    grid_items[3].sort_initial=0;
+    assert(az_initial(&m,3)=='S');
     strcpy(grid_items[3].game_code,"XYZE");
     grid_display_title(3,out,sizeof(out));assert(!strcmp(out,"Mario"));
     grid_display_title(4,out,sizeof(out));assert(!strcmp(out,"Mario [Hack]"));
@@ -113,6 +123,61 @@ static void titles(void) {
     grid_display_title(3,out,sizeof(out));assert(strstr(out,"Master Quest"));
     for(int i=0;i<6;i++)path_free(grid_items[i].primary_path);
     puts("Group jumps, sparse letters, mixed-order libraries, manual favorites, official, fallback, edition and raw names OK.");
+}
+static void library_romset(void) {
+    menu_t m={0};grid_tab=2;fav_count=LIBRARY_ITEMS_MAX;sel_fav=scroll_row=0;
+    memset(grid_items,0,sizeof(grid_items));
+    char filename[80],letters[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+    for(int i=0;i<fav_count;i++){
+        fav_indices[i]=i;
+        char c=letters[(i*29+19)%37];
+        snprintf(filename,sizeof(filename),"/pack/%d/%c game %04d.z64",i%8,c,i);
+        if(c=='#')strcpy(filename,"/pack/sub/---");
+        grid_items[i].primary_path=path_init("sd:/",filename);
+    }
+    grid_az.ready=false;
+    assert((library_az=library_letters()) && letter_mode(&m));
+    bool seen[LIBRARY_ITEMS_MAX]={0};
+    int last=-1,previous=-1,first[37];
+    for(int i=0;i<fav_count;i++) {
+        int id=fav_indices[i];assert(id>=0 && id<fav_count && !seen[id]);seen[id]=true;
+        int n=(id*29+19)%37;
+        assert(n>=last && (n!=last || id>previous));
+        if(n!=last)first[n]=i;
+        last=n;previous=id;
+        assert(grid_items[id].sort_initial==letters[n]);
+    }
+    assert(library_letters());
+    for(int i=0;i<fav_count;i++){
+        sel_fav=i;int n=az_order(az_initial(&m,i));
+        assert(az_jump(&m,1)==(n==36?i:first[n+1]));
+        assert(az_jump(&m,-1)==(n==0?i:first[n-1]));
+    }
+    for(int view=-1;view<=0;view++){
+        grid_tab=view;library_az=library_letters();grid_az.ready=false;
+        assert(!library_az && letter_mode(&m));
+        /* Preserve manual and chronological order while jumping to the
+           first occurrence of the adjacent letter in the alphabet. */
+        for(int i=0;i<fav_count;i++){
+            fav_indices[i]=i;
+            grid_items[i].sort_initial=0;
+        }
+        for(int i=0;i<fav_count;i++){
+            sel_fav=i;int n=(i*29+19)%37;
+            for(int d=-1;d<=1;d+=2){
+                int t=az_jump(&m,d);
+                if(n+d<0 || n+d==37)assert(t==i);
+                else assert(t<37 && (t*29+19)%37==n+d);
+            }
+            assert(fav_indices[i]==i);
+        }
+    }
+    puts("A/Z manual favorites and chronological history: 4096 jumps, order preserved.");
+    uint32_t t0=UINT32_MAX-200;
+    assert(az_wait('A',1,1,t0+499,t0));
+    assert(!az_wait('A',1,1,t0+500,t0) && !az_wait(0,1,1,t0,t0) && !az_wait('C',1,2,t0,t0));
+    for(int i=0;i<fav_count;i++)path_free(grid_items[i].primary_path);
+    puts("A/Z: 1024 mixed slots, 8 subfolders, all 37 groups, stable order, 2048 library jumps OK.");
 }
 static void repeat(void) {
     menu_t m={.mode=MENU_MODE_GAMES_GRID};
@@ -144,5 +209,5 @@ static void paks(void) {
     printf("%zu ROM records: supported/unsupported, ID, version, region, header check, unknown and homebrew OK.\n",sizeof database/sizeof *database-1);
 }
 int main(void) {
-    pages(); titles(); repeat(); paks(); return 0;
+    pages(); titles(); library_romset(); repeat(); paks(); return 0;
 }

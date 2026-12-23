@@ -92,7 +92,9 @@ static void edit_folder_tab(menu_t *m,bool current) {
     if(slot) {
         removed=t->path[slot-1];
         memmove(t->path+slot-1,t->path+slot,(t->count-slot)*sizeof(*t->path));
+        memmove(t->alias+slot-1,t->alias+slot,(t->count-slot)*sizeof(*t->alias));
         t->path[--t->count]=NULL;
+        t->alias[t->count][0]=0;
     } else {
         if(!target || !folder_path_valid(target->root) || t->count>=FOLDER_TABS_MAX ||
            !(added=strdup(target->root))) {

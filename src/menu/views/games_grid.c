@@ -1,4 +1,5 @@
 #include "menu/ui_language.h"
+#include "../az_nav.h"
 #include "../welcome.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,7 +139,10 @@ static const char *grid_title(const grid_entry_t *e) {
 
 /* The A-Z sort and ROM decompression both run synchronously on the menu
    thread. Neither keeps pointers into the workspace across frames. */
-typedef struct { int16_t idx; bool empty; char key[48]; } gm_sort_ent_t;
+/* Use the spare top bit of the in-memory sort index, not another two
+   padded bytes per slot. The two 50 KiB artwork lanes keep their size. */
+typedef struct { uint16_t idx:15, empty:1; char key[48]; } gm_sort_ent_t;
+_Static_assert(sizeof(gm_sort_ent_t)==50 && FAVORITES_COUNT<=32768,"sort slot");
 static union {
     gm_sort_ent_t sort[FAVORITES_COUNT];
     cover_work_t draw;
@@ -170,7 +174,7 @@ static bool                boxart_cache_attempted[FAVORITES_COUNT];
 static bookkeeping_item_t *grid_items     = NULL;
 static int                 grid_items_cap = 0;
 
-/* 0 = Favorites, 1..library_count() = a pinned library (see grid_tab_count() above). */
+/* -1 = History, 0 = Favorites, 1..library_count() = a pinned library (see grid_tab_count() above). */
 static int  grid_tab = 0;
 static struct { int16_t selected,scroll; } lib_pos[LIBRARIES_MAX];
 static uint8_t library_mark[LIBRARY_ITEMS_MAX/4];
@@ -220,7 +224,7 @@ _Static_assert(LAND_W >= PORT_W && LAND_W * 13 / 10 <= 255, "tile width range");
 #define MAX_GRID_ROWS ((FAVORITES_COUNT + MIN_FULL_ROW - 1) / MIN_FULL_ROW)
 _Static_assert(MIN_FULL_ROW > 0 && LIBRARY_ITEMS_MAX <= FAVORITES_COUNT, "grid bounds");
 static uint8_t wof[FAVORITES_COUNT];           /* tile width  */
-static int16_t hof[FAVORITES_COUNT];           /* tile height */
+static uint8_t hof[FAVORITES_COUNT];           /* tile height */
 static int16_t row_h[MAX_GRID_ROWS];     /* height of each flow row */
 static int16_t row_first[MAX_GRID_ROWS]; /* first favorite index of each row */
 static int  total_rows = 0;
@@ -232,6 +236,7 @@ static int  sel_fav    = 0;     /* selected favorite (index into fav order) */
 static int  prev_sel_fav = -1;  /* drives the selection-grow animation */
 
 static bool library_az;
+static az_index_t grid_az;
 static char jump_letter;
 static int jump_selection, page_slot=-1, page_offset, page_center, page_top;
 static uint32_t jump_tick;
@@ -301,7 +306,10 @@ static uint32_t ss_idle_timeout_ms(menu_t *menu) {
 #define SS_RETRY_MS       750u
 #define SS_INDEX_PATH     "rom:/screensaver.idx"
 #define SS_INDEX_LIMIT    8192
-#define SS_SCROLL_PX     0.3f
+/* v1.4.0 was 0.3 pixels per frame at 60 fps. Keep the same pace
+   when a redraw takes two fields. Never jump several cells after a stall. */
+#define SS_PX_PER_MS      0.018f
+static uint32_t ss_last_ms;
 #define SS_BOX             '2'  /* SS01 type bytes, independent of file_image_type_t */
 #define SS_CART            '4'
 _Static_assert(SS_MAX_TILES <= COVER_SLOT_COUNT, "marquee must fit the shared budget");
@@ -563,7 +571,10 @@ static int caption_strip_h(void) { return caption_box_h(caption_lines()); }
    No scale change at all when labels are off. Keep the extra title line
    inside the available space; use exactly the same geometry for stamps. */
 static int grid_cell_h(int art, int cap) {
+    /* Both bundled fonts fit within 145 + 2 x 22 + 2 pixels.
+       Bound a future external face before storing the byte-sized cell. */
     int h=art+cap;
+    if(h>255)h=255;
     if (!grid_large) {
         int limit=(GRID_Y1-G_PADY-TILE_AREA_Y0-2*G_GAP)/3;
         if (h>limit) h=limit;
@@ -909,6 +920,7 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     if (bk->game_code[0]) {
         memcpy(e->game_code, bk->game_code, 4); e->game_code[4] = '\0';
         if (remap_64dd_code(p, e->game_code)) {       /* fix a cached generic NDDJ */
+            grid_az.ready=false;
             memcpy(bk->game_code, e->game_code, 5);   /* persist the real code */
             if (grid_tab == 0) fav_meta_dirty = true;
         }
@@ -919,6 +931,10 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
         e->info_loaded = true;
         return;
     }
+
+    /* A newly resolved title may supersede a filename initial. Rebuild
+       lazily on the next jump, never during the art pass itself. */
+    if(temp_order || !bk->sort_initial) grid_az.ready=false;
 
     /* 64DD disk favorites: the code + region come from the disk's system area (id[4]),
        NOT a cartridge header. rom_info_load_quick fails on a .ndd, which is why these
@@ -1378,43 +1394,45 @@ static void cache_compact_after_remove(int fav_i) {
 /* Use the per-item initial stored with the sort key. Duplicating the same
    2,048 letters in a second array risks stale jumps after a slot moves. */
 static bool az_letter_ready;
-static char first_initial(const char *nm) {
-    for (const char *p = nm; p && *p; p++) {
-        char c = *p;
-        if (c >= 'a' && c <= 'z') return (char)(c - 32);
-        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return c;
-    }
-    return '#';
-}
-
-/* Must match gm_sort_cmp: digits, letters, then unmatched symbols. */
-static int az_order(char c) {
-    if(c>='0' && c<='9') return c-'0';
-    if(c>='A' && c<='Z') return 10+c-'A';
-    return 36;
-}
-
-/* A pinned folder retains its original order, including nested folders.
-   Enable letter keys only for collections already grouped A-Z. Use the
-   resident basename that determined the order, never open off-screen ROMs. */
+/* C-left/right uses the same section order as Favorites. A recursive FAT
+   scan need not be sorted. Group only the visible indices, preserving the
+   original order within a section and all slot-based art and path references.
+   Libraries occupy at most half the index vector. The spare half is scratch
+   only while rebuilding this view, never while displaying a frame. */
 static bool library_letters(void) {
-    if(!grid_tab || fav_count<2) return false;
-    int first=-1,last=-1;
+    _Static_assert(2*LIBRARY_ITEMS_MAX<=FAVORITES_COUNT,"library index scratch");
+    if(grid_tab<=0 || !fav_count || fav_count>LIBRARY_ITEMS_MAX) return false;
+    uint16_t next[37]={0};
+    bool ordered=true;
+    int last=-1;
     for(int gi=0;gi<fav_count;gi++) {
         bookkeeping_item_t *it=&grid_items[fav_indices[gi]];
         if(!it->primary_path) return false;
-        char c=first_initial(path_last_get(it->primary_path));
-        int order=az_order(c);
-        if(order<last) return false;
-        if(!gi) first=order;
-        it->sort_initial=c;
+        if(!it->sort_initial) it->sort_initial=first_initial(path_last_get(it->primary_path));
+        int order=az_order(it->sort_initial);
+        if(order<last) ordered=false;
+        next[order]++;
         last=order;
     }
-    return last>first;
+    if(!ordered) {
+        for(int i=0,total=0;i<37;i++) {
+            int n=next[i]; next[i]=total; total+=n;
+        }
+        for(int i=0;i<fav_count;i++) {
+            int id=fav_indices[i];
+            int group=az_order(grid_items[id].sort_initial);
+            fav_indices[LIBRARY_ITEMS_MAX+next[group]++]=id;
+        }
+        memcpy(fav_indices,fav_indices+LIBRARY_ITEMS_MAX,fav_count*sizeof(*fav_indices));
+    }
+    return true;
 }
 
 static bool letter_mode(const menu_t *menu) {
-    return grid_tab ? library_az : (az_letter_ready || menu->settings.always_sort_az);
+    (void)menu;
+    /* Manual favorites and history keep their order. C jumps by initial
+       even when adjacent tiles happen to start with unrelated letters. */
+    return fav_count>0 && (grid_tab<=0 || library_az);
 }
 
 /* True when the favorites need a (re)sort: any has no cached initial (freshly added) or the
@@ -1433,13 +1451,21 @@ static bool fav_needs_resort(menu_t *menu) {
     return false;
 }
 
-static void refresh_grid(menu_t *menu);   /* fwd decl (defined below; grid_switch_tab needs it) */
+static void refresh_grid(menu_t *menu);   /* fwd decl (defined below; grid_switch_to needs it) */
 
 /* Point grid_items/grid_items_cap at whichever tab is active. Clamps grid_tab back to
    Favorites if it's gone stale (e.g. the active library was just unpinned) -- but the
    placeholder (no libraries pinned, grid_tab == 1) is a permanent, intentional state, not a
    stale one, so it must not fall through to Favorites. */
 static void grid_repoint_items(menu_t *menu) {
+    if(grid_tab==HISTORY_TAB_ID) {
+        if(menu->settings.folders.history) {
+            grid_items=menu->bookkeeping.history_items;
+            grid_items_cap=HISTORY_COUNT;
+            return;
+        }
+        grid_tab=0;
+    }
     if (grid_tab > 0) {
         if (!library_count() && grid_tab == 1) {
             grid_items     = NULL;   /* placeholder tab: no gallery, cap = 0 keeps it unreachable */
@@ -1522,6 +1548,7 @@ static bool place_move(menu_t *menu) {
     /* A slot can now refer to another game, even at the same list size. */
     inspect_fav_i_cached = inspect_logo_fav = -1;
     az_letter_ready = false;
+    grid_az.ready=false;
     grid_note_signature(menu);
     last_move.from=move_origin;
     last_move.to=to;
@@ -1554,10 +1581,9 @@ static void grid_flush_caches(void) {
 /* Switch tabs (dir = +1 for R/tab_next, -1 for L/tab_prev).
    Preserve Favorites while the other tab is only the empty + Library page;
    do not duplicate any buffers or share slot-indexed art with real libraries. */
-static void grid_switch_tab(menu_t *menu, int dir) {
+static void grid_switch_to(menu_t *menu, int destination) {
     int lib_n = library_count();
     const folder_tabs_t *tabs=&menu->settings.folders;
-    int destination=tab_destination(grid_tab,dir,lib_n,tabs);
     if(destination>=folder_first(lib_n)) {
         view_browser_open_folder_tab(menu,folder_tab_slot(tabs,lib_n,destination));
         return;
@@ -1637,6 +1663,7 @@ static void refresh_grid(menu_t *menu) {
     inspect_logo_fav = -1;
     grid_repoint_items(menu);
     rebuild_fav_list(menu);
+    grid_az.ready=false;
     library_az=library_letters();
     az_letter_ready=!grid_tab && fav_count>1 && !fav_needs_resort(menu);
     jump_letter=0;
@@ -2018,6 +2045,7 @@ static int draw_inspect_description(const char *desc, int x, int y, int w, int h
 #include "../inspect_paks.h"
 static inspect_paks_t inspect_paks;
 static unsigned char inspect_players;
+static bool inspect_blur;
 static void draw_inspect(menu_t *menu) {
     if (fav_count == 0 || sel_fav < 0 || sel_fav >= fav_count) return;
     int fav_i = fav_indices[sel_fav];
@@ -2035,6 +2063,7 @@ static void draw_inspect(menu_t *menu) {
         inspect_bytes=0;
         inspect_paks=(inspect_paks_t){0};
         inspect_players=0;
+        inspect_blur=false;
         uint64_t player_check=0;
         char player_market=0;
         memset(&inspect_meta,0,sizeof(inspect_meta));
@@ -2063,6 +2092,8 @@ static void draw_inspect(menu_t *menu) {
                 if (!remap_64dd_code(item->primary_path, hc)) {
                     player_check=(uint64_t)hi.check_code;
                     player_market=hc[3];
+                    /* Reuse the verified header, never the region chosen for artwork. */
+                    inspect_blur=rom_sharp_profile(&hi)>=0;
                 }
                 inspect_paks=(inspect_paks_t){
                     .known=hi.features.known,
@@ -2160,7 +2191,7 @@ static void draw_inspect(menu_t *menu) {
     int right_x=art_x+INSPECT_LEFT_W+INSPECT_PAD+2;
     int right_w=dlg_x1-INSPECT_PAD-right_x;
     int right_y=art_y;
-    int right_h=art_h-INSPECT_RAM_H;
+    int right_h=art_h-INSPECT_RAM_H-(inspect_blur?INSPECT_RAM_H:0);
     int desc_bottom=right_y+right_h;
     int hdiv_y=art_y+art_h+2;
     char fallback[128];
@@ -2245,6 +2276,13 @@ static void draw_inspect(menu_t *menu) {
     }
 
     inspect_ram_hint(inspect_paks,right_x,right_y+right_h,right_w,desc_bottom);
+    if(inspect_blur) {
+        int y=inspect_ram_center(right_y+right_h,desc_bottom)+INSPECT_RAM_H/2;
+        bool expanded=get_memory_size()>=(8<<20);
+        inspect_line(expanded?UI("Blur reduction available","Reducción de blur disponible"):
+                     UI("Reduce blur with 8 MB","Reducir blur con 8 MB"),
+                     right_x,y,right_w,INSPECT_RAM_H,expanded?STL_GREEN:STL_GRAY,ALIGN_CENTER,false);
+    }
 
     /* The button guide remains outside the card. */
     ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Back", "B: Volver"), UI("S: Launch", "S: Jugar"), UI("C: Scroll", "C: Avanzar"), temp_order||surprise?UI("Z: End","Z: Salir"):UI("Z: Menu", "Z: Menú"));
@@ -2335,6 +2373,13 @@ static void launch_favorite(menu_t *menu, int fav_i, bool direct) {
         /* An E-prefix 64DD code is an EXPANSION disk (e.g. EFZJ = F-Zero X Expansion Kit):
            it needs its base cartridge. If this favorite isn't linked to a ROM yet, divert to
            the cart picker instead of booting standalone (which would just black-screen). */
+        if(grid_tab==HISTORY_TAB_ID) {
+            /* The disk loader knows how to restore a linked cartridge from
+               the history record. A library path alone would lose the pair. */
+            menu->load.load_history_id=fav_i;
+            menu->next_mode=MENU_MODE_LOAD_DISK;
+            return;
+        }
         bool expansion = (bk->game_code[0] == 'E');
         /* A disclink override (manual /menu/n64ever/disclink_{jp,us}.ini, keyed by game code)
            counts as linked -- load_disk resolves the actual base from it, so don't divert to
@@ -2496,15 +2541,18 @@ static void gm_invalidate_one_art(int fav_i, bool keep_info) {
 
 static hub_context_t grid_actions(void) {
     hub_context_t ctx={
-        .title=UI("Game","Juego"), .count=5, .entries={
+        .title=UI("Game","Juego"), .count=1, .entries={
             {UI("Play","Jugar"),UI("You can also press START in the gallery.","También puedes pulsar START en la galería."),HC_PLAY,false},
-            {UI("View details","Ver ficha"),UI("View artwork, release and synopsis.","Consulta la sinopsis y los datos del juego."),HC_INSPECT,false},
-            {grid_hub.fav ? UI("Remove from favorites","Quitar de favoritos"):UI("Add to favorites","Añadir a favoritos"),
-                UI("The game remains on your SD card.","Tu juego se conserva en la tarjeta."),HC_FAV,false},
-            {UI("Game artwork","Carátulas del juego"),UI("Only change artwork for this game.","Cambia las imágenes solo para este juego."),HC_LOOK,true},
-            {UI("Game options","Opciones del juego"),UI("Save type, cheats and game data.","Guardado, trucos y datos de la ROM."),HC_MORE,true}
         }
     };
+    if(!grid_hub.empty_library) {
+        ctx.entries[ctx.count++]=(hub_action_t){grid_hub.fav ? UI("Remove from favorites","Quitar de favoritos"):UI("Add to favorites","Añadir a favoritos"),
+            UI("The game remains on your SD card.","Tu juego se conserva en la tarjeta."),HC_FAV,false};
+        if(!grid_hub.disk)
+            ctx.entries[ctx.count++]=(hub_action_t){SX_LABEL,SX_HINT,HC_SESSION,true};
+        ctx.entries[ctx.count++]=(hub_action_t){UI("Game artwork","Carátulas del juego"),UI("Only change artwork for this game.","Cambia las imágenes solo para este juego."),HC_LOOK,true};
+        ctx.entries[ctx.count++]=(hub_action_t){UI("Game options","Opciones del juego"),UI("Save type, cheats and game data.","Guardado, trucos y datos de la ROM."),HC_MORE,true};
+    }
     if(grid_hub.empty_library) {
         ctx=(hub_context_t){.title=UI("Library","Biblioteca"),.count=2,.entries={
             {UI("Open in Files","Abrir en Archivos"),grid_hub.missing_folder ?
@@ -2513,6 +2561,9 @@ static hub_context_t grid_actions(void) {
             {UI("Rescan library","Revisar biblioteca"),UI("Search this folder again.","Busca juegos de nuevo en esta carpeta."),HC_SCAN,false}
         }};
     }
+    if(grid_hub.library[0]) ctx.entries[ctx.count++]=(hub_action_t){
+        UI("Rename tab","Renombrar pestaña"),
+        UI("Only the title changes. L clears it.","Solo cambia el título. L lo vacía."),HC_RENAME_TAB,true};
     if(grid_hub.library[0]) ctx.entries[ctx.count++]=(hub_action_t){
         UI("Unpin library","Desfijar biblioteca"),
         UI("Remove only this tab.","Quita solo la pestaña."),HC_UNPIN,true};
@@ -2551,7 +2602,7 @@ static void gm_open(menu_t *menu, bool from_inspect) {
     }
     hub_begin(&grid_hub,false,meta.title&&*meta.title?meta.title:title,caption,e->game_code);
     library_t *lib=library_get(grid_tab-1);
-    if(lib) hub_literal(grid_hub.library,sizeof(grid_hub.library),*lib->name ? lib->name : UI("Library","Biblioteca"));
+    if(lib) hub_literal(grid_hub.library,sizeof(grid_hub.library),*library_title(lib) ? library_title(lib) : UI("Library","Biblioteca"));
     grid_hub.disk=it->bookkeeping_type==BOOKKEEPING_TYPE_DISK;
     grid_hub.fav=gm_target_fav_index(menu)>=0;
 }
@@ -2787,6 +2838,7 @@ static void gm_run_sort_az(menu_t *menu) {
     /* The permutation changes indices only. All sorted keys are still live. */
     for (int i=0; i<FAVORITES_COUNT && !gm_sort_ents[i].empty; ++i)
         bk->favorite_items[i].sort_initial=first_initial(gm_sort_ents[i].key);
+    grid_az.ready=false;
     az_letter_ready=true;
     bookkeeping_save_favorites(bk);
 }
@@ -3273,6 +3325,7 @@ static bool ss_activate(menu_t *menu, int manual_port) {
     ss_saved_sel = sel_fav;
     ss_saved_scroll = scroll_row;
     ss_rng ^= ((uint32_t)get_ticks() | 1u);
+    ss_last_ms=(uint32_t)get_ticks_ms();
     ss_manual_port = manual_port;
     ss_active = true;
     ss_timer_reset(&ss_timer);
@@ -3298,9 +3351,13 @@ static void ss_deactivate(void) {
    elsewhere, so leave it intact and just move the reference. */
 static void ss_step(menu_t *menu) {
     (void)menu;
+    uint64_t now=get_ticks_ms();
+    uint32_t elapsed=(uint32_t)now-ss_last_ms;
+    ss_last_ms=(uint32_t)now;
+    float advance=(elapsed>100u?100u:elapsed)*SS_PX_PER_MS;
     ss_picture_t *replace = NULL;
     for (int r = 0; r < SS_ROWS; r++) {
-        ss_off[r] += SS_SCROLL_PX;
+        ss_off[r] += advance;
         if (ss_off[r] < SS_CELL_W) continue;
         ss_off[r] -= SS_CELL_W;
         ss_picture_t **row = ss_cells[r];
@@ -3323,7 +3380,6 @@ static void ss_step(menu_t *menu) {
         }
     }
 
-    uint64_t now = get_ticks_ms();
     if (now < ss_next_load_ms) return;
     for (int i = 0; i < ss_pool_count; i++) {
         if (!ss_pool[i].art) { replace = &ss_pool[i]; break; }
@@ -3338,46 +3394,34 @@ static void ss_step(menu_t *menu) {
     ss_next_load_ms = ok ? 0 : get_ticks_ms() + SS_RETRY_MS;
 }
 
-/* First alphanumeric character (uppercased) of a favorite's sorted name — used for
-   the A-Z C-pad letter jumps. MUST match the sort key, which is the DB title keyed by
-   the favorite's cached game_code (the grid's lazily-loaded display name is empty for
-   off-screen favorites, so reading that gave wrong jumps). DB lookup is in-memory. */
+/* The fallback is always resident. Looking up headers for an off-screen
+   initial would stall the first jump on a large set of uncached favorites. */
 static char az_initial(menu_t *menu, int gi) {
-    int fav_i = fav_indices[gi];
-    /* Persisted initial from the last sort (survives boots that skipped the re-sort). */
+    (void)menu;
+    int fi=fav_indices[gi];
+    const bookkeeping_item_t *it=&grid_items[fi];
     if(temp_order) {
         char label[48];
-        grid_display_title(fav_i,label,sizeof(label));
+        grid_display_title(fi,label,sizeof(label));
         return first_initial(label);
     }
-    if (fav_i >= 0 && fav_i < grid_items_cap &&
-        grid_items[fav_i].sort_initial) {
-        return grid_items[fav_i].sort_initial;
-    }
-    char buf[64];
-    const char *nm = NULL;
+    if(it->sort_initial)return it->sort_initial;
     game_meta_t m;
-    const char *code = grid_items[fav_i].game_code;
-    if (code[0] && game_metadata_db_lookup(code, &m) && m.title && m.title[0]) {
-        nm = m.title;                                        /* same source as the sort */
-    } else {
-        game_display_name(fav_i, buf, sizeof(buf));  /* fallback */
-        nm = buf;
-    }
-    return first_initial(nm);
+    if(it->game_code[0] && game_metadata_db_lookup(it->game_code,&m) && m.title && *m.title)
+        return first_initial(m.title);
+    return first_initial(it->primary_path?path_last_get(it->primary_path):NULL);
 }
 
-/* Never wrap a held fast key. C-left goes to the previous distinct
-   initial, even when starting midway through the selected group. */
 static int az_jump(menu_t *menu,int dir) {
-    int i=sel_fav;
-    char c=az_initial(menu,i);
-    while(i+dir>=0 && i+dir<fav_count && az_initial(menu,i+dir)==c) i+=dir;
-    i+=dir;
-    if(i<0 || i>=fav_count) return sel_fav;
-    c=az_initial(menu,i);
-    if(dir<0) while(i>0 && az_initial(menu,i-1)==c) --i;
-    return i;
+    if(!grid_az.ready) {
+        grid_az=(az_index_t){0};
+        for(int i=0;i<fav_count;i++){
+            az_record(&grid_az,az_initial(menu,i),i);
+            if((i&63)==63)sound_checkpoint();
+        }
+        grid_az.ready=true;
+    }
+    return az_target(&grid_az,az_initial(menu,sel_fav),sel_fav,dir);
 }
 
 /* The previous page can contain a different number of rows in Large mode. */
@@ -3504,8 +3548,8 @@ static void process_empty_grid(menu_t *menu) {
     library_t *lib=library_get(grid_tab-1);
     if (menu->actions.options && lib) {
         gm_close();
-        hub_begin(&grid_hub,false,lib->name,NULL,NULL);
-        hub_literal(grid_hub.library,sizeof(grid_hub.library),*lib->name ? lib->name : UI("Library","Biblioteca"));
+        hub_begin(&grid_hub,false,library_title(lib),NULL,NULL);
+        hub_literal(grid_hub.library,sizeof(grid_hub.library),*library_title(lib) ? library_title(lib) : UI("Library","Biblioteca"));
         grid_hub.empty_library=true;
         grid_hub.missing_folder=!directory_exists(path_get(lib->path));
         if(grid_hub.missing_folder) grid_hub.row[H_GAME]=1;
@@ -3526,7 +3570,7 @@ static void grid_collection_action(menu_t *menu,int cmd) {
     bool lib=cmd==HC_LIBRARY || cmd==HC_SCAN;
     int to=lib ? (grid_tab>0 && !grid_is_placeholder()?grid_tab:1) : 0;
     if(cmd==HC_ADD_TAB) to=library_count()?library_count():1;
-    if(grid_tab!=to) grid_switch_tab(menu,to-grid_tab);
+    if(grid_tab!=to) grid_switch_to(menu,to);
     if(cmd==HC_SCAN && !lib_scan_working) gm_rescan_library(menu,NULL);
     if(cmd==HC_AUTO) {
         menu->settings.always_sort_az=!menu->settings.always_sort_az;
@@ -3546,6 +3590,14 @@ static void grid_collection_action(menu_t *menu,int cmd) {
 static void grid_panel_input(menu_t *menu) {
     hub_context_t ctx=grid_actions();
     hub_cmd_t command=hub_input(&grid_hub,menu,&ctx,grid_more_target);
+    /* Clearing History frees the paths that back this gallery. Drop the
+       context and cached indices before using a stale selection. */
+    if(grid_tab==HISTORY_TAB_ID && (!menu->settings.folders.history ||
+           (fav_count && menu->bookkeeping.history_items[0].bookkeeping_type==BOOKKEEPING_TYPE_EMPTY))) {
+        hub_leave(&grid_hub,menu); gm_close(); show_inspect=false;
+        grid_switch_to(menu,menu->settings.folders.history?HISTORY_TAB_ID:0);
+        return;
+    }
     if(command==HC_NONE) return;
     int fi=gm_target_grid_index(menu);
     switch(command) {
@@ -3568,6 +3620,11 @@ static void grid_panel_input(menu_t *menu) {
         view_browser_open_path(menu,folder);
         return;
     }
+    case HC_RENAME_TAB:
+        hub_leave(&grid_hub,menu);
+        gm_close();
+        view_edit_library_title(menu,grid_tab-1);
+        return;
     case HC_UNPIN: {
         int index=grid_tab-1;
         if(!library_get(index)) return;
@@ -3576,7 +3633,7 @@ static void grid_panel_input(menu_t *menu) {
         show_inspect=false;
         inspect_cancel(&inspect_intro);
         /* Detach the active grid and its caches before releasing library items. */
-        grid_switch_tab(menu,-grid_tab);
+        grid_switch_to(menu,0);
         if(library_remove(index)) view_grid_pin_change(index,true);
         else {
             menu->error_return_mode=MENU_MODE_GAMES_GRID;
@@ -3638,25 +3695,19 @@ static void grid_panel_input(menu_t *menu) {
         gm_reset_all_caches(menu); grid_note_signature(menu);
         break;
     case HC_META: if(fi>=0) gm_show_metadata(menu,NULL); break;
-    case HC_SAVE: case HC_TV: case HC_CHEATS:
-    case HC_PLAY: case HC_ROM: case HC_INSPECT:
+    case HC_SAVE: case HC_TV: case HC_CHEATS: case HC_SESSION:
+    case HC_PLAY: case HC_ROM:
         if(fi<0 || sel_fav<0 || sel_fav>=fav_count || fav_indices[sel_fav]!=fi) {
             gm_close(); show_inspect=false; sound_play_effect(SFX_ERROR); return;
         }
-        if(command==HC_INSPECT) {
-            gm_close(); show_inspect=true; show_confirm_remove=false; desc_scroll=0;
-            inspect_begin(&inspect_intro,fi);
-            sound_play_effect(SFX_GRID_ENTER);
-        } else {
-            if(command!=HC_PLAY) {
-                view_load_rom_option(command);
-                gm_remember();
-                menu->load.load_return_mode=MENU_MODE_GAMES_GRID;
-                menu->load.from_grid=true;
-            } else { gm_close(); show_inspect=false; }
-            sound_play_effect(command==HC_PLAY?SFX_LAUNCH:SFX_SETTING);
-            launch_favorite(menu,fi,command==HC_PLAY);
-        }
+        if(command!=HC_PLAY) {
+            view_load_rom_option(command);
+            gm_remember();
+            menu->load.load_return_mode=MENU_MODE_GAMES_GRID;
+            menu->load.from_grid=true;
+        } else { gm_close(); show_inspect=false; }
+        sound_play_effect(command==HC_PLAY?SFX_LAUNCH:SFX_SETTING);
+        launch_favorite(menu,fi,command==HC_PLAY);
         break;
     case HC_HISTORY: history_from_sd=false; gm_open_history(menu,NULL); break;
     case HC_BROWSER:
@@ -3673,6 +3724,11 @@ static void grid_panel_input(menu_t *menu) {
 }
 
 static void process(menu_t *menu) {
+    if(view_library_editor_active()) {
+        view_library_editor_input(menu);
+        ss_timer_reset(&ss_timer);
+        return;
+    }
     current_flow();
     if(picker) { picker_process(menu); ss_timer_reset(&ss_timer); return; }
     if(!show_inspect && !grid_more_active && (temp_order || surprise)) {
@@ -3857,7 +3913,8 @@ static void process(menu_t *menu) {
        gated behind show_inspect or move_mode below), and while the More menu or any
        modal above is open (already returned by this point). */
     if (!show_inspect && !move_mode && (menu->actions.tab_next || menu->actions.tab_prev)) {
-        grid_switch_tab(menu, menu->actions.tab_next ? 1 : -1);
+        grid_switch_to(menu,tab_destination(grid_tab,menu->actions.tab_next?1:-1,
+                library_count(),&menu->settings.folders));
         sound_play_effect(SFX_CURSOR);
         return;
     }
@@ -3912,7 +3969,9 @@ static void process(menu_t *menu) {
 
     if(!menu->actions.go_fast && (menu->actions.go_up || menu->actions.go_down ||
        menu->actions.go_left || menu->actions.go_right || menu->actions.back)) page_slot=-1;
-    if(menu->actions.back || menu->actions.enter || menu->actions.options) jump_letter=0;
+    if(menu->actions.back || menu->actions.enter || menu->actions.options ||
+       menu->actions.go_up || menu->actions.go_down ||
+       (!menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right))) jump_letter=0;
 
     /* -------- EMPTY LIST -------- */
     if (fav_count == 0) {
@@ -4117,11 +4176,15 @@ static void draw_shelves(menu_t *menu) {
         return;
     }
 
-    if (fav_count == 0 && grid_tab != 0) {
+    if(!fav_count && grid_tab==HISTORY_TAB_ID) {
+        ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,"%s",
+            UI("Your recent games will appear here.\n\nZ: Browse",
+               "Aquí verás tus últimos juegos.\n\nZ: Explorar"));
+    } else if (fav_count == 0 && grid_tab != 0) {
         library_t *lib = library_get(grid_tab - 1);
         if (lib) {
             char safe_name[48];
-            hub_literal(safe_name,sizeof(safe_name),lib->name);
+            hub_literal(safe_name,sizeof(safe_name),library_title(lib));
             /* An empty library tab (nothing under the pinned folder, or not yet rescanned
                after its contents changed) -- no Favorites-specific greeting here. */
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
@@ -4205,6 +4268,7 @@ static void draw_shelves(menu_t *menu) {
 }
 
 static void draw(menu_t *menu, surface_t *d) {
+    if(view_library_editor_active()) { view_library_editor_draw(menu,d); return; }
     if(picker) { rdpq_attach(d,NULL); picker_draw(); rdpq_detach_show(); return; }
     if(grid_more_active || fav_working) {
         if(!fav_working) hub_prepare(&grid_hub,menu);
@@ -4262,7 +4326,8 @@ static void draw(menu_t *menu, surface_t *d) {
             draw_confirm_remove(menu);
         }
     } else if(surprise || temp_order) {
-        ui_components_actions_bar_buttons_draw(UI("A: View","A: Ver"),UI("B: Back","B: Volver"),UI("S: Play","S: Jugar"),NULL,
+        ui_components_actions_bar_buttons_draw(UI("A: View","A: Ver"),UI("B: Back","B: Volver"),UI("S: Play","S: Jugar"),
+            temp_order ? UI("C: ▲▼ Page ◀▶ A/Z","C: ▲▼ Pág. ◀▶ A/Z"):NULL,
             surprise?UI("Z: Another","Z: Otro"):UI("Z: End A-Z","Z: Salir A-Z"));
     } else if (move_mode) {
         ui_components_actions_bar_buttons_draw(UI("A: Place", "A: Colocar"), UI("B: Cancel", "B: Cancelar"), UI("S: Place", "S: Colocar"), NULL, UI("R: Unfav (hold)", "R: Quitar (mant.)"));
@@ -4279,7 +4344,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_actions_bar_buttons_draw(
             UI("A: View", "A: Ver"), b,
             UI("S: Launch", "S: Jugar"),
-            az ? UI("C: ▲▼ Page ◀▶ A-Z","C: ▲▼ Pág. ◀▶ A-Z") :
+            az ? UI("C: ▲▼ Page ◀▶ A/Z","C: ▲▼ Pág. ◀▶ A/Z") :
                  UI("C: ▲▼ Page ◀▶ Ends","C: ▲▼ Pág. ◀▶ Ini/Fin"),
             UI("Z: Menu", "Z: Menú"));
     }
@@ -4688,6 +4753,7 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
         } else if(grid_decoder()) ui_components_boxart_prepare_focus(boxart_cache[fi],grid_decoder());
         return;
     }
+    if(!show_inspect && az_wait(jump_letter,jump_selection,sel_fav,get_ticks_ms(),jump_tick))return;
     if(!sound_before_art()) return;
     if (!ss_active && !lib_scan_working && show_inspect &&
         !grid_more_active && sel_fav >= 0 && sel_fav < fav_count &&

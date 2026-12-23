@@ -21,7 +21,7 @@ static uint32_t time_now;
 #define gm_invalidate_one_art(f,i) ((void)0)
 #define current_flow() ((void)0)
 #define grid_favorites_signature(m) last_grid_sig
-typedef struct { int16_t idx; bool empty; char key[48]; } gm_sort_ent_t;
+typedef struct { uint16_t idx:15, empty:1; char key[48]; } gm_sort_ent_t;
 static struct { gm_sort_ent_t sort[FAVORITES_COUNT]; } grid_work;
 static void grid_display_title(int i,char *out,int n) { snprintf(out,n,"%s",path_last_get(grid_items[i].primary_path)); }
 #include "picker.inc"

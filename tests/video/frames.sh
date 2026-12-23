@@ -14,6 +14,7 @@ sed '/^static menu_t m;/,$d;s/^bool ui_spanish;/extern bool ui_spanish;/' tests/
 sed -n '/^static color_t rainbow_color(/,/^}/p' "$v/games_grid.c" > "$tmp/colors.inc"
 sed -e 's/^int main(int argc/int reference_main(int argc/' -e 's/^#define display_get_fps.*/#define display_get_fps() 30/' tests/shelf_preview.c > "$tmp/baseframe.inc"
 sed -n '/^static void draw_load_content (float progress) {/,/^static void deinit (void) {/{ /^static void deinit (void) {/!p; }' "$v/load_rom.c" > "$tmp/load152.inc"
+sed -n '/^static void sx_draw(/,/^}/p' "$v/session_ui.inc" > "$tmp/session_draw.inc"
 flags=(-std=gnu11 -O1 -g -fsanitize=address,undefined -no-pie -I tests -I src -I src/menu -I src/menu/ui_components -I "$tmp")
 cc "${flags[@]}" -c tests/video/panel.c -o "$tmp/hub.o"
 cc "${flags[@]}" -idirafter libdragon/include tests/video/raster.c "$tmp/hub.o" -o "$tmp/shot" -lm

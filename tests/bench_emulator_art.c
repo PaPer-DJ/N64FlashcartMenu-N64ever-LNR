@@ -74,7 +74,9 @@ static void timed(const char *rom) {
             ready=true;
         }
     }while(v->busy);
-    assert(v->art.buffer && frames>5);
+    /* Small native covers need about twenty 8-row reads, so they may
+       finish before the fifth simulated audio yield. */
+    assert(v->art.buffer && (frames>5 || active->bpp==2));
     es_cancel();tick=0;
 }
 #endif

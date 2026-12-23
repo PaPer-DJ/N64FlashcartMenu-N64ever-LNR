@@ -86,6 +86,7 @@ static void migrate_legacy_layout (const char *prefix) {
  *
  * @param boot_params Pointer to the boot parameters structure.
  */
+extern void lnr_finalize_shots(menu_t *menu);
 static void menu_init (boot_params_t *boot_params) {
     menu = calloc(1, sizeof(menu_t));
     assert(menu != NULL);
@@ -116,6 +117,7 @@ static void menu_init (boot_params_t *boot_params) {
     rspq_init();
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
+    if(menu->flashcart_err==FLASHCART_OK && get_memory_size()>=(8<<20))lnr_finalize_shots(menu);
 
     /* Boxart sprites are baked at compression level 3, whose decompressor is NOT
        auto-initialised (levels 1-2 are). Register it now, before any sprite loads,

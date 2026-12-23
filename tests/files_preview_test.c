@@ -3,11 +3,14 @@
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
+#include "../src/menu/az_nav.h"
+typedef int entry_type_t;
+#define sound_play_effect(x) ((void)0)
 enum { ROM_OK, ENTRY_TYPE_ROM, GRID_IMAGE_BOX_FRONT, GRID_IMAGE_BOX_3D, ENTRY_TYPE_EMULATOR };
 typedef struct { int type; char *name; } entry_t;
 typedef struct { char *buffer; } surface_t;
 typedef struct { char game_code[5], title[21]; } rom_info_t;
-typedef struct {struct {entry_t *entry;int selected;char *directory;} browser;struct {int image_view_grid,image_region_default,emu_art;} settings;}menu_t;
+typedef struct {struct {entry_t *entry;int selected;char *directory;entry_t *list;int entries;} browser;struct {int image_view_grid,image_region_default,emu_art;} settings;}menu_t;
 typedef char path_t;
 static struct { int index,step,variant,keys[2],last,lane,mode; surface_t recent[2]; uint32_t since; char code[5],title[21];surface_t image;int type;} preview={.index=-1};
 static bool media_dir;
@@ -53,7 +56,7 @@ static bool ui_components_boxart_load_baked(char *id,int type,int *focus,surface
 #include "previewstep.inc"
 int main(void) {
     entry_t entry={ENTRY_TYPE_ROM,"Test.z64"};
-    menu_t m={.browser={&entry,0,"/"},.settings={GRID_IMAGE_BOX_FRONT,3}};
+    menu_t m={.browser={&entry,0,"/",0,0},.settings={GRID_IMAGE_BOX_FRONT,3}};
     for(int i=0;i<80;i++){m.browser.selected=i;now+=150;preview_step(&m);}
     assert(!headers&&!decodes);
     now=UINT32_MAX-100;m.browser.selected++;preview_step(&m);
@@ -87,5 +90,23 @@ int main(void) {
     assert(media_starts==2 && preview.image.buffer==prior);
     m.settings.emu_art=0; m.browser.selected++; preview_step(&m); now+=500;preview_step(&m);
     assert(media_starts==2 && !preview.image.buffer);
+    entry_t list[]={{0,"Directory"},{ENTRY_TYPE_ROM,"B.z64"},{ENTRY_TYPE_ROM,"Mario.v64"},
+                    {ENTRY_TYPE_ROM,"Mega.z64"},{ENTRY_TYPE_ROM,"Z.z64"},
+                    {ENTRY_TYPE_EMULATOR,"Don.nes"},{ENTRY_TYPE_EMULATOR,"Excite.nes"}};
+    m.browser.list=list; m.browser.entries=7; m.browser.selected=1; m.browser.entry=list+1;
+    m.settings.emu_art=1;now=UINT32_MAX-50;
+    files_jump(&m,1);assert(m.browser.selected==2 && files_letter=='M');
+    preview_step(&m);now+=480;preview_step(&m);assert(headers==3);
+    files_jump(&m,1);assert(m.browser.selected==4 && files_letter=='Z');
+    preview_step(&m);now+=499;preview_step(&m);assert(headers==3);
+    now++;preview_step(&m);assert(headers==4);
+    files_jump(&m,-1);assert(m.browser.selected==2 && m.browser.entry==list+2);
+    files_jump(&m,-1);assert(m.browser.selected==1);
+    files_jump(&m,-1);assert(m.browser.selected==1);
+    m.browser.entry=list+5;m.browser.selected=5;
+    files_jump(&m,1);assert(m.browser.selected==6 && files_letter=='E');
+    preview_step(&m);now+=499;preview_step(&m);assert(media_starts==2);
+    now++;preview_step(&m);assert(media_starts==3);
+    puts("Files A/Z: type boundaries, duplicate initials, 499/500 ms, timer restart and wrap OK.");
     puts("Files preview OK. 80 fast moves, 240/100 ms debounce and two-lane cache, unsigned wrap, audio deferral, B/range, header, override, Japan fallback, folder, bad code and no repeated lookup for missing artwork.");
 }

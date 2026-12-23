@@ -56,6 +56,14 @@ cc "${flags[@]}" -idirafter libdragon/include tests/inspect_text_test.c -o "$tmp
 "$tmp/text" "$tmp/classic" Classic
 "$tmp/text" "$tmp/atkinson" Atkinson
 
+{
+    sed -n '/^#define SX_LABEL_EN/,/^#define SX_HINT/p' src/menu/views/hub.h
+    sed -n '/^static bool sx_screen/,$p' src/menu/views/session_ui.inc
+} > "$tmp/sx_panel.inc"
+cc "${flags[@]}" -idirafter libdragon/include tests/session_menu_test.c -o "$tmp/session" -lm
+"$tmp/session" "$tmp/classic" Classic
+"$tmp/session" "$tmp/atkinson" Atkinson
+
 cc "${flags[@]}" -idirafter libdragon/include tests/compare_classic.c -o "$tmp/glyphs" -lm
 "$tmp/glyphs" "$tmp/classic" > "$tmp/menu.pixels"
 if [ -n "${REFERENCE_CLASSIC:-}" ]; then

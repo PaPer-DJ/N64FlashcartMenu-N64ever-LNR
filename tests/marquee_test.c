@@ -166,6 +166,23 @@ int main(void) {
         int retained=0;
         for(int i=0;i<48;i++) retained+=!!boxart_cache[i];
         assert(compact ? retained==0 : retained+ss_pool_count<=48);
+        if(!cap){
+            /* 5 s at three frame rates, including a 32-bit tick rollover. */
+            for(int hz=30;hz<=60;hz+=hz==30?20:10){
+                const uint64_t base=UINT32_MAX-500u;
+                ss_last_ms=(uint32_t)base;
+                ss_off[0]=0;
+                for(int f=1;f<=hz*5;f++){
+                    now_ms=base+(uint64_t)f*1000u/hz;
+                    loads=0;ss_step(&menu);
+                }
+                assert(ss_off[0]>89.98f && ss_off[0]<90.02f);
+            }
+            now_ms+=2000;loads=0;ss_step(&menu);
+            assert(ss_off[0]>91.77f && ss_off[0]<91.83f);
+            puts("Marquee: 90 px in 5 s at 30, 50 and 60 fps, wrap and stall clamp OK.");
+            for(int i=0;i<SS_ROWS;i++)ss_off[i]=(float)i*SS_CELL_W/SS_ROWS;
+        }
         int attempts=alloc_attempts;
         for(int t=0;t<SS_MAX_TILES;t++) frame(-1);
         for(int i=0;i<ss_pool_count;i++)for(int j=0;j<i;j++)

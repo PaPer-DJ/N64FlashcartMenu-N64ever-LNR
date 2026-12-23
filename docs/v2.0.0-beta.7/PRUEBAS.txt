@@ -1,0 +1,139 @@
+﻿N64ever-LNR   |   v2.0.0-beta.7 PÚBLICA   |   FULL para SummerCart64
+
+PRUEBA CORTA EN SUMMERCART64    ·    COMPROBACIONES RECOMENDADAS
+
+• Con 8 MB, usa una copia de un estado de prueba. Ábrelo, comprueba su
+  miniatura y carga la partida. Guarda en una ranura nueva. Prueba cancelar
+  una sobrescritura y un borrado. Usa Cámara libre y Volver al menú.
+  Para probar el borrado utiliza solo un estado prescindible.
+• Con música activa y ambos Paks, recorre Favoritos en orden manual,
+  Historial, una biblioteca grande y el Explorador. Alterna pulsaciones
+  y C mantenido. Para en una letra y comprueba la aparición progresiva de
+  las portadas. Comprueba también A, Z, START y las páginas con C arriba
+  y abajo. Escucha el audio durante la primera lectura y al volver.
+• Con 4 MB, comprueba que la entrada de sesión sigue en modo de consulta.
+  Con 8 MB, verifica las funciones ya utilizadas en el juego habitual.
+• Para comparar el salvapantallas, usa la misma consola, Pak, modo de vídeo
+  y música. Graba cinco segundos tras el arranque de la animación y sigue
+  una misma carátula. El objetivo es 90 píxeles de la imagen interna,
+  antes del escalado de la salida. Los FPS pueden afectar a la suavidad.
+• No se ha medido el rendimiento físico de la microSD, la estabilidad
+  de cada ROM ni el audio real de la consola en esta revisión.
+
+RESULTADOS EN PC
+
+Se han compilado dos veces la ROM y el ELF, con resultados idénticos
+byte a byte. La segunda compilación parte del paquete v1.5.2 y aplica
+los seis parches incluidos. De los 2.782 recursos de la ROM, solo cambian
+el módulo de sesión y sus símbolos frente a beta.6. Se conservan las
+canciones y la corrección del RSP. Las rutinas principales, datos y BSS
+del ELF pasan de 1.249.128 a 1.248.936 bytes.
+
+IGR
+
+El límite del código integrado es 131.072 bytes. La versión normal ocupa
+130.724 y la de acceso directo 110.684. El búfer temporal de transferencia
+pasa de 8 a 4 KiB en el modo normal. El directo conserva 8 KiB. Este cambio
+puede afectar al tiempo de copia y queda por medir en consola. El formato
+de los estados y las miniaturas de 80 × 60 se mantiene.
+
+Se probaron 24 combinaciones por modalidad, con 16 o 32 bits de color,
+dos idiomas y seis geometrías, incluida una de 490 columnas visibles con
+paso de 640. Se simularon el mando, la pantalla, la tarjeta y la partida.
+Las vistas de ejemplo salen de las rutinas de dibujo de la beta.7.
+Los casos incluyen dirección + A o Z en la misma lectura, confirmaciones,
+estado vacío, falta de ranuras, cambio de página y cámara.
+
+A/Z
+
+El índice guarda la primera posición de cada uno de los 37 grupos y se
+construye al primer salto. No se repasa toda la lista por fotograma.
+La medición siguiente usa rutas sintéticas. Aísla la agrupación y el salto,
+sin contar el dibujo, la música real ni las posteriores lecturas de carátulas.
+
+A/Z manual favorites and chronological history: 4096 jumps, order preserved.
+A/Z: 1024 mixed slots, 8 subfolders, all 37 groups, stable order, 2048 library jumps OK.
+A/Z grouping and 6144 jumps: 0 malloc/calloc/realloc, 0 fopen/fread calls.
+
+SALVAPANTALLAS    ·    COMPARACIÓN CON v1.4.0 FULL
+
+El paso de la v1.4.0 y de la beta.6 era el mismo, 0,3 píxeles por fotograma.
+Eso produce 18 píxeles por segundo a 60 FPS, 15 a 50 y 9 a 30. La comparación
+del código no demuestra que la consola haya perdido FPS. En la beta.7 la
+simulación de cinco segundos dio 90 píxeles a las tres frecuencias. También
+se comprobó el desbordamiento del contador y el límite tras una pausa.
+
+Coinciden las 2.759 imágenes de boxart en las tres ROM, incluidas las 722
+cajas y los 429 cartuchos 3D del salvapantallas. También coincide el índice.
+Entre v1.4.0 y beta.6 son iguales las rutinas de activación, avance, carga,
+elección, preparación y dibujo. En beta.7 cambia la base de tiempo.
+
+ROM 7039001944e36413359f5cf1f7e46717911d00185a768cec31799a35a769f6bd
+Index 46daf4be845b59d2a3ed62ebc9714bca8f5e880aac4876c613806ec86d9ce55d
+3D 1151 5b0f5a6e01172c95655924e734ec1fb446be3b1e8bb20946c669ecc613001fd6
+Total 2759 5786302d8b106264f700b6acce5a2a6b894c60d38de1225243142f31b50ef7b8
+ROM 8c0a5b486fbd253953a532bb14f1483ef742c6efc85a2ba847c0c91d132e10a3
+Index 46daf4be845b59d2a3ed62ebc9714bca8f5e880aac4876c613806ec86d9ce55d
+3D 1151 5b0f5a6e01172c95655924e734ec1fb446be3b1e8bb20946c669ecc613001fd6
+Total 2759 5786302d8b106264f700b6acce5a2a6b894c60d38de1225243142f31b50ef7b8
+ROM 5f2d97cc7e6e8d8864fa30b8315ec8af028e01118f5ef77a27d303e41bbdceeb
+Index 46daf4be845b59d2a3ed62ebc9714bca8f5e880aac4876c613806ec86d9ce55d
+3D 1151 5b0f5a6e01172c95655924e734ec1fb446be3b1e8bb20946c669ecc613001fd6
+Total 2759 5786302d8b106264f700b6acce5a2a6b894c60d38de1225243142f31b50ef7b8
+Identical index, sprite paths and content.
+
+PRUEBAS AUTOMÁTICAS    ·    EXTRACTOS DEL REGISTRO
+
+IGR path regular. IGR OK. 24 display cases including overscan, 16/32-bit, ES/EN, saved/live images, SD cache, simultaneous input, save, load, cancel, delete, suspend, exit and camera.
+IGR path card-direct. IGR OK. 24 display cases including overscan, 16/32-bit, ES/EN, saved/live images, SD cache, simultaneous input, save, load, cancel, delete, suspend, exit and camera.
+Files A/Z: type boundaries, duplicate initials, 499/500 ms, timer restart and wrap OK.
+4890188 C page steps: mixed, JP, 3 CRT margins, normal/large, short last page and both ends OK.
+112 / 112 eligible, all guards, inheritance, 256 low bytes and both VI records per game checked.
+10752 loader combinations, active label, manual lists, blocked and failed launches OK.
+SC64SS mock: 4/8 MB, 1..64 MiB ROM layouts, pack conflicts, both hook configs, memory and patch guards, virtual Pak ID + FAT copies OK.
+SD: 180 combinations with empty folders, folders, ROMs, 64DD, files, archive, clipboard and destructive action cancellation OK.
+Hub: 3840 page/state/locale combinations, shortcuts, tabs, B/Z, row memory, MP3, volume, bilingual UI, local/global art, PAL timeout/wrap, canceled erases OK.
+AI model: 10,000 queue states, no re-entry, bounded catch-up, no speculative decode before visible covers, inactive music and millisecond wrap OK.
+Classic: ES/EN, seven fields, read-only 4 MiB, cart gate, 8 MiB settings, IGR, save error, B/Z and label widths OK.
+Atkinson: ES/EN, seven fields, read-only 4 MiB, cart gate, 8 MiB settings, IGR, save error, B/Z and label widths OK.
+Idle optimization: 1000 settled frames, zero list scans. Changed selection woke scheduler.
+Cover regression OK: 164 memory/layout configurations x 18 stops, 366480 settled/popup frames. Zero recurring reads, heap probes, waits or evictions.
+PCM identical with 100 interleaved sprite decodes. MP3 48, 44.1, 22.05 kHz. Simulated AI clock.
+Audio OK, 742 starts, 835 PCM callbacks, 100 manual takeovers. Mono/stereo, large ID3, CBR/VBR, loop, ordered and shuffle, corruption, missing SD files, memory pressure and shutdown.
+SD: 180 combinations with empty folders, folders, ROMs, 64DD, files, archive, clipboard and destructive action cancellation OK.
+Hub: 3840 page/state/locale combinations, shortcuts, tabs, B/Z, row memory, MP3, volume, bilingual UI, local/global art, PAL timeout/wrap, canceled erases OK.
+AI model: 10,000 queue states, no re-entry, bounded catch-up, no speculative decode before visible covers, inactive music and millisecond wrap OK.
+Tab editor: UTF-8, max length, cancel, trim, reset, no-op, failures, no filesystem calls OK.
+Library titles: legacy defaults, literal override, reset, invalid inputs and write failure OK.
+SD scanner OK: 703 slices, 3425 reads, 929 sound checkpoints, 13 closed dirs. Cancel, tick wrap, error, second visit, limit OK.
+Folder titles: save, failure, reload, reset and path OK.
+Marquee: 90 px in 5 s at 30, 50 and 60 fps, wrap and stall clamp OK.
+Marquee: 90 px in 5 s at 30, 50 and 60 fps, wrap and stall clamp OK.
+Emulators: 2002 games, split XML/CDATA, entities, same basename, PNG, JPEG, wheel, Mix2, missing, corrupt, cancel, disabled, alternate paths OK.
+
+COLA PRIORITARIA DEL RSP
+
+Se simularon dos estados de búfer y 193 intervalos entre las escrituras
+de la cola, a partir de las instrucciones enlazadas. Las cifras indican
+los bloqueos forzados en ese ensayo concreto. No estiman la frecuencia
+de fallo de la consola en uso real.
+
+beta.3   enqueue -> signal blocked windows 270 / 386 PC=018 STATUS=1403 PC=018 STATUS=3403
+beta.4   signal -> enqueue blocked windows 0 / 386
+beta.5   signal -> enqueue blocked windows 0 / 386
+beta.6   signal -> enqueue blocked windows 0 / 386
+beta.7   signal -> enqueue blocked windows 0 / 386
+
+VERIFICACIÓN DE LA COMPILACIÓN
+
+Session DSO: entries, directories and size 460380
+FLAC: bounded overlay, exported functions and all ROM import names verified.
+Andén de neón: 96 s, loop 2116800 samples, 22050 Hz, stereo, VADPCM verified.
+2780 other resources match beta.3. Rebuilt IGR session module and symbol file verified.
+779 exact header keys for 338 base titles in both languages. Largest GD03 record: 389 of 1024 bytes.
+Approved Órbita 64 original WAV and WV64 v6 VADPCM SHA-256 verified. Stereo, 22050 Hz, loop 661504 samples.
+SC64 ROM header, 2782 resources, 2759 sprites, 445 bilingual records, labels, decoder size and memory probes OK.
+ROM 46448640 5f2d97cc7e6e8d8864fa30b8315ec8af028e01118f5ef77a27d303e41bbdceeb
+B cancel, A/START place and absence of obsolete player counts and library prompts verified.
+SC64 code + data + BSS [995268, 20292, 233376] total 1248936 byte delta compared with beta.2: 14128
+signal -> enqueue blocked windows 0 / 386

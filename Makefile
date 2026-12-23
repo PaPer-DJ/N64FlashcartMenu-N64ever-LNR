@@ -25,6 +25,7 @@ SRCS = \
 	main.c \
 	boot/boot.c \
 	boot/cheats.c \
+	boot/lnr_lowpages.c \
 	boot/cic.c \
 	boot/reboot.S \
 	flashcart/64drive/64drive_ll.c \
@@ -275,11 +276,12 @@ $(FILESYSTEM_DIR)/screensaver.idx: $(BOXART_SPRITES) .FORCE
 N64_ROM_DSOCOMPRESS=0
 DSO_CFLAGS+=-fno-lto -Os -Wno-unused-function
 $(FILESYSTEM_DIR)/lnr_flac.dso: $(BUILD_DIR)/menu/flac_codec.o
-$(BUILD_DIR)/$(PROJECT_NAME).externs: $(FILESYSTEM_DIR)/lnr_flac.dso
+$(FILESYSTEM_DIR)/lnr_ss.dso: $(BUILD_DIR)/menu/views/session_module.o
+$(BUILD_DIR)/$(PROJECT_NAME).externs: $(FILESYSTEM_DIR)/lnr_flac.dso $(FILESYSTEM_DIR)/lnr_ss.dso
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(BUILD_DIR)/$(PROJECT_NAME).externs
 $(BUILD_DIR)/$(PROJECT_NAME).msym: $(BUILD_DIR)/$(PROJECT_NAME).elf $(BUILD_DIR)/$(PROJECT_NAME).externs
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).msym
-$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM) $(ROM_DESCRIPTIONS) $(FILESYSTEM_DIR)/lnr_flac.dso
+$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM) $(ROM_DESCRIPTIONS) $(FILESYSTEM_DIR)/lnr_flac.dso $(FILESYSTEM_DIR)/lnr_ss.dso
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
 ifeq ($(MENU_VERSION),v1.5.2)

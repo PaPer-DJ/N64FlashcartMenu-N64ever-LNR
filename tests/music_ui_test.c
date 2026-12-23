@@ -62,7 +62,7 @@ bool settings_write_failed(void){return save_failure;}
 static int rom_config_override_image_view(path_t *p,int i,int v){assert(i>=0&&i<3);p->art[i]=v;return ROM_OK;}
 static int rom_config_override_presents_as(path_t *p,rom_info_t *info,int v){(void)info;p->region=v;return ROM_OK;}
 static void rom_config_get_art(path_t *p,int8_t *art,int8_t *region){memcpy(art,p->art,3);*region=p->region;}
-struct {bool fav,empty_library,missing_folder; char library[64];} grid_hub;
+struct {bool fav,empty_library,missing_folder,disk; char library[64];} grid_hub;
 #include "sharp_labels.h"
 static int fake_mode=SHARP_INHERIT,fake_slot=8;
 static int rom_sharp_save(path_t *p,int slot,int mode) {
@@ -100,7 +100,7 @@ static rows_t rows;
 static int count(void) {
     hub_context_t ctx=grid_actions();
     rows_build(&rows,&h,&m,&ctx);
-    assert(rows.count>0 && rows.count<=10);
+    assert(rows.count>0 && rows.count<=HUB_MAX_ACTIONS);
     for(int i=0;i<rows.count;i++) assert(rows.items[i].name && *rows.items[i].name);
     return rows.count;
 }
@@ -120,6 +120,18 @@ int main(void) {
     m.settings.image_view_grid=GRID_IMAGE_BOX_3D;
     hub_begin(&h,false,"A^$£\nB",NULL,"NGEE");
     assert(!strpbrk(h.title,"^$\n") && count()==5 && HIT(settings)==HC_PLAY);
+    for(int mib=4;mib<=8;mib+=4){
+        ram_mib=mib;
+        h.row[H_GAME]=2;
+        assert(count()==5 && rows.items[0].cmd==HC_PLAY && rows.items[1].cmd==HC_FAV && rows.items[2].cmd==HC_SESSION);
+        for(int i=0;i<rows.count;i++) assert(rows.items[i].cmd!=HC_INSPECT);
+        assert(!strcmp(rows.items[2].name,SX_LABEL));
+        assert((!strcmp(rows.items[2].help,SX_LOCKED))==(mib==4));
+        assert(HIT(enter)==HC_SESSION);
+    }
+    grid_hub.disk=true;assert(count()==4);
+    for(int i=0;i<rows.count;i++)assert(rows.items[i].cmd!=HC_SESSION);
+    grid_hub.disk=false;h.row[H_GAME]=0;
     HIT(go_up);HIT(enter);
     assert(h.page==H_OPTIONS && h.sharpness==SHARP_INHERIT && h.sharp_profile==8);
     h.row[H_OPTIONS]=4; HIT(go_right); assert(fake_mode==SHARP_ORIGINAL);
@@ -128,11 +140,11 @@ int main(void) {
     save_failure=true; HIT(enter);assert(h.sharpness==SHARP_MAXIMUM && h.error[0]);
     save_failure=false;HIT(enter);assert(fake_mode==SHARP_INHERIT);
     HIT(back);fake_slot=SHARP_MISSING;HIT(enter);HIT(go_right);
-    assert(h.page==H_OPTIONS && fake_mode==SHARP_INHERIT && !rows.items[4].key);
+    assert(h.page==H_OPTIONS && fake_mode==SHARP_INHERIT && rows.items[4].cmd==HC_SESSION);
     HIT(back);ram_mib=4;HIT(enter);assert(h.sharp_profile==SHARP_4M && !rows.items[3].key);
     HIT(back);ram_mib=8;fake_slot=8;h.row[H_GAME]=0;
     puts("Game settings: profile, manual override, inherited defaults, failed write, unknown ROM and 4 MiB OK.");
-    HIT(go_down);assert(HIT(enter)==HC_INSPECT);
+    HIT(go_down);assert(HIT(enter)==HC_FAV);
     HIT(tab_next);assert(h.page==H_COLLECTION && count()==8);
     HIT(tab_next);assert(h.page==H_SETTINGS && count()==7);
     HIT(go_down);HIT(go_down);HIT(enter);
@@ -314,13 +326,14 @@ int main(void) {
         hub_begin(&h,false,"N64",NULL,NULL);
         strcpy(h.library,"N64");h.empty_library=empty;
         grid_hub.empty_library=empty;strcpy(grid_hub.library,h.library);
-        assert(count()==(empty?3:6));
+        assert(count()==(empty?4:7));
         if(empty) {
             assert(HIT(settings)==HC_NONE && grid_actions().entries[0].command==HC_OPEN_LIB);
             grid_hub.missing_folder=true;
             assert(HIT(enter)==HC_NONE && grid_actions().entries[0].command==HC_NONE);
         }
-        HIT(go_up);HIT(enter);assert(h.confirm==HC_UNPIN && h.choice==0);
+        HIT(go_up); HIT(go_up); assert(HIT(enter)==HC_RENAME_TAB && !h.confirm);
+        HIT(go_down);HIT(enter);assert(h.confirm==HC_UNPIN && h.choice==0);
         assert(HIT(enter)==HC_NONE && !h.confirm);
         HIT(enter);HIT(go_down);assert(HIT(enter)==HC_UNPIN);
     }
@@ -336,14 +349,19 @@ int main(void) {
             sd_hub.page=pages[p];
             sd_actions_t a;
             sd_actions(&m,&a);
-            assert(a.ctx.count && a.ctx.count<=8);
+            assert(a.ctx.count && a.ctx.count<=9);
             rows_t list;
             rows_build(&list,&sd_hub,&m,&a.ctx);
             assert(list.count==a.ctx.count);
             bool deletion=false;
             for(int i=0;i<list.count;i++) {
                 int cmd=a.ctx.entries[i].command;
-                assert(cmd==HC_LOOK || a.fn[i]);
+                assert(cmd==HC_LOOK || cmd==HC_SESSION || a.fn[i]);
+                assert((cmd==HC_SESSION)==(p==0 && file==ENTRY_TYPE_ROM && i==2));
+                if(cmd==HC_SESSION) {
+                    sd_hub.row[H_GAME]=i;m.actions=(buttons_t){.enter=true};
+                    assert(hub_input(&sd_hub,&m,&a.ctx,&path)==HC_SESSION);
+                }
                 if(cmd==HC_DELETE || cmd==HC_FOLDER_CLEAR || cmd==HC_LINKS){
                     if(cmd==HC_DELETE) deletion=true;
                     sd_hub.row[sd_hub.page]=i;m.actions=(buttons_t){.enter=true};
@@ -382,13 +400,36 @@ int main(void) {
         assert(a.ctx.entries[4].command==HC_FOLDER_CLEAR);
         if(!library) assert(strstr(a.ctx.entries[2].hint,"carátulas de N64"));
         assert(strstr(a.ctx.entries[4].hint,"conserva las ROMs"));
-        if(active) assert(a.fn[a.ctx.count-1]==unpin_active_tab);
+        if(active) {
+            assert(a.fn[a.ctx.count-1]==unpin_active_tab);
+            assert(a.ctx.entries[a.ctx.count-2].command==HC_RENAME_TAB);
+        }
     }
     target_library_pinned=false;
     m.browser.entry=NULL; m.browser.folder_missing=true;
     sd_actions_t unavailable;
     sd_actions(&m,&unavailable);
-    assert(unavailable.ctx.count==1 && unavailable.fn[0]==unpin_active_tab);
+    assert(unavailable.ctx.count==2 && unavailable.fn[1]==unpin_active_tab);
+    assert(unavailable.ctx.entries[0].command==HC_RENAME_TAB);
+    m.browser.folder_slot=1; m.browser.folder_missing=false; m.browser.archive=false;
+    entry_t extra={ENTRY_TYPE_TEXT,"Demo.nes"};m.browser.entry=&extra;fop_pending=1;
+    hub_begin(&sd_hub,true,"Demo.nes",NULL,NULL);sd_hub.emulator=true;
+    sd_actions_t maximum;sd_actions(&m,&maximum);
+    rows_t rows;rows_build(&rows,&sd_hub,&m,&maximum.ctx);
+    assert(maximum.ctx.count==10 && rows.count==11);
+    assert(maximum.ctx.entries[8].command==HC_RENAME_TAB && maximum.fn[9]==unpin_active_tab);
+    sd_hub.row[H_GAME]=9;m.actions=(buttons_t){.enter=true};
+    assert(hub_input(&sd_hub,&m,&maximum.ctx,NULL)==HC_RENAME_TAB && sd_hub.browser_index==8);
+    extra=(entry_t){ENTRY_TYPE_ROM,"Example.z64"};
+    hub_begin(&sd_hub,true,"Example.z64",NULL,NULL);
+    sd_actions(&m,&maximum);
+    rows_build(&rows,&sd_hub,&m,&maximum.ctx);
+    assert(maximum.ctx.count==11 && rows.count==11);
+    assert(maximum.ctx.entries[2].command==HC_SESSION && maximum.fn[10]==unpin_active_tab);
+    assert(maximum.ctx.entries[9].command==HC_RENAME_TAB);
+    sd_hub.row[H_GAME]=2;
+    assert(hub_input(&sd_hub,&m,&maximum.ctx,NULL)==HC_SESSION && sd_hub.browser_index==2);
+    fop_pending=0;
     m.browser.folder_slot=0; m.browser.folder_missing=false; target_folder_slot=0;
     m.browser.entry=NULL;
     puts("Folder tabs: pin and unpin actions, missing folder and independent library commands OK.");

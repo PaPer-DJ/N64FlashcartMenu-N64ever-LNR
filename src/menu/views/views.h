@@ -39,6 +39,11 @@ void view_startup_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  */
 void view_browser_init(menu_t *menu);
+/* The two tab types share the browser's keyboard, never a FatFs rename. */
+void view_edit_library_title(menu_t *menu,int index);
+bool view_library_editor_active(void);
+void view_library_editor_input(menu_t *menu);
+void view_library_editor_draw(menu_t *menu,surface_t *display);
 
 #define BROWSER_COPY_CHUNK 32768
 /** Borrow only for a synchronous browser copy step on the menu thread. */
@@ -403,6 +408,7 @@ void view_games_grid_display(menu_t *menu, surface_t *display);
  */
 bool view_grid_input_active(void);
 bool view_grid_paging(void);
+bool view_browser_paging(void);
 void view_grid_screensaver_begin(menu_t *menu);
 void view_grid_screensaver_frame(menu_t *menu);
 void view_grid_screensaver_end(menu_t *menu);

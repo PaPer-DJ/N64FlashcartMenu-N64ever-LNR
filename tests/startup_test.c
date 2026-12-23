@@ -59,6 +59,7 @@ static struct {char library[64];bool empty_library,missing_folder;int row[1];} g
 static library_t *library_get(int index){return index==1?&lib:NULL;}
 static bool directory_exists(const char *p){return file_exists(p);}
 static void gm_close(void){grid_more_active=false;}
+#define library_title(p) ((p)->name)
 #define hub_begin(...) memset(&grid_hub,0,sizeof(grid_hub))
 #define hub_literal(dst,n,src) snprintf(dst,n,"%s",src)
 bool settings_write_failed(void){return config_error;}

@@ -82,6 +82,32 @@ static void test_pin_storage(void) {
 }
 int main(void) {
     test_pin_storage();
+    library_init("libraries.ini");
+    const char *real="sd:/01 - Nintendo 64";
+    path_t *folder=path_try_compact(real);
+    assert(folder && library_add(NULL,folder)); path_free(folder);
+    library_load();
+    assert(!strcmp(library_title(library_get(0)),"Nintendo 64"));
+    assert(library_rename_tab(0,"01 - Nintendo 64"));
+    library_load();
+    assert(!strcmp(library_title(library_get(0)),"01 - Nintendo 64"));
+    assert(library_rename_tab(0,"Juegos"));
+    assert(!mkdir("libraries.tmp",0700));
+    assert(!library_rename_tab(0,"Cambiado"));
+    assert(!strcmp(library_title(library_get(0)),"Juegos"));
+    assert(!rmdir("libraries.tmp"));
+    library_load();
+    assert(!strcmp(library_title(library_get(0)),"Juegos"));
+    assert(!strcmp(path_get(library_get(0)->path),real));
+    assert(!library_rename_tab(-1,"x") && !library_rename_tab(1,"x"));
+    assert(!library_rename_tab(0,"01234567890123456789012345678901"));
+    assert(library_rename_tab(0,""));
+    library_load();
+    assert(!strcmp(library_title(library_get(0)),"Nintendo 64"));
+    assert(!strcmp(path_get(library_get(0)->path),real));
+    assert(library_remove(0));
+    library_deinit();
+    puts("Library titles: legacy defaults, literal override, reset, invalid inputs and write failure OK.");
     run(0,-1,0,1); run(24,-1,1,25); run(1023,-1,0,1024); run(1800,-1,0,1024);
     run(1100,-1,3,1024); run(1800,275,2,276);
     library_t l={.path=path_try_compact("sd:/")};

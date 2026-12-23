@@ -107,7 +107,7 @@ static void sort_view(menu_t *m) {
     }
     qsort(grid_work.sort,fav_count,sizeof(gm_sort_ent_t),gm_sort_cmp);
     for(int i=0;i<fav_count;i++) fav_indices[i]=grid_work.sort[i].idx;
-    temp_order=true; az_letter_ready=true;
+    temp_order=true; az_letter_ready=true; grid_az.ready=false;
     flow_dirty=true; current_flow(); pick_slot(0);
     (void)m;
 }
@@ -235,7 +235,7 @@ static void audit_step(menu_t *m) {
 static void picker_begin(menu_t *m,int cmd) {
     hub_leave(&grid_hub,m); gm_close(); show_inspect=false;
     if(cmd==HC_STATS) { picker=PICK_STATS; return; }
-    if((cmd==HC_TEMP || cmd==HC_UNDO || cmd==HC_AUDIT) && grid_tab) grid_switch_tab(m,-grid_tab);
+    if((cmd==HC_TEMP || cmd==HC_UNDO || cmd==HC_AUDIT) && grid_tab) grid_switch_to(m,0);
     if(!fav_count || lib_scan_working) { picker_note(UI("This list is empty","Esta lista está vacía")); return; }
     saved_sel=sel_fav; saved_scroll=scroll_row;
     switch(cmd) {

@@ -21,6 +21,7 @@ typedef struct {
     path_t    *path;       /**< Pinned folder */
     bookkeeping_item_t *items; /**< NULL until first visit (scan-once-per-boot) */
     int        count;      /**< Number of items in `items` */
+    bool       literal;     /**< Explicit label, even if it matches the folder name. */
     bool       scanned;    /**< True once library_scan_step() has populated `items` this boot */
 } library_t;
 
@@ -64,6 +65,8 @@ bool library_add(const char *name, path_t *folder);
  * @return false on invalid index or SD error. The list is unchanged on failure.
  */
 bool library_remove(int i);
+const char *library_title(const library_t *lib);
+bool library_rename_tab(int index,const char *label);
 
 /**
  * @brief Find the index of a pinned library by its folder path, or -1 if not pinned.

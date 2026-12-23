@@ -1,4 +1,5 @@
 #include "menu/ui_language.h"
+#include "session.h"
 /**
  * @file rom_info.c
  * @brief ROM Information component implementation
@@ -1129,14 +1130,19 @@ static path_t *custom_ini_path(path_t *rom_path) {
     return custom_ini_path_ex(rom_path, false);
 }
 
-int rom_sharp_status(const rom_info_t *info) {
-    if(!is_memory_expanded()) return SHARP_4M;
-    if(!info) return SHARP_MISSING;
-    if(info->settings.cheats_enabled || info->settings.patches_enabled) return SHARP_MANUAL;
-    if(info->features.expansion_pak==EXPANSION_PAK_REQUIRED ||
-       info->features.expansion_pak==EXPANSION_PAK_FAULTY || info->features.disk_conversion ||
-       info->boot_override.cic || info->boot_override.tv) return SHARP_MISSING;
+int rom_sharp_profile(const rom_info_t *info) {
+    if(!info || info->features.expansion_pak==EXPANSION_PAK_REQUIRED ||
+       info->features.expansion_pak==EXPANSION_PAK_FAULTY || info->features.disk_conversion)
+        return SHARP_MISSING;
     return sharp_profile(info->game_code,info->version,(uint64_t)info->check_code);
+}
+
+int rom_sharp_status(const rom_info_t *info) {
+    int profile=rom_sharp_profile(info);
+    if(profile<0 || info->boot_override.cic || info->boot_override.tv) return SHARP_MISSING;
+    if(!is_memory_expanded()) return SHARP_4M;
+    if(info->settings.cheats_enabled || info->settings.patches_enabled) return SHARP_MANUAL;
+    return profile;
 }
 
 static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
@@ -1164,10 +1170,12 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     rom_info->boot_override.save = false;
     rom_info->boot_override.tv = false;
 
+    rom_info->settings.session=0;
     rom_info->settings.clear_rdram_enabled=false;
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
+        rom_info->settings.session=sx_normalize((unsigned)ini_get_int(rom_config_ini, "", "lnr_session", 0));
         rom_info->settings.clear_rdram_enabled = ini_get_bool(rom_config_ini, "", "clear_rdram_enabled", false);
         rom_info->settings.patches_enabled = ini_get_bool(rom_config_ini, "", "patches_enabled", false);
         char key[SHARP_KEY_SIZE];
@@ -1370,6 +1378,14 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
     return save_rom_config_setting_to_file(path, "", "cheats_enabled", enabled, false);
 }
 
+rom_err_t rom_session_save(path_t *p,rom_info_t *info,unsigned opt) {
+    if(!is_memory_expanded() || !p || !info) return ROM_ERR_SAVE_IO;
+    opt=sx_normalize(opt);
+    rom_err_t err=save_rom_config_setting_to_file(p,"","lnr_session",opt,0);
+    if(err==ROM_OK) info->settings.session=opt;
+    return err;
+}
+
 rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *info, bool enabled) {
     rom_err_t err = save_rom_config_setting_to_file(path, "", "clear_rdram_enabled", enabled, false);
     if(err==ROM_OK) info->settings.clear_rdram_enabled = enabled;
@@ -1406,6 +1422,9 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     match_t match = find_rom_in_database(&rom_header);
 
     extract_rom_info(&match, &rom_header, rom_info);
+    rom_info->libdragon=rom_info->libdragon_old=rom_info->libdragon_handoff=rom_info->check_code_from_content=false;
+    for(unsigned off=0;off+8<=sizeof(rom_header.ipl3);off+=16)
+        if(!memcmp((const uint8_t *)rom_header.ipl3+off," Libdrag",8)){rom_info->libdragon=true; break;}
     debugf("[META] rom_config_load: game_code='%c%c%c%c', CIC type=%d\\n", 
            rom_info->game_code[0], rom_info->game_code[1], rom_info->game_code[2], rom_info->game_code[3],
            rom_info->cic_type);
@@ -1479,10 +1498,9 @@ rom_err_t rom_info_load_quick_sized(path_t *path, rom_info_t *rom_info, unsigned
 
 int rom_sharp_read(path_t *path,int8_t *mode) {
     *mode=SHARP_INHERIT;
-    if(!is_memory_expanded()) return SHARP_4M;
     rom_info_t info={0};
     if(!path || rom_info_load_quick(path,&info)!=ROM_OK) return SHARP_MISSING;
-    load_rom_config_from_file(path,&info);
+    if(is_memory_expanded()) load_rom_config_from_file(path,&info);
     int status=rom_sharp_status(&info);
     *mode=info.settings.sharpness;
     rom_info_free_meta(&info);
