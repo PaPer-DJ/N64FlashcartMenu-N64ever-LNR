@@ -9,6 +9,7 @@
 #include <string.h>
 #include "ui_language.h"
 #include "welcome.h"
+#include "inspect_card.h"
 bool ui_spanish;
 #include "rdpq_text.h"
 #include "rdpq_paragraph.h"
@@ -142,6 +143,8 @@ static void test_footer(const char *name) {
         {"A: Inspect",NULL,"S: Launch","C: A-Z","Z: Menu"},
         {"A: Done","B: Done","S: Done",NULL,"R: Unfav (hold)"},
         {"A: Launch","B: Back",NULL,"C: Scroll","Z: Menu"},
+        {"A: Launch","B: Back",NULL,"C: ◀▶ De-Blur ▼Text ▲Saves","Z: Menu"},
+        {"A: Jugar","B: Volver",NULL,"C: ◀▶ De-Blur ▼Texto ▲Saves","Z: Salir"},
         {"A: Launch","B: Fav (hold)","S: Grid","C: Scroll","Z: Menu"},
         {"A: Open","B: Up",NULL,"C: Scroll","Z: Cancel"},
         {"A: Select","B: Delete","S: OK","","Z: Cancel"},
@@ -157,6 +160,12 @@ static void test_footer(const char *name) {
         {"A: Elegir","B: Borrar","S: Aceptar","","Z: Cancelar"},
         {"A: Cargar","B: Volver",NULL,"L: +ROM","Z: Opciones"},
         {"A: Vincular y jugar","B: Cancelar",NULL,NULL,NULL},
+        {"A: Copiar Pak","B: Volver",NULL,"L: Copiar nota","Z: Opciones"},
+        {"A: Aplicar","B: Volver",NULL,"L: Guardar","Z: Opciones"},
+        {"A: Reproducir","B: Volver",NULL,"C: ◀▶ Salto rápido",NULL},
+        {"A: Cargar","B: Volver","S: Cargar",NULL,NULL},
+        {"A: Ajustar","B: Volver",NULL,NULL,"Z: Guardar"},
+        {NULL,"B: Reintentar",NULL,NULL,"Z: Salir sin guardar"},
         {WELCOME_LANGUAGE,NULL,"S: Importar",NULL,"Z: Explorar"},
         {WELCOME_LANGUAGE,NULL,"S: Import",NULL,"Z: Browse"}
     };
@@ -203,11 +212,29 @@ static void test_footer(const char *name) {
         if(row.count>1) assert(right==edge);
     }
     assert(first_gap>=KEY_MIN_SPACE && first_gap==(font.point_size==15 ? 29 : 26));
+    bool was_es=ui_spanish;
+    for(int es=0;es<2;es++)for(int mask=0;mask<8;mask++){
+        ui_spanish=es;
+        const char *guide=inspect_controls(mask&1,mask&2,mask&4);
+        assert(!!guide==!!mask);
+        if(!mask)continue;
+        assert(strlen(guide+3)<=32);
+        assert(!!strstr(guide,"Saves")==!!(mask&2));
+        assert(!!strstr(guide,"▲")==!!(mask&2));
+        assert(!!strstr(guide,"▼")==!!(mask&4));
+        assert(!!strstr(guide,"◀▶ De-Blur")==!!(mask&1));
+        const char *hints[]={UI("A: Launch","A: Jugar"),UI("B: Back","B: Volver"),NULL,guide,UI("Z: Menu","Z: Menú")};
+        key_bar_layout(&row,hints,50+es*8+mask);
+        assert(row.count==4);
+        assert(row.hints[2].save_icon==!!(mask&2));
+        for(int k=0;k<4;k++)assert(!row.hints[k].clipped);
+    }
+    ui_spanish=was_es;
     const char *huge[]={"A: Select item in this folder","B: Long label for an action",
         "S: Launch your selected item","C: Go to the previous page","Z: Go to the settings menu"};
     key_bar_layout(&row,huge,42);
     assert(row.hints[4].clipped && row.hints[4].x+KEY_D+KEY_GAP+row.hints[4].width<=edge);
-    printf("%s footer: A/B gap %dpx, minimum gap %dpx over 30 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
+    printf("%s footer: A/B gap %dpx, minimum gap %dpx over 32 EN/ES layouts. Labels, keycaps and long-name fallback OK.\n",
             name,first_gap,min_gap);
 }
 /* Run the actual popup renderer with each resident face. Check

@@ -15,12 +15,15 @@
 #define LIBRARIES_MAX      8    /**< Max number of pinned libraries */
 #define LIBRARY_ITEMS_MAX  1024 /**< Max ROMs/disks per library (recursive, flattened) */
 
+enum { LIB_SCAN_COMPLETE, LIB_SCAN_LIMIT, LIB_SCAN_MEMORY, LIB_SCAN_IO };
+
 /** @brief A single pinned library (a folder rendered as its own grid tab). */
 typedef struct {
     char       name[32];   /**< Tab label, defaults to the folder's basename */
     path_t    *path;       /**< Pinned folder */
     bookkeeping_item_t *items; /**< NULL until first visit (scan-once-per-boot) */
     int        count;      /**< Number of items in `items` */
+    unsigned char partial; /**< Why a snapshot is incomplete, zero if complete. */
     bool       literal;     /**< Explicit label, even if it matches the folder name. */
     bool       scanned;    /**< True once library_scan_step() has populated `items` this boot */
 } library_t;

@@ -59,6 +59,16 @@ static inline inspect_region_t inspect_region(char c, const game_meta_t *m) {
     }
 }
 
+/* Use literal hints: the button bar caches its layout by label. */
+static inline const char *inspect_controls(bool blur,bool saves,bool scroll) {
+    if (blur && saves)
+        return scroll ? UI("C: ◀▶ De-Blur ▼Text ▲Saves","C: ◀▶ De-Blur ▼Texto ▲Saves")
+                      : "C: ◀▶ De-Blur  ▲ Saves";
+    if (blur) return scroll ? UI("C: ◀▶ De-Blur  ▼ Text","C: ◀▶ De-Blur  ▼ Texto") : "C: ◀▶ De-Blur";
+    if (saves) return scroll ? UI("C: ▼ Text  ▲ Saves","C: ▼ Texto  ▲ Saves") : "C: ▲ Saves";
+    return scroll ? UI("C: ▼ Text","C: ▼ Texto") : NULL;
+}
+
 /* Preserve partial dates, years and user text verbatim. */
 static inline const char *inspect_date(const char *raw, char buf[11]) {
     if (!raw || !ui_spanish || strlen(raw)!=10 || raw[4]!='-' || raw[7]!='-') return raw;

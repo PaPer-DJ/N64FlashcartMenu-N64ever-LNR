@@ -61,9 +61,10 @@ void disclink_store (const char *prefix, const char *code, const char *base_path
     char fn[256];
     disclink_path(prefix, code, fn, sizeof fn);
 
-    /* Read existing entries (minus the one being replaced) so we update in place.
-       static (not stack) to keep the frame small on the N64. */
-    static char keep[32][256];
+    /* Read existing entries (minus the old mapping). Reuse the transient
+       tile buffer outside of drawing. No pointers survive the call. */
+    extern void *view_grid_idle_scratch(void);
+    char (*keep)[256] = view_grid_idle_scratch();
     int nkeep = 0;
     FILE *f = fopen(fn, "rb");
     if (f) {

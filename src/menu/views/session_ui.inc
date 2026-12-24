@@ -1,6 +1,7 @@
 /* SC64SS loads on demand while DragonFS still refers to the menu.
  * Keep the module live up to boot because the boot parameters point into it. */
 #include "menu/session.h"
+#include "../lnr_paths.h"
 #include <libcart/cart.h>
 #include <dlfcn.h>
 #include <malloc.h>
@@ -11,14 +12,17 @@ static void *session_open(void){
     free(guard);
     return dlopen("rom:/lnr_ss.dso", RTLD_NOW|RTLD_LOCAL);
 }
-void lnr_finalize_shots(menu_t *menu){
-    if(cart_type!=CART_SC || !menu->storage_prefix || strcmp(menu->storage_prefix,"sd:/"))return;
-    FILE *f=fopen("sd:/screenshots-lnr/pending.bin","rb");
-    if(!f)return;
+static bool lnr_pending(const char *path) {
+    FILE *f=fopen(path,"rb");
+    if(!f)return false;
     uint32_t hdr[4];
     bool has=fread(hdr,1,sizeof(hdr),f)==sizeof(hdr) && hdr[3];
     fclose(f);
-    if(!has)return;
+    return has;
+}
+void lnr_finalize_shots(menu_t *menu){
+    if(cart_type!=CART_SC || !menu->storage_prefix || strcmp(menu->storage_prefix,"sd:/"))return;
+    if(!lnr_pending("sd:" LNR_SHOTS "/pending.bin") && !lnr_pending("sd:" OLD_SHOTS "/pending.bin"))return;
     void *mod=session_open();
     if(!mod)return;
     void (*finish)(const char *)=dlsym(mod,"sc64ss_shots_finish");
@@ -66,16 +70,16 @@ static void sx_draw(menu_t *menu){
         UI("PNG screenshot","Capturas PNG"),
         UI("Slow motion / step","Cámara lenta y avance"),
         UI("Hotkeys","Atajos del mando"),
-        UI("Spare slots","Ranuras de reserva"),
+        UI("Initial slots","Ranuras iniciales"),
         UI("64 MB ROMs / flash","ROM de 64 MB / flash")};
     const char *tips[]={
-        UI("First launch allocates 8 MB per slot.","El primer inicio reserva 8 MB por ranura."),
+        UI("For this game. Each slot takes 8 MB.","Solo para este juego. Cada ranura ocupa 8 MB."),
         UI("Remove the physical Pak on that port.","Retira el Controller Pak físico de ese puerto."),
         UI("L + R + Z. Finish saving at next boot.","L + R + Z. Se procesa al volver al menú."),
         UI("Uses game RAM. Disable if unstable.","Usa RAM del juego. Desactiva si falla."),
-        opt&SX_KEYS?UI("L+R+C up/down. Panel with L+Z+START.","L+R+C arriba/abajo. Panel con L+Z+START."):
-        UI("L+R+Up/Down. Panel with R+Z+START.","L+R+Arriba/Abajo. Panel con R+Z+START."),
-        UI("Keep enough free space on the card.","Deja espacio libre en la tarjeta."),
+        opt&SX_KEYS?UI("L+R+C ▼ Save   L+R+C ▲ Load","L+R+C ▼ Guardar   L+R+C ▲ Cargar"):
+        UI("L+R+▲ Save   L+R+▼ Load","L+R+▲ Guardar   L+R+▼ Cargar"),
+        UI("When full, +2 at restart if space.","Al llenarlas, +2 al reiniciar si caben."),
         UI("Writes to cart flash. No virtual Pak.","Escribe en la flash. Sin Pak virtual.")};
     const char *on=UI("On","Sí"),*off=UI("Off","No");
     char port[24],spare[32];
@@ -83,31 +87,34 @@ static void sx_draw(menu_t *menu){
     snprintf(spare,sizeof(spare),"%d  /  ~%d MB",sx_spare(opt),8*sx_spare(opt));
     const char *values[]={opt&SX_STATES?on:off,sx_port(opt)?port:off,opt&SX_SHOT?on:off,
         opt&SX_SLOW?on:off,opt&SX_KEYS?UI("Alternate","Alternativos"):UI("Standard","Clásicos"),spare,opt&SX_DIRECT?on:off};
-    ui_components_box_draw(42,43,598,438,RGBA32(8,16,30,254));
-    ui_components_box_draw(42,43,598,47,RGBA32(66,196,241,255));
-    shelf_label(62,72,320,ALIGN_LEFT,ready?STL_BLUE:STL_GRAY,SX_LABEL);
-    shelf_label(386,72,188,ALIGN_RIGHT,ready?STL_YELLOW:STL_GRAY,
+    ui_components_dialog_draw(556,368);
+    ui_components_box_draw(56+ui_offset_x,91+ui_offset_y,584+ui_offset_x,93+ui_offset_y,RGBA32(44,63,92,255));
+    shelf_label(62+ui_offset_x,72+ui_offset_y,320,ALIGN_LEFT,ready?STL_BLUE:STL_GRAY,SX_LABEL);
+    shelf_label(386+ui_offset_x,72+ui_offset_y,188,ALIGN_RIGHT,ready?STL_YELLOW:STL_GRAY,
         ready?"SC64SS   /   8 MB":UI("Read only","Solo consulta"));
     for(int i=0;i<SX_ROWS;i++){
-        int y=110+i*34;
-        ui_components_box_draw(56,y-15,584,y+15,i==sx_row?RGBA32(26,69,106,255):RGBA32(17,30,50,255));
-        if(i==sx_row)ui_components_box_draw(56,y-15,60,y+15,RGBA32(255,215,59,255));
-        shelf_label(71,y,310,ALIGN_LEFT,!ready?STL_GRAY:i==sx_row?STL_YELLOW:STL_DEFAULT,names[i]);
-        shelf_label(382,y,186,ALIGN_RIGHT,!ready?STL_GRAY:i==sx_row?STL_YELLOW:STL_BLUE,values[i]);
+        int y=110+i*32;
+        ui_components_box_draw(56+ui_offset_x,y-15+ui_offset_y,584+ui_offset_x,y+15+ui_offset_y,i==sx_row?RGBA32(23,66,142,255):RGBA32(17,30,50,255));
+        if(i==sx_row)ui_components_box_draw(56+ui_offset_x,y-15+ui_offset_y,60+ui_offset_x,y+15+ui_offset_y,RGBA32(255,222,72,255));
+        shelf_label(71+ui_offset_x,y+ui_offset_y,310,ALIGN_LEFT,!ready?STL_GRAY:i==sx_row?STL_YELLOW:STL_DEFAULT,names[i]);
+        shelf_label(382+ui_offset_x,y+ui_offset_y,186,ALIGN_RIGHT,!ready?STL_GRAY:i==sx_row?STL_YELLOW:STL_BLUE,values[i]);
     }
-    shelf_label(57,356,526,ALIGN_CENTER,sx_error?STL_ORANGE:STL_DEFAULT,
+    ui_components_box_draw(56+ui_offset_x,324+ui_offset_y,584+ui_offset_x,409+ui_offset_y,RGBA32(15,35,57,255));
+    shelf_label(57+ui_offset_x,342+ui_offset_y,526,ALIGN_CENTER,sx_error?STL_ORANGE:STL_DEFAULT,
         sx_error?UI("Could not save setting.","No se pudo guardar el ajuste."):tips[sx_row]);
     if(!ready) {
-        shelf_label(57,383,526,ALIGN_CENTER,STL_ORANGE,
+        shelf_label(57+ui_offset_x,368+ui_offset_y,526,ALIGN_CENTER,STL_ORANGE,
             !is_memory_expanded()?SX_LOCKED:UI("SummerCart64 required","Se necesita un SummerCart64"));
-        shelf_label(57,416,526,ALIGN_CENTER,STL_GRAY,UI("B   Back","B   Volver"));
+        ui_components_actions_bar_buttons_draw(NULL,UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
         return;
     }
     if(!(opt&SX_STATES))
-        shelf_label(57,383,526,ALIGN_CENTER,STL_BLUE,
+        shelf_label(57+ui_offset_x,368+ui_offset_y,526,ALIGN_CENTER,STL_BLUE,
             UI("Enable Save states for the IGR menu.","Activa Guardado instantáneo para usar el menú IGR."));
-    else shelf_label(57,383,526,ALIGN_CENTER,STL_GREEN,opt&SX_KEYS?
+    else shelf_label(57+ui_offset_x,368+ui_offset_y,526,ALIGN_CENTER,STL_GREEN,opt&SX_KEYS?
         UI("IGR menu    L + Z + START","Menú IGR    L + Z + START"):
         UI("IGR menu    R + Z + START","Menú IGR    R + Z + START"));
-    shelf_label(57,416,526,ALIGN_CENTER,STL_GRAY,UI("A   Change      B   Back","A   Cambiar      B   Volver"));
+    if(opt&SX_STATES) shelf_label(57+ui_offset_x,394+ui_offset_y,526,ALIGN_CENTER,STL_BLUE,
+        UI("Exit prompt    Z+START+C down","Confirmar salida    Z+START+C abajo"));
+    ui_components_actions_bar_buttons_draw(UI("A: Change","A: Cambiar"),UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
 }

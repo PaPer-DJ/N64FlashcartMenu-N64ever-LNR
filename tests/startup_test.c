@@ -10,10 +10,17 @@ enum { MENU_MODE_STARTUP, MENU_MODE_ROM_BOOT, MENU_MODE_GAMES_GRID,
        SFX_SETTING, SFX_CURSOR, SFX_ENTER, FNT_DEFAULT, ALIGN_CENTER, WRAP_ELLIPSES,
        DISPLAY_CENTER_X=320, DISPLAY_CENTER_Y=240 };
 typedef int path_t;
+enum {BOOKKEEPING_TYPE_ROM=1,FAVORITES_COUNT=8,HISTORY_COUNT=4};
+typedef struct { path_t *primary_path; int bookkeeping_type; } bookkeeping_item_t;
+typedef struct { bookkeeping_item_t favorite_items[FAVORITES_COUNT],history_items[HISTORY_COUNT]; } bookkeeping_t;
+static bool sc64_igr_returned;
+static unsigned get_ticks(void){return 128;}
+
 typedef int surface_t;
 typedef struct { int width,align,wrap; } rdpq_textparms_t;
 typedef struct {
     settings_t settings;
+    bookkeeping_t bookkeeping;
     int next_mode,error_return_mode;
     const char *storage_prefix;
     struct {path_t *rom_path;} load;
@@ -28,7 +35,7 @@ static bool gs_pending,gs_working,gs_can_scan,gs_scanned;
 static ss_timer_t ss_timer;
 typedef union {
     unsigned short raw;
-    struct { unsigned short start:1,l:1,r:1,rest:13; };
+    struct { unsigned short start:1,l:1,r:1,b:1,rest:12; };
 } joypad_buttons_t;
 static joypad_buttons_t buttons[4],edges[4];
 static bool stick[4];
@@ -38,7 +45,7 @@ static bool stick[4];
 static bool joypad_is_connected(int port){return port>=0;}
 static void joypad_poll(void){}
 static joypad_buttons_t joypad_get_buttons(int i){return buttons[i];}
-static joypad_buttons_t joypad_get_buttons_held(int i){return buttons[i];}
+
 static joypad_buttons_t joypad_get_buttons_pressed(int i){return edges[i];}
 static int joypad_get_direction(int i,int mask){(void)mask;return stick[i];}
 static path_t tmp;
@@ -87,6 +94,9 @@ enum { CART_SC=1 };
 static int cart_type;
 static int flashcart_get_firmware_version(void) { return 217; }
 static bool sc64_low_supply(int version) { assert(version==217); return false; }
+static const char *path_last_get(path_t *p){return *p==99?"sc64menu.n64":*p==98?"image.jpg":"test.N64";}
+static path_t *path_clone(path_t *p){return p;}
+#include "direct_game.h"
 #include "startup.inc"
 int main(void) {
     menu_t m={0};
@@ -147,5 +157,30 @@ int main(void) {
     view_startup_init(&m);assert(m.next_mode==MENU_MODE_STARTUP);
     buttons[1].start=true;missing=false;
     view_startup_init(&m);assert(!m.settings.rom_boot_enabled && m.next_mode==MENU_MODE_STARTUP);
+    memset(buttons,0,sizeof(buttons));
+    m=(menu_t){.settings={.direct_game=1}};
+    view_startup_init(&m);assert(m.next_mode==MENU_MODE_GAMES_GRID);
+    path_t a=33,b=2,c=99,d=98;
+    m.bookkeeping.history_items[1]=(bookkeeping_item_t){&a,1};
+    view_startup_init(&m);assert(m.next_mode==MENU_MODE_ROM_BOOT && m.load.rom_path==&a);
+    m.settings.direct_game=2;
+    m.bookkeeping.favorite_items[1]=(bookkeeping_item_t){&c,1};
+    m.bookkeeping.favorite_items[2]=(bookkeeping_item_t){&d,1};
+    m.bookkeeping.favorite_items[3]=(bookkeeping_item_t){&b,2};
+    assert(direct_pick(&m.bookkeeping,2,43)==&a);
+    m.bookkeeping.favorite_items[5]=(bookkeeping_item_t){&b,1};
+    assert(direct_pick(&m.bookkeeping,2,43)==&b);
+    m.bookkeeping.favorite_items[6]=(bookkeeping_item_t){&a,1};
+    int hits=0;
+    for(unsigned n=0;n<100;n++) hits+=direct_pick(&m.bookkeeping,2,n)==&b;
+    assert(hits>20 && hits<80);
+    missing=true; assert(!direct_pick(&m.bookkeeping,2,331));missing=false;
+    sc64_igr_returned=true;
+    view_startup_init(&m); assert(m.next_mode==MENU_MODE_GAMES_GRID && m.settings.direct_game==2);
+    sc64_igr_returned=false;buttons[0].b=true;
+    view_startup_init(&m); assert(m.next_mode==MENU_MODE_GAMES_GRID && m.settings.direct_game==2);
+    buttons[0].b=false;buttons[2].start=true;
+    view_startup_init(&m); assert(m.next_mode==MENU_MODE_GAMES_GRID && !m.settings.direct_game);
+    puts("Direct start: last, random, exclusions, empty lists, missing files, IGR exit, B and START OK.");
     puts("Startup: first/return, off/custom/logo, ROM boot, START bypass, 4 ports x 17 inputs, 4500 waiting frames each, long holds, language, Z browse, START import and read protection OK.");
 }

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ss_font.h"
+#include "slot_request.h"
 #include "screen.inc"
 typedef volatile uint32_t vu32;
 typedef volatile uint16_t vu16;
@@ -21,12 +22,16 @@ static struct ov_screen screen;
 static uint32_t mem[640*480+2];
 static struct { uint32_t spare,slots[8],slots_n,shot_sectors,cur_slot,combo_save,card_flags; } hook_cfg;
 static uint32_t speed_sel,speed_div,slow_sound,vpak_in,vpak_ch,thumb_ready,thumb_buf[2400];
-static uint32_t states[256],locked,reads;
+static uint32_t states[256],locked,reads,fail_index;
+static unsigned count=8;
 static int borrowed_mode(void){return locked;}
-static void card_info(unsigned k,uint32_t *st,uint32_t *d,uint32_t *t){
-    assert(k<256); *st=states[k];
+static uint8_t test_switch;
+static volatile uint8_t *digital_switch(void){return &test_switch;}
+static unsigned card_info(unsigned k,uint32_t *st,uint32_t *d,uint32_t *t){
+    assert(k<count); *st=states[k];
     if(d)*d=k==3?0:0x00261222;
     if(t)*t=0x00162300 + k*0x100;
+    return 1;
 }
 static void vi_frz_service(void){}
 static unsigned cd_thumb_slot;
@@ -67,10 +72,13 @@ static int pio_read(uint32_t addr,uint32_t *w){
 #define SLX_CARD 0u
 #define ST_OK 0
 static uint32_t menu_opens,menu_saves,menu_loads,stash_len=1,st_suspend,st_slot,st_card,st_dma_ticks,st_view,sd_pending_slot,sd_state,pif_stick_x,pif_stick_y,step_prev;
-static unsigned count=8,exits,deletes,bound,fail_save;
+static unsigned exits,deletes,bound,fail_save;
 #define card_count() count
 #define crumb(...) ((void)0)
-#define slx_rd(i,st) (*(st)=states[(i)/12])
+static int slx_rd(unsigned i,uint32_t *st){
+    assert(i/12<count);
+    *st=states[i/12];return !fail_index;
+}
 #define frame_stash() ((void)0)
 #define pak_live_from_cfg() ((void)0)
 #define pak_live_change(x) ((void)(x))
@@ -80,15 +88,40 @@ static uint32_t c0_count(void){static uint32_t ticks;return ticks+=1000000u;}
 #define c0_set_compare(x) ((void)(x))
 #define slot_patch_clean_frame(b) ((void)(b))
 #define rom_write_set(x) ((void)0)
-#define card_bind(a,b,c) (bound=(a)+1u)
+#define card_bind(a,b,c) (assert((a)<count),bound=(a)+1u)
 #define card_delete(n) (deletes++,states[n]=0,1)
-#define state_do_save(cause,mi) ((void)(cause),(void)(mi),fail_save)
+#define state_do_save(cause,mi) save(cause,mi)
 #define menu_exit() (exits++,0)
-#define sd_write_card2(...) 1
-#define card_set(k,...) (states[k]=3)
+static unsigned mirror_failure;
+#define sd_write_card2(...) (!mirror_failure)
+static uint32_t st_pair;static unsigned tagged;
+static unsigned st_view_live;
+static struct stamp {unsigned flags;} header;
+static unsigned save(unsigned cause,unsigned mi){
+    (void)cause;(void)mi;tagged=st_pair;
+    struct stamp *h=&header;
+#include "stamp.inc"
+    assert((h->flags&1u) && (!!(h->flags&4u))==!!st_suspend);
+    if(tagged)assert(tagged==count && slot_pair_matches(h->flags,count));
+    else assert(!(h->flags&8u));
+    return fail_save;
+}
+#define card_set(k,...) (states[k]=3|(tagged?8u:0u))
 static const unsigned *in;static size_t remaining;
 static int pad_dma_poll(uint32_t *b){assert(remaining);--remaining;*b=*in++;return 1;}
+#define STATE_OP_EXIT 10u
+#define STATE_OP_SAVE 1u
+static uint32_t st_pending;
 #include "input.inc"
+static const char *feedback;
+static void feedback_show(const char *s){ feedback=s; }
+#include "feed.inc"
+#define state_done(result) do{assert((result)==fail_save);st_pair=0;}while(0)
+static void quick_save(unsigned slot) {
+    unsigned cause=0,mi=0;
+    st_card=slot;st_slot=1;feedback=NULL;
+#include "fast.inc"
+}
 
 static void init(unsigned w,unsigned vis,unsigned h,unsigned bpp) {
     memset(mem,0xBB,sizeof(mem));
@@ -125,7 +158,7 @@ static void dump(const char *name){
 }
 static void render(unsigned w,unsigned vis,unsigned h,unsigned bpp,unsigned lang){
     init(w,vis,h,bpp);
-    hook_cfg.combo_save=lang?0x0038:0x0830;hook_cfg.spare=lang|4;hook_cfg.shot_sectors=1;vpak_in=1;
+    hook_cfg.combo_save=lang?0x0034:0x0830;hook_cfg.spare=lang|4;hook_cfg.shot_sectors=1;vpak_in=1;
     ov_dim(&screen);ig_panel_t ui;ig_begin(&ui,&screen);
     unsigned vr=(ui.h-59)/12;if(vr>8)vr=8;
     assert(vr>=7);
@@ -139,15 +172,53 @@ static void render(unsigned w,unsigned vis,unsigned h,unsigned bpp,unsigned lang
     if(preview)dump("estados");
     for(unsigned c=1;c<=6;c++)ig_action(&ui,0,0,5,0,8,0,7,vr,c,states[0],&head,0);
     assert(reads==1);
-    for(unsigned g=0;g<7;g++){
-        ig_action(&ui,1,g,5,0,8,0,7,vr,0,states[0],&head,0);
-        if(preview&&g==6)dump("juego");
+    count=2;
+    ig_action(&ui,0,0,5,0,2,0,7,6,0,states[0],&head,0);
+    if(preview)dump("slots");
+    states[0]=0;
+    ig_action(&ui,0,0,5,1,2,0,7,6,0,0,&head,0);
+    if(preview)dump("inicial");
+    states[0]=3;
+    ig_action(&ui,0,0,5,2,2,0,7,6,0,0,&head,0);
+    if(preview)dump("inactivo");
+    assert(ui.gap==1);
+    ig_action(&ui,0,0,5,5,2,0,7,6,0,0,&head,0);
+    assert(ui.gap==SLX_NONE);
+    states[1]=11;
+    ig_action(&ui,0,0,5,1,2,0,7,6,0,11,&head,IG("Saved. +2 on restart if space allows.","Guardado. +2 al reiniciar si hay espacio."));
+    if(preview)dump("guardado");
+    ig_action(&ui,0,0,5,2,2,0,7,6,0,0,&head,0);
+    if(preview)dump("activar");
+    ig_action(&ui,0,0,5,2,2,0,7,6,7,0,&head,0);
+    if(preview)dump("ampliar");
+    assert(ui.gap==3);
+    states[1]=0;count=8;
+    for(unsigned g=0;g<8;g++){
+        ig_action(&ui,1,g,5,0,8,0,8,vr,0,states[0],&head,0);
+        if(preview&&g==7)dump("juego");
+        if(preview&&g==5)dump("velocidad");
     }
-    ig_action(&ui,1,5,5,0,8,0,7,vr,5,states[0],&head,0);
+    test_switch=1;
+    ig_action(&ui,1,3,4,0,8,0,5,vr,0,states[0],&head,0);
+    if(preview){
+        /* The two-slot modal draws across the separator. Its orange
+           warning must not survive between the controls and thumbnail. */
+        for(unsigned y=24;y<ui.h-39;y++)for(unsigned x=ui.w-97;x<ui.w-92;x++)
+            assert(mem[1+(ui.y+y)*screen.width+ui.x+x]==ui.colors[IG_BG]);
+        dump("cruceta");
+    }
+    test_switch=0;
+    ig_action(&ui,1,2,5,0,8,0,6,vr,5,states[0],&head,0);
     if(preview)dump("borrado");
+    ig_action(&ui,1,0,5,0,8,0,6,vr,2,states[0],&head,0);
+    if(preview)dump("salida");
+    ig_action(&ui,1,0,4,0,8,0,5,vr,0,states[0],&head,0);
+    if(preview)dump("opciones");
     ig_action(&ui,0,0,5,1,8,0,7,vr,0,0,&head,0);
+    count=256;
     ig_action(&ui,0,0,5,255,256,256-vr,7,vr,0,states[255],&head,0);
     ig_action(&ui,0,0,5,0,0,0,7,vr,0,0,&head,0);
+    count=8;
     assert(mem[0]==0xbbbbbbbb && mem[1+w*h*bpp/4]==0xbbbbbbbb);
     for(unsigned y=0;y<h;y++)for(unsigned x=vis*bpp;x<w*bpp;x++)
         assert(((unsigned char*)(mem+1))[y*w*bpp+x]==0xbb);
@@ -174,15 +245,88 @@ int main(void){
     assert(!RUN(0,Z,A,B)&&menu_saves==1&&bound==1);
     assert(!RUN(0,D,Z,B)&&menu_saves==2&&bound==2);
     assert(RUN(0,R,U,A)==3);
-    assert(!RUN(0,L,U,0,U,A,B,0,B)&&!deletes);
-    assert(!RUN(0,L,U,0,U,A,0,A,B)&&deletes==1&&!states[0]);
-    assert(!RUN(0,R,A,START)&&speed_sel==1);
+    assert(!RUN(0,L,D,0,D,A,B,0,B)&&!deletes);
+    assert(!RUN(0,L,D,0,D,A,0,A,B)&&deletes==1&&!states[0]);
+    /* Both layouts open at EXIT. Re-entering Options resets the cursor,
+       including after a cancelled delete or toggling the D-pad. */
+    for(unsigned pak=0;pak<=4;pak+=4)for(locked=0;locked<=1;locked++){
+        hook_cfg.spare=ES|pak;
+        assert(!RUN(0,R,A,B,0,B)&&!exits&&!speed_sel);
+        assert(!RUN(0,L,D,0,D,0,D,A,B)&&test_switch);
+        assert(!RUN(0,R,D,0,D,0,D,0x0100,B)&&!test_switch);
+        assert(!RUN(0,R,D,L,R,A,B,0,B)&&!exits);
+        assert(RUN(0,L,U,A)==3);
+    }
+    locked=0;hook_cfg.spare=ES|0x04000000u;
+    assert(!RUN(0,R,U,0,U,0,U,A,START)&&speed_sel==1);
+    assert(!RUN(0,R,U,0,U,A,START)&&slow_sound==1);
+    hook_cfg.spare=ES;
+    puts("Options: Exit first, Save and exit, Delete, D-pad on/off, optional Pak, conditional speed and sound, free camera OK.");
     locked=1;
     assert(!RUN(0,D,0,D,A,B,0,B)&&!bound);
     assert(!RUN(0,R,A,B,0,B)&&!exits);
     assert(!RUN(0,R,A,0,A,B)&&exits==1);
     assert(!RUN(0,R,D,A,0,A,B)&&exits==2&&menu_saves==3&&!st_suspend);
     assert(RUN(0,L,U,A)==3);
+    st_pending=STATE_OP_EXIT;
+    assert(!RUN(0x3004,0x3004,START,0,B,0,B)&&exits==2);
+    assert(!RUN(0x3004,0,A|B,0,B)&&exits==2);
+    assert(!RUN(0x3004,0,B,0,B)&&exits==2);
+    assert(!RUN(0x3004,0,START,0,B)&&exits==3);
+    assert(!RUN(0x3004,0,A,0,B)&&exits==4);
+    st_pending=0;
+    count=2;states[0]=1;states[1]=0;
+    assert(slot_rows(0)==0 && slot_rows(1)==1 && slot_rows(2)==6 && slot_rows(4)==6 && slot_rows(6)==8);
+    for(unsigned n=2;n<=254;++n) {
+        assert(slot_rows(n)<=256 && slot_rows(n)>=n+2 && !((slot_rows(n)-n)&1));
+        for(unsigned j=0;j<n;++j) {
+            count=n;memset(states,1,n*sizeof(states[0]));states[j]=0;
+            assert(pair_offer(n,j));
+            assert(card_gap(n,SLX_NONE)==j);
+            states[(j+1)%n]=0;
+            assert(!pair_offer(n,j));
+        }
+    }
+    memset(states,0,sizeof(states));count=2;states[0]=1;
+    assert(slot_rows(254)==256 && slot_rows(255)==255 && slot_rows(256)==256);
+    assert(pair_offer(count,1) && !pair_offer(count,0));
+    unsigned before_menu=menu_opens;
+    fail_save=1;quick_save(1);assert(!states[1] && !st_pair && !strcmp(feedback,"SAVE FAILED"));
+    fail_save=0;quick_save(1);assert(states[1]==11 && !st_pair && strstr(feedback,"+2"));
+    states[1]=0;mirror_failure=1;quick_save(1);assert(!strcmp(feedback,"CHECK SD"));
+    states[0]=states[1]=mirror_failure=0;quick_save(0);assert(states[0]==3 && !strstr(feedback,"+2"));
+    assert(before_menu==menu_opens && !st_pair);
+    puts("Quick save: ordinary, automatic last, exact header, save and SD mirror failures OK.");
+    fail_index=1;assert(!pair_offer(count,1));fail_index=0;
+    hook_cfg.card_flags=2;assert(!pair_offer(count,1));hook_cfg.card_flags=0;
+    unsigned loads0=menu_loads,saves0=menu_saves,del0=deletes;
+    assert(!RUN(0,D,0,D,Z,CR,B) && !bound);
+    assert(!RUN(0,D,0,D,Z|A,CR,B) && !bound);
+    assert(!RUN(0,U,A,Z,B) && !bound);
+    assert(!RUN(0,D,0,D,R,D,A,0,A,B) && !bound);
+    assert(!RUN(0,D,0,D,R,D,0,D,A,B) && deletes==del0);
+    assert(!RUN(0,CD,Z,CR,A,B) && !bound);
+    assert(menu_saves==saves0 && menu_loads==loads0 && !states[1]);
+    assert(!RUN(0,D,0,D,A,Z,B) && states[1]==11 && tagged==2 && !st_pair && bound==2);
+    assert(!RUN(0,D,Z,A,B) && states[1]==11 && tagged==2);
+    assert(!RUN(0,D,0,D,A,0,B,0,B) && exits==4 && !bound);
+    assert(!RUN(0,D,0,D,A,0,A,B,0,B) && exits==4 && !bound);
+    assert(!RUN(0,D,0,D,A,0,A,0,A,B) && exits==5 && !bound);
+    states[1]=0;
+    assert(!RUN(0,D,R,D,A,0,B,0,B) && !states[1] && !st_suspend && exits==5);
+    assert(!RUN(0,D,R,D,A,0,A,B) && states[1]==11 && !st_suspend && exits==6);
+    fail_save=1;states[1]=0;
+    assert(!RUN(0,D,Z,B) && !st_pair && !states[1]);
+    fail_save=0;mirror_failure=1;
+    assert(!RUN(0,D,R,D,A,0,A,B) && exits==6 && !st_suspend && !st_pair);
+    states[1]=0;mirror_failure=0;count=4;states[2]=states[3]=3;
+    assert(!RUN(0,D,Z,B) && states[1]==11 && tagged==4);
+    count=6;states[4]=states[5]=0;
+    assert(!RUN(0,CD,A,Z,B) && bound==5 && !tagged);
+    assert(!RUN(0,CD,A,Z,B) && bound==6 && tagged==6);
+    count=256;states[1]=0;
+    assert(!pair_offer(count,1) && !pair_offer(255,1) && !pair_offer(1,0));
+    puts("IGR: 6 rows, jump to free, inactive guards, paired restart, exit confirmation, suspend, failure, upper bound OK.");
     count=0;assert(!RUN(0,Z,A,R,D,A,B)&&!bound);
     assert(RUN(0,R,U,A)==3);
     printf("IGR path %s. ",SC64SS_CARD_DIRECT?"card-direct":"regular");

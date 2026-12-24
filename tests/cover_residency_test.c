@@ -95,11 +95,12 @@ typedef struct {
     uint32_t art_last_visible;
     bool info_loaded;
     int retry_frames;
+    bool art_attempted;
     char game_code[5];
     int art_status;
 } entry_t;
 static int grid_tab;
-static bool ss_active, lib_scan_working, fav_meta_dirty, boxart_cache_attempted[COUNT];
+static bool ss_active, lib_scan_working, fav_meta_dirty;
 static bool grid_more_active, show_history, show_metadata, fav_working, show_inspect;
 static bool show_confirm_remove, show_confirm_sort, show_confirm_clear, show_confirm_autosort;
 static bool move_mode, splash_active;
@@ -143,7 +144,7 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
         assert(up<=depth || down<=depth);
     }
     ++reads;
-    boxart_cache_attempted[i] = true;
+    fav_entry_cache[i].art_attempted = true;
     if (defer_test && optional && gi % 3 == 0) {
         fav_entry_cache[i].art_status = COVER_DEFER;
         return;
@@ -182,7 +183,6 @@ static void clear(void) {
         boxart_cache[i] = NULL;
     }
     assert(!used);
-    memset(boxart_cache_attempted,0,sizeof(boxart_cache_attempted));
     memset(fav_entry_cache,0,sizeof(fav_entry_cache));
     ui_components_boxart_forget_focus();
     art_window.valid = false;
@@ -236,6 +236,13 @@ static void run(int frames) {
 }
 static int settled_frames;
 static void assert_idle(void) {
+    if(boxart_cache[fav_indices[sel_fav]]) {
+        unsigned passes=art_passes;
+        show_inspect=true;
+        run(60);
+        show_inspect=false;
+        assert(art_passes==passes);
+    }
     int old_reads = reads+info_reads, old_waits = waits, old_evictions = evictions, old_probes=probes;
     for (int k=0; k<120; ++k) {
         grid_more_active = k >= 60;

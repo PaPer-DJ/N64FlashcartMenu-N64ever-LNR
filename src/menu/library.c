@@ -42,6 +42,7 @@ void library_free_items (library_t *lib) {
         lib->items = NULL;
     }
     lib->count   = 0;
+    lib->partial = LIB_SCAN_COMPLETE;
     lib->scanned = false;
 }
 
@@ -156,6 +157,7 @@ bool library_add (const char *name, path_t *folder) {
     if (!lib->path) return false;
     lib->items   = NULL;
     lib->count   = 0;
+    lib->partial = LIB_SCAN_COMPLETE;
     lib->scanned = false;
     libraries_count++;
 
@@ -237,9 +239,10 @@ static void cancel_scan(library_t *lib) {
 }
 
 static bool push_dir(path_t *folder) {
-    if (!folder) return false;
+    if (!folder) { scan.owner->partial=LIB_SCAN_MEMORY; return false; }
     scan_dir_t *node=calloc(1,sizeof(*node));
     if (!node || f_opendir(&node->dir,strip_fs_prefix(path_get(folder)))!=FR_OK) {
+        scan.owner->partial=node?LIB_SCAN_IO:LIB_SCAN_MEMORY;
         path_free(folder);
         free(node);
         return false;
@@ -269,17 +272,21 @@ bool library_scan_step(library_t *lib) {
     if (scan.owner!=lib) {
         if (scan.owner) library_free_items(scan.owner);
         scan.owner=lib;
+        lib->partial=LIB_SCAN_COMPLETE;
         /* Leave space for the UI, SD and the audio mixer even if
            importing all 1024 paths on a 4 MiB machine is impossible. */
         scan.reserve=malloc(64*1024);
-        if (!scan.reserve || !push_dir(path_try_compact(path_get(lib->path)))) goto done;
+        if (!scan.reserve) { lib->partial=LIB_SCAN_MEMORY; goto done; }
+        if (!push_dir(path_try_compact(path_get(lib->path)))) goto done;
     }
     unsigned start=(unsigned)get_ticks_ms();
     for (unsigned i=0;scan.top && i<64;++i) {
         if ((i&7)==0) sound_checkpoint();
         if (i && (unsigned)get_ticks_ms()-start>=4u) break;
         FILINFO info;
-        if (f_readdir(&scan.top->dir,&info)!=FR_OK || !info.fname[0]) {
+        bool read_ok=f_readdir(&scan.top->dir,&info)==FR_OK;
+        if (!read_ok || !info.fname[0]) {
+            if(!read_ok) lib->partial=LIB_SCAN_IO;
             pop_dir();
             continue;
         }
@@ -288,10 +295,19 @@ bool library_scan_step(library_t *lib) {
         bool disk=!folder && file_has_extensions(info.fname,disk_extensions);
         if (!folder && !disk && !file_has_extensions(info.fname,n64_rom_extensions)) continue;
         path_t *p=path_try_child(scan.top->folder,info.fname);
-        if (!p) goto done;
+        if (!p) { lib->partial=LIB_SCAN_MEMORY; goto done; }
         if (path_is_hidden(p)) { path_free(p); continue; }
-        if (folder) { push_dir(p); continue; }
-        if (!store_entry(lib,p,disk) || lib->count==LIBRARY_ITEMS_MAX) goto done;
+        if (folder) {
+            if(!push_dir(p) && lib->partial==LIB_SCAN_MEMORY) goto done;
+            continue;
+        }
+        /* Exactly 1024 is a complete gallery until another visible ROM exists. */
+        if(lib->count==LIBRARY_ITEMS_MAX) {
+            path_free(p);
+            lib->partial=LIB_SCAN_LIMIT;
+            goto done;
+        }
+        if(!store_entry(lib,p,disk)) { lib->partial=LIB_SCAN_MEMORY; goto done; }
     }
     if (scan.top) return false;
 done:

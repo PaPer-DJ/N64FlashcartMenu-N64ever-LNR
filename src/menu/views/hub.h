@@ -8,7 +8,7 @@
 typedef enum {
     H_GAME, H_COLLECTION, H_SETTINGS, H_LANG, H_ART, H_LOCAL, H_LAYOUT,
     H_AUDIO, H_START, H_FILES, H_SYSTEM, H_HW, H_MAINT, H_SORT, H_OPTIONS,
-    H_MANAGE, H_TOOLS, H_DISPLAY, H_CRT, H_VIDEO, H_PROFILES, H_QUICK, H_BACKUP, H_COUNT
+    H_MANAGE, H_TOOLS, H_DISPLAY, H_CRT, H_VIDEO, H_PROFILES, H_QUICK, H_BACKUP, H_FOLDER, H_COUNT
 } hub_page_t;
 typedef enum {
     HC_NONE, HC_CLOSE, HC_PLAY, HC_INSPECT, HC_FAV, HC_ROM, HC_META,
@@ -19,7 +19,7 @@ typedef enum {
 } hub_cmd_t;
 typedef struct {
     uint8_t page, row[H_COUNT], confirm, browser_index, choice;
-    bool from_sd, fav, music_dirty, disk, empty_library, missing_folder, direct_files, emulator;
+    bool from_sd, fav, music_dirty, music_failed, disk, empty_library, missing_folder, direct_files, emulator;
     int16_t sharp_profile;
     int8_t sharpness;
     int8_t art[3], region;

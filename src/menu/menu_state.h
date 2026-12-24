@@ -19,6 +19,7 @@
 #include "rom_info.h"
 #include "settings.h"
 #include "bookkeeping.h"
+#include "resume.h"
 
 
 /** @brief Menu mode enumeration */
@@ -169,6 +170,7 @@ typedef struct {
          *  overwrites this with a stale browser path (pinning a folder requires having visited the
          *  browser at least once, so entry is essentially always non-NULL by launch time). */
         path_t *library_rom_path;
+        resume_request_t resume;
     } load;
 
     struct {
@@ -176,6 +178,7 @@ typedef struct {
         bool disk_file;
         bool emulator_file;
         bool extract_file;
+        resume_request_t resume;
         bool launch_rom;    /**< Boot the selected ROM immediately, skipping the detail view */
     } load_pending;
 } menu_t;

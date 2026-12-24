@@ -7,7 +7,7 @@ enum { KEY_D = 24, KEY_GAP = 4, KEY_COUNT = 5, KEY_MIN_SPACE = 8 };
 typedef struct {
     const char *label;
     int16_t x, width, left, key_dx, key_dy;
-    bool clipped;
+    bool clipped,save_icon;
 } key_hint_t;
 typedef struct {
     key_hint_t hints[KEY_COUNT];
@@ -52,6 +52,8 @@ static void key_bar_layout(key_bar_t *bar, const char *const *labels, unsigned r
         p = rdpq_paragraph_builder_end();
         h->left = (int)p->bbox.x0;
         h->width = (int)(p->bbox.x1 - p->bbox.x0) + 1;
+        h->save_icon=label[0]=='C' && strstr(text,"Saves")!=NULL;
+        if(h->save_icon) h->width+=20;
         h->clipped = false;
         total += h->width;
     }

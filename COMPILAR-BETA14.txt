@@ -1,0 +1,35 @@
+N64ever-LNR v2.0.0-beta.14 · FULL para SummerCart64 · 24 de diciembre de 2026
+
+Usa el paquete N64ever-LNR-v2.0.0-beta.14-source.tar.gz de esta publicación.
+Contiene el código y los recursos de compilación, incluidos los submódulos,
+el conjunto DragonFS y libdragon 5cb976a con la corrección de RSPQ #952.
+El archivo automático de GitHub no incorpora todos los recursos.
+
+En Linux x86-64, con Bash, GCC, G++, Make, Git, Python 3, dpkg-deb y las
+dependencias de compilación de libdragon, descarga el SDK de referencia.
+
+https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb
+
+Comprueba su SHA-256. El compilador de la distribución continua puede cambiar.
+fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d
+
+Desde la raíz del código descomprimido y con el SDK en ../sdk.deb, ejecuta
+en un entorno limpio con /tmp/lnr-200b3 y /tmp/lnr-200b3-sdk libres.
+
+  export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+  export UBSAN_OPTIONS=halt_on_error=1
+  bash tests/reproduce_200b14.sh ../sdk.deb
+  bash tests/run_igr.sh
+  bash tests/run_paths14.sh
+  bash tests/run_card8.sh
+  bash tests/run_resume9.sh
+  bash tests/run_storage10.sh
+  bash tests/run_exit8.sh
+
+La compilación incluye el ensayo de la cruceta en el código MIPS y C.
+Los ensayos del sistema de archivos utilizan volúmenes de prueba en RAM.
+Resultado esperado en /tmp/lnr-200b3/srcbase/output/sc64menu.n64
+60da122ceb8ce777c3fca4c2d92c61f0b104862566941d01a698ed018d659c48
+
+Para instalar, lee LEEME.txt. El código procede de la base v1.5.2 y la serie
+2.0. Consulta LICENSE.md y Licenses/CREDITOS.txt para la atribución.

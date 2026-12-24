@@ -84,7 +84,7 @@ void rtc_ui_component_editdatetime_draw ( struct tm t, rtc_field_t selected_fiel
        control hints, sized snugly to the content (no full-screen takeover). */
     const int n = 7, col_w = 60, pad = 22, line_h = 20, gap = 12;
     int box_w = n * col_w + pad * 2;
-    int box_h = pad + line_h * 2 /* header + value */ + gap + line_h * 2 /* 2 hint lines */ + pad;
+    int box_h = pad + line_h * 2 /* header + value */ + gap + line_h /* command hints are in the footer */ + pad;
 
     ui_components_dialog_draw(box_w, box_h);
 
@@ -111,7 +111,6 @@ void rtc_ui_component_editdatetime_draw ( struct tm t, rtc_field_t selected_fiel
     int hint_y = vy + line_h + gap;
     rdpq_textparms_t hp = { .width = box_w - pad * 2, .align = ALIGN_CENTER, .wrap = WRAP_NONE };
     rdpq_text_print(&hp, FNT_DEFAULT, fx0, hint_y,          UI("Up/Down: Adjust   Left/Right: Field", "Arriba/abajo: ajustar   Izq./der.: campo"));
-    rdpq_text_print(&hp, FNT_DEFAULT, fx0, hint_y + line_h, UI("Z: Save   B: Back", "Z: Guardar   B: Volver"));
 }
 
 static void process (menu_t *menu) {
@@ -166,42 +165,14 @@ static void draw (menu_t *menu, surface_t *d) {
     /* Both states are popups over the grid backdrop — no full-screen takeover. */
     view_games_grid_draw_background(menu, d);
 
-    if (!is_editing_mode) {
-        /* Compact popup instead of a full-screen panel. */
-        if (menu->current_time >= 0) {
-            ui_components_messagebox_draw(
-                UI(
-                   "Real Time Clock\n"
-                "\n"
-                "Current: %s"
-                "\n"
-                "A: Adjust    B: Back",
-                   "Reloj en tiempo real\n"
-                "\n"
-                "Ahora: %s"
-                "\n"
-                "A: Ajustar    B: Volver"),
-                ctime(&menu->current_time)
-            );
-        } else {
-            ui_components_messagebox_draw(
-                UI(
-                   "Real Time Clock\n"
-                "\n"
-                "This cart has no real time clock.\n"
-                "\n"
-                "B: Back",
-                   "Reloj en tiempo real\n"
-                "\n"
-                "Este cartucho no tiene reloj.\n"
-                "\n"
-                "B: Volver")
-            );
-        }
-    } else {
-        /* Editing: a single self-framed popup (fields + hints inside one box). */
-        rtc_ui_component_editdatetime_draw(rtc_tm, editing_field_type);
-    }
+    if(!is_editing_mode) {
+        if(menu->current_time>=0)
+            ui_components_messagebox_draw(UI("Real time clock\n\n%s","Reloj en tiempo real\n\n%s"),ctime(&menu->current_time));
+        else ui_components_messagebox_draw(UI("No real time clock.","Este cartucho no tiene reloj."));
+    } else rtc_ui_component_editdatetime_draw(rtc_tm,editing_field_type);
+    ui_components_actions_bar_buttons_draw(!is_editing_mode && menu->current_time>=0?
+        UI("A: Adjust","A: Ajustar"):NULL,is_editing_mode?UI("B: Cancel","B: Cancelar"):UI("B: Back","B: Volver"),
+        NULL,NULL,is_editing_mode?UI("Z: Save","Z: Guardar"):NULL);
 
     rdpq_detach_show();
 }

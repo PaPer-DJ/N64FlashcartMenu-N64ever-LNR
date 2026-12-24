@@ -1,0 +1,82 @@
+name: Publicar N64ever-LNR v2.0.0-beta.14 para SummerCart64
+on:
+  push:
+    branches: ['beta/v2.0.0-beta.14']
+permissions:
+  contents: read
+concurrency:
+  group: release-lnrbeta200b14
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'PaPer-DJ/N64FlashcartMenu-N64ever-LNR' && github.ref == 'refs/heads/beta/v2.0.0-beta.14'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the tested ROM and assemble the distribution and matching source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/base"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download"
+          curl -fsSL --retry 3 "$base/v1.5.2/N64ever-LNR-v1.5.2-source.tar.gz" -o "$RUNNER_TEMP/base/base.tar.gz"
+          curl -fsSL --retry 3 "$base/v2.0.0-beta.7/N64ever-LNR-v2.0.0-beta.7-FULL-SC64.zip" -o "$RUNNER_TEMP/base/public7.zip"
+          python3 .github/scripts/package-200b14.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/ready"
+          cd "$RUNNER_TEMP/ready/source"
+          export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+          bash tests/run_igr.sh
+          bash tests/run_digital14.sh
+          bash tests/run_paths14.sh
+          bash tests/run_card8.sh
+          bash tests/run_resume9.sh
+          bash tests/run_exit8.sh
+          bash tests/run_storage10.sh
+          bash tests/run_session_200b3.sh
+          cd ..
+          sha256sum -c SHA256SUMS.txt
+          mkdir "$RUNNER_TEMP/files"
+          cp *.zip *.tar.gz LEEME.txt PRUEBAS.txt SHA256SUMS.txt "$RUNNER_TEMP/files/"
+          cp "$GITHUB_WORKSPACE/RELEASE-NOTES.md" "$RUNNER_TEMP/files/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-b14
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-b14
+          path: checked
+      - name: Publish only the tested beta.14 as a pre-release and verify every file
+        working-directory: checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag=v2.0.0-beta.14
+          menu="N64ever-LNR-$tag-FULL-SC64.zip"
+          sha256sum -c SHA256SUMS.txt
+          test "$(unzip -p "$menu" sc64menu.n64 | sha256sum | cut -d' ' -f1)" = 60da122ceb8ce777c3fca4c2d92c61f0b104862566941d01a698ed018d659c48
+          test "$(gh api "repos/$repo/git/ref/heads/beta/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = v1.5.2
+          gh api "repos/$repo/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
+          gh release create "$tag" *.zip *.tar.gz LEEME.txt PRUEBAS.txt SHA256SUMS.txt -R "$repo" --target "$GITHUB_SHA" --prerelease --latest=false --title "N64ever-LNR $tag · Cruceta digital, Saves y menú IGR" --notes-file RELEASE-NOTES.md
+          gh api "repos/$repo/releases/tags/$tag" > "$RUNNER_TEMP/release.json"
+          jq -e '.prerelease and (.draft|not) and (.assets | length == 5)' "$RUNNER_TEMP/release.json"
+          for file in *.zip *.tar.gz LEEME.txt PRUEBAS.txt SHA256SUMS.txt; do
+            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg file "$file" --arg digest "$expected" 'any(.assets[]; .name==$file and .digest==$digest and .state=="uploaded")' "$RUNNER_TEMP/release.json"
+          done
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = v1.5.2

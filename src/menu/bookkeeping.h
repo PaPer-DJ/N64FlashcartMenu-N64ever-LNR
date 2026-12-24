@@ -23,8 +23,9 @@ typedef enum {
 typedef struct {
     path_t *primary_path; /**< Primary path */
     path_t *secondary_path; /**< Optional linked path, NULL if absent */
-    int  presents_as;       /**< Per-game region override (rom_presents_as_t value; favorites).
+    short presents_as;       /**< Per-game region override (rom_presents_as_t value; favorites).
                                  Stored here so the grid reflects it without reading config. */
+    unsigned short save_mark; /**< RAM-only reference to the current session’s save index. */
     unsigned char bookkeeping_type; /**< Validated BOOKKEEPING_TYPE_* stored in one byte */
     char game_code[5];      /**< Cached 4-char ROM code (favorites; "" = unknown). Lets the
                                  grid skip the ROM header read on boot. */

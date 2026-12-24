@@ -145,6 +145,9 @@ char *flashcart_convert_error_message (flashcart_err_t err) {
  * @param storage_prefix Pointer to the storage prefix.
  * @return flashcart_err_t Error code.
  */
+/* Set by the IGR hook just before returning control to the cart. Read once,
+   before menu file traffic can re-use the SC64 transfer buffer. */
+bool sc64_igr_returned;
 flashcart_err_t flashcart_init (const char **storage_prefix) {
     flashcart_err_t err;
 
@@ -178,6 +181,8 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
             break;
 
         case CART_SC:   // SummerCart64
+            sc64_igr_returned=io_read(0x1FFE1EF8u)==0x45584954u;
+            if(sc64_igr_returned) io_write(0x1FFE1EF8u,0);
             flashcart = sc64_get_flashcart();
             break;
 

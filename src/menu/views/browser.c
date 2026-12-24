@@ -514,6 +514,11 @@ static void toggle_pin_folder(menu_t *menu, void *arg) {
     update_pin_label(menu);
 }
 
+/* Keep infrequent SD operations small on a 4 MiB console. */
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static void show_properties (menu_t *menu, void *arg) {
     if (!menu->browser.entry) return;   /* empty folder: no entry to inspect */
     reopen_pending = true;
@@ -536,6 +541,7 @@ static void delete_entry (menu_t *menu, void *arg) {
     }
 
     path_free(path);
+    view_grid_files_changed(menu);
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
@@ -560,21 +566,42 @@ static void set_default_directory (menu_t *menu, void *arg) {
 static void set_rom_boot (menu_t *menu, void *arg) {
     (void)arg;
     if (!menu->browser.entry || menu->browser.entry->type != ENTRY_TYPE_ROM) return;
-    free(menu->settings.rom_boot_path);
-    menu->settings.rom_boot_path = strdup(strip_fs_prefix(path_get(menu->browser.directory)));
-    free(menu->settings.rom_boot_filename);
-    menu->settings.rom_boot_filename = strdup(menu->browser.entry->name);
-    menu->settings.rom_boot_enabled = true;
-    settings_save(&menu->settings);
-    sound_play_effect(SFX_SETTING);
+    settings_t *s=&menu->settings;
+    char *dir=strdup(strip_fs_prefix(path_get(menu->browser.directory)));
+    char *name=strdup(menu->browser.entry->name);
+    if(!dir || !name) {
+        free(dir); free(name);
+        hub_literal(sd_hub.error,sizeof(sd_hub.error),UI("Not enough memory","Falta memoria"));
+        return;
+    }
+    char *old_path=s->rom_boot_path,*old_name=s->rom_boot_filename;
+    bool fixed=s->rom_boot_enabled;
+    int direct=s->direct_game;
+    s->rom_boot_path=dir; s->rom_boot_filename=name;
+    s->rom_boot_enabled=true; s->direct_game=0;
+    settings_save(s);
+    if(settings_write_failed()) {
+        free(dir); free(name);
+        s->rom_boot_path=old_path; s->rom_boot_filename=old_name;
+        s->rom_boot_enabled=fixed; s->direct_game=direct;
+        hub_literal(sd_hub.error,sizeof(sd_hub.error),UI("Could not save setting.","No se pudo guardar el ajuste."));
+        return;
+    }
+    free(old_path); free(old_name);
 }
 
 /* Toggle ROM boot on/off, keeping whichever ROM was chosen. */
 static void toggle_rom_boot (menu_t *menu, void *arg) {
     (void)arg;
+    int direct=menu->settings.direct_game;
     menu->settings.rom_boot_enabled = !menu->settings.rom_boot_enabled;
+    if(menu->settings.rom_boot_enabled) menu->settings.direct_game=0;
     settings_save(&menu->settings);
-    sound_play_effect(SFX_SETTING);
+    if(settings_write_failed()) {
+        menu->settings.rom_boot_enabled=!menu->settings.rom_boot_enabled;
+        menu->settings.direct_game=direct;
+        hub_literal(sd_hub.error,sizeof(sd_hub.error),UI("Could not save setting.","No se pudo guardar el ajuste."));
+    }
 }
 
 /* Cycle the ROM-boot countdown length: 1,2,3,4,5,10,15 seconds. */
@@ -586,7 +613,10 @@ static void cycle_rom_boot_countdown (menu_t *menu, void *arg) {
     for (int i = 0; i < n; i++) if (opts[i] == menu->settings.rom_boot_countdown_sec) { idx = i; break; }
     menu->settings.rom_boot_countdown_sec = opts[(idx + 1) % n];
     settings_save(&menu->settings);
-    sound_play_effect(SFX_SETTING);
+    if(settings_write_failed()) {
+        menu->settings.rom_boot_countdown_sec=opts[idx];
+        hub_literal(sd_hub.error,sizeof(sd_hub.error),UI("Could not save setting.","No se pudo guardar el ajuste."));
+    }
 }
 
 /* ===================== On-screen keyboard (Rename / Create folder) =====================
@@ -684,6 +714,7 @@ static void kb_commit (menu_t *menu) {
         if (menu->browser.entry && !exists) {
             path_t *src = path_clone_push(menu->browser.directory, menu->browser.entry->name);
             ok = (f_rename(strip_fs_prefix(path_get(src)), strip_fs_prefix(path_get(dst))) == FR_OK);
+            if(ok)view_grid_files_changed(menu);
             path_free(src);
         }
     } else {                                           /* create folder */
@@ -957,8 +988,8 @@ static void update_dynamic_labels(menu_t *menu) {
     hub_literal(fm_paste_label,sizeof(fm_paste_label),fop_pending ? fop_name : "");
 
     snprintf(fm_rb_set_label, sizeof(fm_rb_set_label), "%s",
-             (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? UI("Set ROM boot", "Fijar ROM de inicio") : "");
-    snprintf(fm_rb_toggle_label, sizeof(fm_rb_toggle_label), UI("ROM boot: %s", "ROM de inicio: %s"),
+             (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_ROM) ? UI("Set fixed game", "Fijar juego de inicio") : "");
+    snprintf(fm_rb_toggle_label, sizeof(fm_rb_toggle_label), UI("Fixed game: %s", "Juego fijo: %s"),
              menu->settings.rom_boot_enabled ? UI("Enabled", "Sí") : UI("Disabled", "No"));
     snprintf(fm_rb_countdown_label, sizeof(fm_rb_countdown_label), UI("ROM boot countdown: %ds", "Espera de inicio: %d s"),
              menu->settings.rom_boot_countdown_sec);
@@ -1025,6 +1056,7 @@ static void file_op_paste(menu_t *menu, void *arg) {
                         strip_fs_prefix(path_get(dest))) == FR_OK);
     path_free(dest);
     if (!ok) { menu_show_error(menu, UI("Move failed.", "No se pudo mover.")); return; }
+    view_grid_files_changed(menu);
     path_free(fop_src); fop_src = NULL;             /* one paste per Copy/Move; re-Copy to paste again */
     fop_pending = 0;
     if (reload_directory(menu)) { menu->browser.valid = false; }
@@ -1065,6 +1097,7 @@ static void file_copy_step(menu_t *menu) {
     if (ferror(fcopy_in)) { fcopy_cleanup(false); menu_show_error(menu, UI("Copy failed (read).", "Error al leer el original.")); return; }
     if (feof(fcopy_in) || fcopy_done >= fcopy_total) {
         fcopy_cleanup(true);                        /* keep the finished copy */
+        view_grid_files_changed(menu);
         if (reload_directory(menu)) { menu->browser.valid = false; }
         sound_play_effect(SFX_ENTER);
     }
@@ -1395,6 +1428,9 @@ static void fcopy_popup_draw(void) {
    further up. Tests the raw buffer string (independent of path->root and
    path_is_root, which were unreliable here): after stripping the "xx:/" storage
    prefix only a leading "/" (or nothing) remains at the top level. */
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC pop_options
+#endif
 static bool browser_at_root(menu_t *menu) {
     char *rest = strip_fs_prefix(path_get(menu->browser.directory));
     while (rest && (*rest == '/')) {
@@ -1738,6 +1774,11 @@ static void draw_file_popup(menu_t *menu) {
         ui_components_actions_bar_buttons_draw(n?UI("A: Open","A: Abrir"):NULL,UI("B: Back","B: Volver"),UI("S: Grid","S: Galería"),n?UI("C: ▲▼ Page ◀▶ A/Z","C: ▲▼ Pág. ◀▶ A/Z"):NULL,UI("Z: Menu","Z: Menú"));
     }
 }
+/* Keep infrequent SD operations small on a 4 MiB console. */
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 /* Build the SD tab from the current entry. Nothing points into a previous
  * listing when a directory is reloaded or a sub-view returns. */
 typedef void (*sd_fn_t)(menu_t *,void *);
@@ -1757,6 +1798,7 @@ static void sd_folder(menu_t *menu,void *arg) {
     } else popup_scroll=0;
 }
 static void sd_manage(menu_t *menu,void *arg) { (void)menu;(void)arg;sd_hub.page=H_MANAGE; }
+static void sd_folder_tools(menu_t *menu,void *arg) { (void)menu;(void)arg;sd_hub.page=H_FOLDER; }
 static void sd_tools(menu_t *menu,void *arg) { (void)menu;(void)arg;sd_hub.page=H_TOOLS; }
 static void sd_actions(menu_t *m,sd_actions_t *a) {
     entry_t *e=m->browser.entry;
@@ -1772,6 +1814,10 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
     if(m->browser.folder_missing) {
         sd_add(a,UI("Rename tab","Renombrar pestaña"),sd_hub.library,HC_RENAME_TAB,true,NULL);
         DO(UI("Unpin folder","Desfijar carpeta"),sd_hub.library,unpin_active_tab);
+        return;
+    }
+    if(sd_hub.page==H_SYSTEM) {
+        if(rom) sd_add(a,SX_LABEL,SX_HINT,HC_SESSION,true,NULL);
         return;
     }
     if(sd_hub.page==H_MANAGE || (sd_hub.page==H_GAME && sd_hub.direct_files)) {
@@ -1792,7 +1838,6 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
     } else if(sd_hub.page==H_TOOLS) {
         DO(m->settings.show_file_size?UI("Hide file sizes","Ocultar tamaños"):UI("Show file sizes","Mostrar tamaños"),NULL,toggle_file_size);
         DO(UI("Start in this folder","Usar como carpeta inicial"),fm_dir_label,set_default_directory);
-        if(rom) DO(fm_rb_set_label,sd_hub.title,set_rom_boot);
         if(m->settings.rom_boot_filename && *m->settings.rom_boot_filename) {
             DO(fm_rb_toggle_label,NULL,toggle_rom_boot);
             if(m->settings.rom_boot_enabled) DO(fm_rb_countdown_label,NULL,cycle_rom_boot_countdown);
@@ -1808,28 +1853,34 @@ static void sd_actions(menu_t *m,sd_actions_t *a) {
                 NEXT(UI("Game settings","Ajustes del juego"),sd_hub.title,open_game_settings);
             }
         } else if(dir && e) DO(UI("Open folder","Abrir carpeta"),sd_hub.title,sd_folder);
-        if(!arc && (game || dir)) {
-            if(dir && can_pin_directory && (!target_folder_slot || target_folder_slot!=m->browser.folder_slot)) {
-                if(target_folder_slot)
-                    DO(UI("Unpin folder","Desfijar carpeta"),
-                       UI("Remove the tab and keep the files.","Quita la pestaña y conserva los archivos."),toggle_folder_tab);
-                else
-                    DO(UI("Pin Folder (New Tab)","Fijar Carpeta (Nueva Pestaña)"),
-                       UI("Open this folder in its own Files tab.","Abre esta carpeta en su propia pestaña."),toggle_folder_tab);
-            }
-            if(target_library_pinned)
-                DO(UI("Unpin Library","Desfijar biblioteca"),
-                   UI("Remove the gallery and keep the games.","Quita la galería y conserva los juegos."),toggle_pin_folder);
-            else
-                DO(UI("Pin Library (New Gallery)","Fijar Biblioteca (Nueva Galería)"),
-                   UI("Show all N64 covers found in this folder.","Muestra todas las carátulas de N64 detectadas."),toggle_pin_folder);
-            DO(UI("Add folder to favorites (N64 Gallery)","Añadir carpeta a favoritos (Galería N64)"),
-               UI("Add this folder's N64 games to Favorites.","Añade a Favoritos los juegos N64 de esta carpeta."),fav_inside_folder);
-            sd_add(a,UI("Remove folder from favorites (N64 Gallery)","Quitar carpeta de favoritos (Galería N64)"),
-                UI("Remove its games from Favorites. Keep the ROMs.","Quita sus juegos de Favoritos y conserva las ROMs."),
-                HC_FOLDER_CLEAR,false,unfav_inside_folder);
+        if(!arc && game) {
+            if(rom) DO(fm_rb_set_label,UI("Start this game at power-on.","Inicia este juego al encender la consola."),set_rom_boot);
+            NEXT(UI("This folder","Esta carpeta"),UI("N64 gallery, Files tab or favorites.","Galería N64, pestaña de Archivos o favoritos."),sd_folder_tools);
         }
-        NEXT(UI("Manage Files (MicroSD)","Gestionar Archivos (MicroSD)"),
+    }
+    if(!arc && ((sd_hub.page==H_GAME && dir) || (sd_hub.page==H_FOLDER && game))) {
+        if(can_pin_directory && (!target_folder_slot || target_folder_slot!=m->browser.folder_slot)) {
+            if(target_folder_slot)
+                DO(UI("Unpin folder","Desfijar carpeta"),
+                   UI("Remove the tab and keep the files.","Quita la pestaña y conserva los archivos."),toggle_folder_tab);
+            else
+                DO(UI("Pin in Files","Fijar en Archivos"),
+                   UI("Open this folder in its own Files tab.","Abre esta carpeta en su propia pestaña."),toggle_folder_tab);
+        }
+        if(target_library_pinned)
+            DO(UI("Unpin library","Desfijar biblioteca"),
+               UI("Remove the gallery and keep the games.","Quita la galería y conserva los juegos."),toggle_pin_folder);
+        else
+            DO(UI("Create N64 gallery","Crear galería N64"),
+               UI("Show all N64 covers found in this folder.","Muestra todas las carátulas de N64 detectadas."),toggle_pin_folder);
+        DO(UI("Add games to Favorites","Añadir juegos a Favoritos"),
+           UI("Add this folder's N64 games to Favorites.","Añade a Favoritos los juegos N64 de esta carpeta."),fav_inside_folder);
+        sd_add(a,UI("Remove games from Favorites","Quitar juegos de Favoritos"),
+            UI("Remove its games from Favorites. Keep the ROMs.","Quita sus juegos de Favoritos y conserva las ROMs."),
+            HC_FOLDER_CLEAR,false,unfav_inside_folder);
+    }
+    if(sd_hub.page==H_GAME && !sd_hub.direct_files) {
+        NEXT(UI("Manage files","Gestionar archivos"),
              UI("Properties, new folders, rename and delete.","Propiedades, crear carpetas, renombrar y borrar."),sd_manage);
     }
     if(sd_hub.page==H_GAME && m->browser.folder_slot) {
@@ -1992,15 +2043,16 @@ static void sd_process(menu_t *m) {
         int i=sd_hub.browser_index;
         if(i>=a.ctx.count || a.ctx.entries[i].command!=cmd || !a.fn[i]) break;
         sd_fn_t f=a.fn[i];
-        if(f==sd_manage || f==sd_tools) { f(m,NULL); sound_play_effect(SFX_ENTER); break; }
+        if(f==sd_manage || f==sd_tools || f==sd_folder_tools) { f(m,NULL); sound_play_effect(SFX_ENTER); break; }
         bool pin=f==toggle_folder_tab || f==unpin_active_tab;
-        bool stay=page==H_TOOLS || f==toggle_pin_folder || f==toggle_favorite || pin;
+        bool stay=page==H_TOOLS || f==set_rom_boot || f==toggle_pin_folder || f==toggle_favorite || pin;
         if(!stay) sd_close(m);
         if(f==open_game_settings) m->load.load_return_mode=MENU_MODE_BROWSER;
         if(f==toggle_pin_folder) view_grid_invalidate_settings();
         f(m,NULL);
         if(stay && sd_open) update_dynamic_labels(m);
-        if(f==launch_game) sound_play_effect(SFX_LAUNCH);
+        if(stay && sd_hub.error[0]) sound_play_effect(SFX_ERROR);
+        else if(f==launch_game) sound_play_effect(SFX_LAUNCH);
         else if(!pin && f!=disk_launch_action && f!=toggle_pin_folder) sound_play_effect(SFX_SETTING);
         break;
     }
@@ -2020,6 +2072,9 @@ bool view_browser_paging(void) {
     return !kb_mode && !sd_open && !fcopy_phase && !folder_fav_working &&
            !b_hold && !pop_multi && !link_pick_active;
 }
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC pop_options
+#endif
 static void process (menu_t *menu) {
     /* On-screen keyboard (Rename / Create folder): when open it owns all input. */
     if (kb_mode) { kb_process(menu); return; }

@@ -99,7 +99,7 @@ void view_rom_boot_init (menu_t *menu) {
         );
     }
 
-    int secs = menu->settings.rom_boot_countdown_sec;
+    int secs = menu->settings.direct_game ? 2 : menu->settings.rom_boot_countdown_sec;
     if (secs < 1 || secs > 15) secs = 5;     /* clamp to the offered range; default 5 */
     rb_deadline_ms = get_ticks_ms() + (uint32_t)secs * 1000;
 }

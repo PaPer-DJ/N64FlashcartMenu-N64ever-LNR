@@ -279,6 +279,7 @@ static void menu_deinit (menu_t *menu) {
     bgm_suspend();
     rumble_shutdown();
     view_grid_screensaver_end(menu);
+    view_grid_files_changed(menu);
     library_deinit();
 
     ui_components_background_free();

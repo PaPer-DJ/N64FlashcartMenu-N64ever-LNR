@@ -10,6 +10,7 @@ extract 'static int grid_y0' >> "$tmp/geometry.inc"
 (
   sed -n '/^static void adjust_zoom(/,/^}/p' src/menu/views/settings_editor.c
   extract 'static int zoom_origin'
+  extract 'static void draw_badges'
   extract 'static void draw_tile'
 ) > "$tmp/selection.inc"
 flags=(-std=gnu11 -O1 -g -fsanitize=address,undefined -no-pie -I src -I src/menu -I "$tmp")
@@ -60,6 +61,7 @@ cc "${flags[@]}" -idirafter libdragon/include tests/inspect_text_test.c -o "$tmp
     sed -n '/^#define SX_LABEL_EN/,/^#define SX_HINT/p' src/menu/views/hub.h
     sed -n '/^static bool sx_screen/,$p' src/menu/views/session_ui.inc
 } > "$tmp/sx_panel.inc"
+sed -n '/^static void card_draw(void)/,/^}/p' src/menu/views/inspect_states.inc > "$tmp/card_draw.inc"
 cc "${flags[@]}" -idirafter libdragon/include tests/session_menu_test.c -o "$tmp/session" -lm
 "$tmp/session" "$tmp/classic" Classic
 "$tmp/session" "$tmp/atkinson" Atkinson

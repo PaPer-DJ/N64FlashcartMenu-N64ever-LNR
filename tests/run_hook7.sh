@@ -6,6 +6,8 @@ trap 'rm -rf "$tmp"' EXIT
 cp -r src/boot/hook/. "$tmp/"
 (cd "$tmp"; bash build.sh)
 cmp "$tmp/monitor_hi.bin" src/boot/hook/monitor_hi.bin
+python3 tests/check_digital14.py "$tmp"
+bash tests/run_digital14.sh
 for ext in c h;do
   diff -q --strip-trailing-cr "$tmp/hook_blob.$ext" "src/boot/hook_blob.$ext"
 done

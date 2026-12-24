@@ -7,11 +7,13 @@ c=src/menu/ui_components
 {
     sed -n '/^typedef struct { color_t base/,/^#endif/{ /^#endif/!p; }' "$c/shelf.h"
     sed '/^#include "/{ /brand.inc/!d; }' "$c/shelf.c"
+    sed -n '/^static void draw_badges(/,/^}/p' "$v/games_grid.c"
     sed -n '/^static const uint8_t key_disc\[/,/^};/p; /^static color_t key_color(/,/^}/p' "$c/common.c"
 } > "$tmp/shelf.inc"
 sed -n '/^static void draw_letter_jump(/,/^}/p' "$v/games_grid.c" > "$tmp/jump.inc"
 {
     sed -n '/^void hub_literal(/,/^}/p' "$v/settings_editor.c"
+    sed -n '/^static char files_letter;/p; /^static int files_target;/p; /^static uint32_t files_tick;/p' "$v/browser.c"
     sed -n '/^static void fmt_size_compact(/,/^}/p; /^static int file_glyph(/,/^\/\* Build the SD tab/{ /^\/\* Build the SD tab/!p; }' "$v/browser.c"
 } > "$tmp/file_frame.inc"
 {

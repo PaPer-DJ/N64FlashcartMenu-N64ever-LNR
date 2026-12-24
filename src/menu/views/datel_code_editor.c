@@ -413,25 +413,12 @@ static void draw (menu_t *menu, surface_t *display) {
 
     cheat_code_list_draw(cheat_codes, MAX_CHEAT_CODES, item_selected);
 
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        UI(
-           "A: Apply to ROM\n"
-        "B: Back",
-           "A: Aplicar a la ROM\n"
-        "B: Volver")
-    );
-
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_RIGHT, VALIGN_TOP,
-        UI(
-           "L: Save changes\n"
-        "  Z: Item options\n",
-           "L: Guardar cambios\n"
-        "  Z: Opciones\n")
-    );
+    if(show_message_save_confirm)
+        ui_components_actions_bar_buttons_draw(UI("A: Save","A: Guardar"),UI("B: Cancel","B: Cancelar"),NULL,NULL,NULL);
+    else if(is_editing_mode_address || is_editing_mode_value)
+        ui_components_actions_bar_buttons_draw(UI("A: Enable","A: Activar"),UI("B: Back","B: Volver"),NULL,NULL,NULL);
+    else ui_components_actions_bar_buttons_draw(UI("A: Apply","A: Aplicar"),UI("B: Back","B: Volver"),NULL,
+        UI("L: Save","L: Guardar"),UI("Z: Options","Z: Opciones"));
 
     ui_components_context_menu_draw(&options_context_menu);
 

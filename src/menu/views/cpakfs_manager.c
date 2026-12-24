@@ -610,8 +610,7 @@ static void process (menu_t *menu) {
 
             if (!show_format_controller_pak_confirm_message) {
                 if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    menu->next_mode = MENU_MODE_BROWSER;
+                    return;  /* handled above, keep the caller as the destination */
                 } else if (menu->actions.enter) {
                     sound_play_effect(SFX_ENTER);
                     show_format_controller_pak_confirm_message = true;
@@ -672,9 +671,9 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         UI(
            "\n"
-        "Controller: < %d >\n",
+        "Controller ◀ %d ▶\n",
            "\n"
-        "Mando: < %d >\n"),
+        "Mando ◀ %d ▶\n"),
             controller_selected + 1
     );
 
@@ -870,53 +869,22 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_context_menu_draw(&options_context_menu);
 
-    style = (has_mem && !corrupted_pak) ? STL_DEFAULT : STL_GRAY;
-
-    if (!use_rtc) {
-        ui_components_main_text_draw(STL_ORANGE,
-            ALIGN_LEFT, VALIGN_TOP,
-            UI("No RTC\n", "Sin RTC\n")
-        );
-        style = STL_GRAY;
-    }
-
-    if (!corrupted_pak) {
-
-        ui_components_actions_bar_text_draw(style,
-            ALIGN_LEFT, VALIGN_TOP,
-            UI(
-               "A: Backup whole Pak\n"
-            "B: Back\n",
-               "A: Copiar todo el Pak\n"
-            "B: Volver\n")
-        );
-        ui_components_actions_bar_text_draw(style,
-            ALIGN_RIGHT, VALIGN_TOP,
-            UI(
-               "L: Backup a Note\n"
-            "Z: Options\n",
-               "L: Copiar nota\n"
-            "Z: Opciones\n")
-        );
-    } else {
-        ui_components_actions_bar_text_draw(style,
-            ALIGN_LEFT, VALIGN_TOP,
-            UI(
-               "A: Format Controller Pak\n"
-            "\n",
-               "A: Formatear Controller Pak\n"
-            "\n")
-        );
-    }
-
-    ui_components_actions_bar_text_draw(style,
-        ALIGN_CENTER, VALIGN_TOP,
-        UI(
-           "\n"
-        "◀ Change Controller ▶\n",
-           "\n"
-        "◀ Cambiar de mando ▶\n")
-    );
+    if(!use_rtc) ui_components_main_text_draw(STL_ORANGE,ALIGN_LEFT,VALIGN_TOP,UI("No RTC\n","Sin RTC\n"));
+    bool pak_confirm=show_complete_dump_confirm_message || show_complete_write_confirm_message ||
+        show_single_note_write_info_message || show_single_note_dump_confirm_message ||
+        show_single_note_delete_confirm_message || show_format_controller_pak_confirm_message;
+    if(is_one_of_process_complete() || error_message_displayed)
+        ui_components_actions_bar_buttons_draw(UI("A: Continue","A: Continuar"),NULL,NULL,NULL,NULL);
+    else if(show_complete_write_confirm_message || show_single_note_write_info_message)
+        ui_components_actions_bar_buttons_draw(NULL,UI("B: Back","B: Volver"),NULL,NULL,NULL);
+    else if(pak_confirm)
+        ui_components_actions_bar_buttons_draw(UI("A: Confirm","A: Confirmar"),UI("B: Cancel","B: Cancelar"),NULL,NULL,NULL);
+    else ui_components_actions_bar_buttons_draw(
+        !has_mem?NULL:corrupted_pak?UI("A: Format Pak","A: Formatear Pak"):
+             use_rtc?UI("A: Back up Pak","A: Copiar Pak"):NULL,
+        UI("B: Back","B: Volver"), NULL,
+        use_rtc && has_mem && !corrupted_pak?UI("L: Copy note","L: Copiar nota"):NULL,
+        use_rtc && has_mem?UI("Z: Options","Z: Opciones"):NULL);
 
     if (error_message_displayed) {
         ui_components_messagebox_draw(

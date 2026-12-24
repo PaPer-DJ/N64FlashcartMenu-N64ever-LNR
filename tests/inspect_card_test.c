@@ -17,6 +17,7 @@ static unsigned inspect_bytes;
 static struct {const char *primary_path;} grid_items[1]={{"fallback"}};
 static void fav_name_from_filename(const char *s,char *b,int n) { snprintf(b,n,"%s",s); }
 static void game_display_name(int i,char *b,int n) { (void)i; snprintf(b,n,"?"); }
+static int yellow_field;
 static int atlas_id,field_count,ellipses,scaled,header,caption;
 static int minx,maxx,miny,maxy;
 static sprite_t sprite[64];
@@ -53,8 +54,8 @@ static void scale_rect(int tile,int x,int y,int r,int b,int s,int t,int u,int v)
 static void card_text(const rdpq_paragraph_t *p,float x,float y) {
     x+=p->x0; y+=p->y0;
     assert(p->nchars>0);
-    if (p->chars->style_id==STL_YELLOW) header++;
-    else if (y>=307) field_count++;
+    if (y>=307) { field_count++; if(p->chars->style_id==STL_YELLOW) yellow_field++; }
+    else if (p->chars->style_id==STL_YELLOW) header++;
     else caption++;
     for(int i=0;i<p->nchars;i++) {
         rdpq_paragraph_char_t c=p->chars[i];
@@ -70,7 +71,7 @@ static void card_text(const rdpq_paragraph_t *p,float x,float y) {
 #define rdpq_paragraph_render card_text
 #include "card.inc"
 #undef rdpq_paragraph_render
-static void test_card(int i,char market) {
+static void test_card(int i,char market,const char *blur) {
     const game_db_entry_t *g=game_db+i;
     inspect_meta=(game_meta_t){.title=g->title,.developer=g->developer,
         .release_jp=g->release_jp,.release_us=g->release_us,.release_eu=g->release_eu,
@@ -82,15 +83,16 @@ static void test_card(int i,char market) {
                   (!strcmp(g->base,"NSM")||!strcmp(g->base,"NWR"))?8388608:33554432;
     inspect_has_meta=true;
     char fallback[128];
-    scaled=header=field_count=caption=0;
+    yellow_field=scaled=header=field_count=caption=0;
     minx=44;maxx=596;miny=28;maxy=57;
     assert(!strcmp(inspect_title(0,fallback),g->title));
     inspect_line(inspect_title(0,fallback),44,28,552,INSPECT_HEAD_H,STL_YELLOW,ALIGN_CENTER,true);
     assert((scaled>0)+header==1);
     if (!strcmp(g->base,"NGE")) assert(scaled);
     miny=309;maxy=371;
-    inspect_fields(&e,44,310,552,60);
-    assert(field_count==12);
+    bool fallback_status=inspect_fields(&e,44,310,552,60,blur);
+    assert(yellow_field==!!blur);
+    assert(!fallback_status && field_count==(blur?12:10));
 }
 int main(int argc,char **argv) {
     assert(argc>=3);
@@ -106,10 +108,21 @@ int main(int argc,char **argv) {
     }
     for (int l=0;l<2;l++) {
         ui_spanish=l;
+        const char *modes[]={NULL,UI("Disabled","Desactivado"),UI("Enabled","Activado"),
+            UI("AA + Dither","AA + Tramado"),UI("Off (4 MB)","Desact. 4 MB"),UI("Off (manual)","No (manual)")};
         for(int i=0;i<GAME_DB_COUNT;++i)
-            for(const char *p="EJP"; *p; ++p) test_card(i,*p);
+            for(const char *p="EJP"; *p; ++p) test_card(i,*p,modes[i%6]);
+        for(const char *p="EJNPYDFIHSWXULBCKGA?";*p;++p)
+            for(int j=0;j<6;j++)test_card(0,*p,modes[j]);
+        minx=326;maxx=596;miny=281;maxy=307;
+        for(int j=1;j<6;j++){
+            char status[48];
+            snprintf(status,sizeof(status),UI("De-Blur available  %s","De-Blur disponible  %s"),modes[j]);
+            inspect_line(status,326,282,270,24,STL_YELLOW,ALIGN_CENTER,false);
+        }
+        minx=44;maxx=596;miny=309;maxy=371;
     }
-    printf("%s: %d card layouts, both locales, 3 regions, all 6 fields visible. Ellipses for long values: %d.\n",
+    printf("%s: %d card layouts, both locales, 3 regions, conditional De-Blur and combined region/video. Ellipses for long values: %d.\n",
            argv[2],GAME_DB_COUNT*6,ellipses);
     inspect_has_meta=false;
     char fallback[128];
@@ -122,7 +135,7 @@ int main(int argc,char **argv) {
     }
     strcpy(inspect_custom.fields[0].label,"Título");
     assert(!strcmp(inspect_title(0,fallback),inspect_custom.fields[0].value));
-    field_count=0; inspect_fields(&(grid_entry_t){0},44,310,552,60);
+    field_count=0; assert(inspect_fields(&(grid_entry_t){0},44,310,552,60,"Activado"));
     assert(field_count==10);
     inspect_has_custom=false;
     #ifdef LNR_CAPTURE

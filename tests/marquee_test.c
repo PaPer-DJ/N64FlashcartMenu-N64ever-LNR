@@ -30,10 +30,9 @@ static bool ss_active, favorites_cache_parked;
 static int ss_timer, ss_manual_port=-1, ss_saved_sel=-1, ss_saved_scroll;
 static int sel_fav, scroll_row, total_rows=120, fav_count=100;
 static int fav_indices[FAVORITES_COUNT], row_of[FAVORITES_COUNT];
-static struct {uint32_t art_last_visible;} fav_entry_cache[FAVORITES_COUNT];
+static struct {uint32_t art_last_visible;bool art_attempted;} fav_entry_cache[FAVORITES_COUNT];
 typedef struct { bool loading; int image; } component_boxart_t;
 static component_boxart_t *boxart_cache[FAVORITES_COUNT];
-static bool boxart_cache_attempted[FAVORITES_COUNT];
 static const char *test_data;
 static int entries;
 static cover_work_t *grid_decoder(void) { return compact ? &grid_work.draw : NULL; }
@@ -108,7 +107,9 @@ static void rdpq_set_mode_standard(void) {}
 static void rdpq_mode_filter(int mode) { assert(mode==FILTER_BILINEAR); }
 static void rdpq_mode_alphacompare(int a) { assert(a==128); }
 static void rdpq_mode_pop(void) {}
-static void rdpq_tex_blit(const surface_t *src,int x,int y,rdpq_blitparms_t *p) {
+static unsigned fractional;
+static void rdpq_tex_blit(const surface_t *src,float x,int y,rdpq_blitparms_t *p) {
+    if((float)(int)x!=x) fractional++;
     assert(x<640 && x>-148 && y>=0 && y<480);
     assert(p->scale_x==p->scale_y && p->scale_x>0);
     int row=y/160;
@@ -197,6 +198,7 @@ int main(void) {
         view_grid_release_boxart();
     }
     test_data="SS01ABCE0ABCE1ABCE2ABCE3ABCE4ABCE5XYZJ2XYZJ4";
+    assert(fractional==0); /* beta.7 rasterization: integral x at every blit */
     menu.settings.screensaver_favorites_only=true;
     menu.bookkeeping.favorite_items[2047]=(bookkeeping_item_t){1,"abcP"};
     assert(ss_activate(&menu,-1) && ss_box_count==1 && ss_index_count==2 && ss_pool_count==2);

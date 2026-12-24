@@ -43,6 +43,7 @@ static void run(int size_,int error,unsigned delay,int expected) {
         assert(!l.scanned && reads>before && reads-start<2200);
     }
     assert(l.scanned && l.count==expected && opens==closes);
+    assert(l.partial==(error>=0?LIB_SCAN_IO:size_>=1024?LIB_SCAN_LIMIT:LIB_SCAN_COMPLETE));
     assert(scan.owner==NULL && !scan.top && !scan.reserve);
     if(expected>1) {
         assert(l.items[0].bookkeeping_type==BOOKKEEPING_TYPE_DISK);
@@ -52,7 +53,7 @@ static void run(int size_,int error,unsigned delay,int expected) {
     unsigned end=reads;
     assert(library_scan_step(&l) && reads==end);
     library_free_items(&l);
-    assert(!l.count && !l.items && !l.scanned);
+    assert(!l.count && !l.items && !l.scanned && !l.partial);
     path_free(l.path);
 }
 #include <unistd.h>
@@ -108,7 +109,7 @@ int main(void) {
     assert(library_remove(0));
     library_deinit();
     puts("Library titles: legacy defaults, literal override, reset, invalid inputs and write failure OK.");
-    run(0,-1,0,1); run(24,-1,1,25); run(1023,-1,0,1024); run(1800,-1,0,1024);
+    run(0,-1,0,1); run(24,-1,1,25); run(1023,-1,0,1024); run(1024,-1,0,1024); run(1800,-1,0,1024);
     run(1100,-1,3,1024); run(1800,275,2,276);
     library_t l={.path=path_try_compact("sd:/")};
     assert(!library_scan_step(&l)); library_free_items(&l);

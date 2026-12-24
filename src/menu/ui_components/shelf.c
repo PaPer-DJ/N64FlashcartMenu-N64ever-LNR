@@ -70,7 +70,12 @@ static const uint32_t glyph[][32] __attribute__((aligned(8)))={
     ICON(0x00,0x01,0x03,0x86,0xcc,0x78,0x30,0x00),
     ICON(0x00,0xc3,0x66,0x3c,0x3c,0x66,0xc3,0x00),
     ICON(0x3c,0x66,0x06,0x1c,0x18,0x00,0x18,0x00),
-    ICON(0x3c,0x42,0x91,0x91,0x8d,0x81,0x42,0x3c)
+    ICON(0x3c,0x42,0x91,0x91,0x8d,0x81,0x42,0x3c),
+    /* 3.5 inch floppy, notched corner, shutter and ruled label. */
+    { LINE(0xfe),LINE(0xc6),LINE(0xc5),LINE(0xc5),
+      LINE(0xc5),LINE(0xc1),LINE(0xff),LINE(0xff),
+      LINE(0x81),LINE(0x81),LINE(0xbd),LINE(0x81),
+      LINE(0xbd),LINE(0x81),LINE(0x81),LINE(0xff) }
 };
 static void box(int x,int y,int w,int h,color_t c) {
     ui_components_box_draw(x,y,x+w,y+h,c);
@@ -296,10 +301,10 @@ void shelf_library_guide(void) {
             UI("Press A to open Files.","Pulsa A para abrir Archivos."));
     }
     guide_choice(x+14,y+119,w-28,GL_FOLDER,CYAN,
-        UI("Pin Folder (New Tab)","Fijar Carpeta (Nueva Pestaña)"),
+        UI("Pin in Files","Fijar en Archivos"),
         UI("Browse files and subfolders.","Verás los archivos y las subcarpetas."));
     guide_choice(x+14,y+191,w-28,GL_GAME,GOLD,
-        UI("Pin Library (New Gallery)","Fijar Biblioteca (Nueva Galería)"),
+        UI("Create N64 gallery","Crear galería N64"),
         UI("Browse N64 games by their covers.","Verás las carátulas de los juegos de N64."));
 }
 void shelf_tile(int x,int y,int w,int h,bool focus,bool moving) {

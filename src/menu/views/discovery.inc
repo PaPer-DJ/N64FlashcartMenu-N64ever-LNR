@@ -10,8 +10,13 @@ static int saved_sel,saved_scroll;
 static struct {
     char text[25];
     int key,row,checked,matches;
-    bool results;
-    uint8_t hit[(FAVORITES_COUNT+7)/8];
+    bool results,all;
+    int total,groups;
+    struct {
+        const bookkeeping_item_t *items;
+        int tab,start;
+    } group[LIBRARIES_MAX+2];
+    uint8_t hit[(FAVORITES_COUNT+HISTORY_COUNT+LIBRARIES_MAX*LIBRARY_ITEMS_MAX+7)/8];
 } search;
 static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -.~";
 static void picker_note(const char *msg) {
@@ -50,14 +55,72 @@ static bool contains_title(const char *s,const char *q) {
     }
     return false;
 }
+/* Search only immutable, resident lists. Group 0 follows the visible order.
+   Other tabs use native indices, translated only when the user confirms. */
+static void find_reset(menu_t *m) {
+    search.results=false;
+    search.row=search.checked=search.matches=0;
+    memset(search.hit,0,sizeof(search.hit));
+    search.groups=1;
+    search.group[0].tab=grid_tab;
+    search.group[0].items=grid_items;
+    search.total=fav_count;
+    if(!search.all) return;
+    if(grid_tab!=0) {
+        search.group[1].tab=0;
+        search.group[1].items=m->bookkeeping.favorite_items;
+        search.group[1].start=search.total;
+        search.total+=FAVORITES_COUNT;
+        ++search.groups;
+    }
+    for(int i=0;i<library_count() && i<LIBRARIES_MAX;i++) {
+        library_t *lib=library_get(i);
+        if(i+1==grid_tab || !lib || !lib->scanned || !lib->items ||
+           lib->count<=0 || lib->count>LIBRARY_ITEMS_MAX) continue;
+        int j=search.groups++;
+        search.group[j].tab=i+1;
+        search.group[j].items=lib->items;
+        search.group[j].start=search.total;
+        search.total+=lib->count;
+    }
+}
+static int find_group(int slot) {
+    int k=search.groups-1;
+    while(k>0 && slot<search.group[k].start) --k;
+    return k;
+}
+static const char *find_title(int gi,char *out,int size) {
+    int k=find_group(gi);
+    int fi=k?gi-search.group[k].start:fav_indices[gi];
+    const bookkeeping_item_t *item=&search.group[k].items[fi];
+    if(item->bookkeeping_type==BOOKKEEPING_TYPE_EMPTY || !item->primary_path) return NULL;
+    const char *name=path_last_get(item->primary_path);
+    if(!name) return NULL;
+    if(!k) grid_display_title(fi,out,size);
+    else {
+        game_meta_t meta;
+        const char *title=item->game_code[0] && game_metadata_db_lookup(item->game_code,&meta) &&
+            meta.title && *meta.title ? meta.title : name;
+        hub_literal(out,size,title);
+    }
+    return name;
+}
 static int match_slot(int n) {
     if(n<0 || n>=search.matches) return -1;
-    for(int i=0;i<search.checked;i++)
-        if((search.hit[i>>3]&(1u<<(i&7))) && n--==0) return i;
+    for(int i=0;i<search.checked;i+=8) {
+        unsigned bits=search.hit[i>>3];
+        for(int j=0;bits;j++,bits>>=1) if((bits&1) && n--==0) return i+j;
+    }
     return -1;
 }
 static void find_step(menu_t *m) {
     if(m->actions.back) { picker=0; sound_play_effect(SFX_EXIT); return; }
+    if(!search.groups) find_reset(m);
+    if(m->actions.tab_next) {
+        search.all=!search.all;
+        find_reset(m);
+        sound_play_effect(SFX_SETTING);
+    }
     int dx=m->actions.go_right-m->actions.go_left,dy=m->actions.go_down-m->actions.go_up;
     if(m->actions.options) search.results=!search.results && search.matches;
     else if(search.results && search.matches && (dy || dx)) {
@@ -68,7 +131,17 @@ static void find_step(menu_t *m) {
     }
     if(m->actions.settings || (search.results && m->actions.enter)) {
         int slot=match_slot(search.row);
-        if(slot>=0) { picker=0; pick_slot(slot); sound_play_effect(SFX_ENTER); }
+        if(slot>=0) {
+            int k=find_group(slot);
+            if(k) {
+                int index=slot-search.group[k].start;
+                grid_switch_to(m,search.group[k].tab);
+                slot=0;
+                while(slot<fav_count && fav_indices[slot]!=index) ++slot;
+                if(slot==fav_count) { picker_note(UI("List changed","La lista ha cambiado")); return; }
+            }
+            picker=0; pick_slot(slot); sound_play_effect(SFX_ENTER);
+        }
         else sound_play_effect(SFX_ERROR);
         return;
     }
@@ -77,19 +150,17 @@ static void find_step(menu_t *m) {
         char ch=alphabet[search.key];
         if(m->actions.tab_prev || ch=='~') { if(n) search.text[n-1]=0; }
         else if(n+1<sizeof(search.text)) { search.text[n]=ch; search.text[n+1]=0; }
-        search.row=search.checked=search.matches=0;
-        memset(search.hit,0,sizeof(search.hit));
+        find_reset(m);
         sound_play_effect(SFX_SETTING);
     } else if(dx || dy) sound_play_effect(SFX_CURSOR);
     if(!search.text[0]) return;
     /* Check names in RAM in bounded batches. Never resolve a ROM header here. */
     uint32_t tick=get_ticks_ms();
-    for(int n=0;n<64 && search.checked<fav_count;n++) {
-        int gi=search.checked++,fi=fav_indices[gi];
+    for(int n=0;n<64 && search.checked<search.total;n++) {
+        int gi=search.checked++;
         char title[160];
-        grid_display_title(fi,title,sizeof(title));
-        path_t *p=grid_items[fi].primary_path;
-        if(contains_title(title,search.text) || (p && contains_title(path_last_get(p),search.text))) {
+        const char *name=find_title(gi,title,sizeof(title));
+        if(name && (contains_title(title,search.text) || contains_title(name,search.text))) {
             search.hit[gi>>3]|=1u<<(gi&7);
             search.matches++;
         }
@@ -236,10 +307,10 @@ static void picker_begin(menu_t *m,int cmd) {
     hub_leave(&grid_hub,m); gm_close(); show_inspect=false;
     if(cmd==HC_STATS) { picker=PICK_STATS; return; }
     if((cmd==HC_TEMP || cmd==HC_UNDO || cmd==HC_AUDIT) && grid_tab) grid_switch_to(m,0);
-    if(!fav_count || lib_scan_working) { picker_note(UI("This list is empty","Esta lista está vacía")); return; }
+    if((!fav_count && cmd!=HC_FIND) || lib_scan_working) { picker_note(UI("This list is empty","Esta lista está vacía")); return; }
     saved_sel=sel_fav; saved_scroll=scroll_row;
     switch(cmd) {
-        case HC_FIND: picker=PICK_FIND; memset(&search,0,sizeof(search)); break;
+        case HC_FIND: picker=PICK_FIND; memset(&search,0,sizeof(search)); find_reset(m); break;
         case HC_DICE: roll_game(); break;
         case HC_TEMP: sort_view(m); break;
         case HC_UNDO: undo_move(m); break;
@@ -262,7 +333,7 @@ static void find_draw(void) {
     char line[160];
     int x0=62+ui_offset_x,y0=120+ui_offset_y;
     snprintf(line,sizeof(line),"%s_    /    %d%s",search.text,search.matches,
-        search.text[0] && search.checked<fav_count?" ...":"");
+        search.text[0] && search.checked<search.total?" ...":"");
     pick_text(90,STL_YELLOW,line);
     for(int i=0;i<40;i++) {
         int x=x0+(i%10)*52,y=y0+i/10*33;
@@ -276,14 +347,26 @@ static void find_draw(void) {
     for(int n=top;n<top+4;n++) {
         int gi=match_slot(n);
         if(gi<0) break;
-        grid_display_title(fav_indices[gi],line,sizeof(line));
+        int k=find_group(gi);
+        int tab=search.group[k].tab;
+        int offset=0;
+        if(search.all) {
+            const char *src=tab==0?UI("Favorites","Favoritos"):tab==HISTORY_TAB_ID?
+                UI("History","Historial"):library_title(library_get(tab-1));
+            hub_literal(line,28,src);
+            offset=strlen(line);
+            memcpy(line+offset," / ",3); offset+=3;
+        }
+        if(!find_title(gi,line+offset,sizeof(line)-offset)) continue;
         int y=267+(n-top)*28;
         if(n==search.row) ui_components_box_draw(x0,y+ui_offset_y-13,x0+516,y+ui_offset_y+13,shelf->active);
         pick_text(y,n==search.row?STL_YELLOW:STL_DEFAULT,line);
     }
     if(!search.matches) pick_text(300,STL_GRAY,!search.text[0]?UI("Type a title or a filename","Escribe un título o archivo"):
-        search.checked<fav_count?UI("Searching...","Buscando..."):UI("No matches","Sin coincidencias"));
-    pick_text(380,STL_BLUE,UI("L  Delete    /    START  Go to selection","L  Borrar    /    START  Ir a la selección"));
+        search.checked<search.total?UI("Searching...","Buscando..."):UI("No matches","Sin coincidencias"));
+    pick_text(380,STL_BLUE,search.all?
+        UI("L Delete    R This tab    START Go","L Borrar    R Solo esta pestaña    START Ir"):
+        UI("L Delete    R Open galleries    START Go","L Borrar    R Galerías abiertas    START Ir"));
     ui_components_actions_bar_buttons_draw(search.results?UI("A: Go","A: Ir"):UI("A: Type","A: Escribir"),
         UI("B: Cancel","B: Cancelar"),NULL,NULL,search.results?UI("Z: Keys","Z: Teclado"):UI("Z: Results","Z: Resultados"));
 }
@@ -292,8 +375,11 @@ static void picker_draw(void) {
     ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
     ui_components_box_draw(45+ui_offset_x,37+ui_offset_y,595+ui_offset_x,404+ui_offset_y,shelf->panel);
     ui_components_box_draw(45+ui_offset_x,37+ui_offset_y,595+ui_offset_x,73+ui_offset_y,shelf->active);
-    pick_text(55,STL_YELLOW,picker==PICK_FIND?UI("Find game","Buscar juego"):
-        picker==PICK_STATS?UI("Gallery diagnostics","Diagnóstico de galería"):UI("Favorites","Favoritos"));
+    pick_text(55,STL_YELLOW,picker==PICK_FIND?
+        (search.all?UI("Find game   /   Open galleries","Buscar juego   /   Galerías abiertas"):
+                    UI("Find game   /   This tab","Buscar juego   /   Esta pestaña")):
+        picker==PICK_STATS?UI("Gallery diagnostics","Diagnóstico de galería"):
+        picker==PICK_REPORT?UI("Collection","Colección"):UI("Favorites","Favoritos"));
     if(picker==PICK_FIND) { find_draw(); return; }
     if(picker==PICK_AUDIT) {
         path_t **slot=audit_path();

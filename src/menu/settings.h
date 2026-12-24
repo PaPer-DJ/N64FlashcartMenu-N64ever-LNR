@@ -213,6 +213,7 @@ typedef struct {
      *  ROM (its Load art or the placeholder) and boots it unless the user presses B to cancel.
      *  Entirely userland -- the menu runs the countdown and then launches like the file browser
      *  would; no firmware autoboot / reset-button boot mode is touched. */
+    uint8_t direct_game;  /* 0 disabled, 1 most recent, 2 random */
     bool rom_boot_enabled;
     char *rom_boot_path;       /**< directory of the boot ROM (relative to the storage prefix) */
     char *rom_boot_filename;   /**< filename of the boot ROM */

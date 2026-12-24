@@ -671,6 +671,7 @@ static void load (menu_t *menu) {
     }
 
     if(arm){
+        view_grid_files_changed(menu);  // close any incremental scan before a directory move
         state_progress=true;
         draw_progress(0);
         bool ok=arm(menu,draw_progress);
@@ -812,6 +813,8 @@ static void deinit (void) {
 
 
 void view_load_rom_init (menu_t *menu) {
+    menu->load.resume=menu->load_pending.launch_rom?menu->load_pending.resume:(resume_request_t){0};
+    menu->load_pending.resume=(resume_request_t){0};
     ram_warning=false;
     sx_screen=sx_direct=state_progress=false;
     hub_cmd_t shortcut=requested_option;
@@ -860,6 +863,7 @@ void view_load_rom_init (menu_t *menu) {
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
     if (err != ROM_OK) {
+        menu->load_pending.launch_rom=false;
         rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
         menu->load.rom_path = NULL;
@@ -871,6 +875,22 @@ void view_load_rom_init (menu_t *menu) {
         // FIXME: use bookkeeping_favorite_remove() here instead of just showing an error and leaving the broken favorite / history item in place
         menu_show_error(menu, convert_error_message(err));
         return;
+    }
+    if(menu->load.resume.slot) {
+        resume_request_t *pick=&menu->load.resume;
+        rom_info_t *info=&menu->load.rom_info;
+        uint64_t id=(uint64_t)info->check_code;
+        /* Headerless titles are identified from content in lnr_ss_check. */
+        if(!is_memory_expanded() || cart_type!=CART_SC ||
+           (id && (pick->hi!=(id>>32) || pick->lo!=(uint32_t)id))) {
+            menu->load_pending.launch_rom=false;
+            menu->error_return_mode=launch_origin_mode(menu);
+            menu_show_error(menu,UI("Save state and ROM do not match.","El estado no coincide con la ROM."));
+            return;
+        }
+        /* For this launch only. Never opt into flash staging on the user's behalf. */
+        info->settings.session|=SX_STATES;
+        if(pick->len==0x7c0000) info->settings.session|=SX_SLOW;
     }
     /* The direct session panel never launches or displays a cover. Skip the
        extra artwork and its SD reads, especially on the read-only 4 MiB path.

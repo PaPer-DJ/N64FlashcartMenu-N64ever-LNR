@@ -5,6 +5,7 @@
 #include <string.h>
 #include "boot/hook_blob.c"
 #include "menu/session.h"
+#include "menu/resume.h"
 typedef struct {
     struct { unsigned session; bool patches_enabled; } settings;
     struct { bool disk_conversion,combo_rom_disk_game,known; } features;
@@ -13,7 +14,7 @@ typedef struct {
     char game_code[4];
 } rom_info_t;
 typedef char path_t;
-typedef struct { struct {rom_info_t rom_info;path_t *rom_path;} load; } menu_t;
+typedef struct { struct {rom_info_t rom_info;path_t *rom_path;resume_request_t resume;} load; } menu_t;
 static int64_t mock_bytes;
 static int port;
 static long pak_size;
@@ -35,6 +36,10 @@ int main(void){
     r->settings.session=SX_STATES;r->features.known=true;
     mock_bytes=8<<20;assert(lnr_ss_check(&m,false));expanded=true;
     assert(!lnr_ss_check(&m,false)&&r->check_code==0x1234&&r->check_code_from_content);
+    m.load.resume=(resume_request_t){.lo=0x4567,.slot=1};
+    assert(lnr_ss_check(&m,false));
+    m.load.resume.lo=0x1234; assert(!lnr_ss_check(&m,false));
+    m.load.resume.slot=0;
     mock_bytes=56<<20;assert(lnr_ss_check(&m,false));
     mock_bytes=64<<20;assert(lnr_ss_check(&m,false));
     r->settings.session|=SX_DIRECT;assert(!lnr_ss_check(&m,false));

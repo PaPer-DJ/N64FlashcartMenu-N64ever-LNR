@@ -128,8 +128,30 @@ int main(void) {
         assert(!strcmp(rows.items[2].name,SX_LABEL));
         assert((!strcmp(rows.items[2].help,SX_LOCKED))==(mib==4));
         assert(HIT(enter)==HC_SESSION);
+        h.page=H_SYSTEM;
+        assert(count()==5 && rows.items[1].key==K_FAST && rows.items[1].icon==16);
+        assert(rows.items[3].cmd==HC_SESSION && rows.items[3].icon==15);
+        h.row[H_SYSTEM]=3;assert(HIT(enter)==HC_SESSION);h.row[H_SYSTEM]=0;
+        h.page=H_GAME;
     }
-    grid_hub.disk=true;assert(count()==4);
+    m.settings.rom_boot_enabled=true;
+    h.page=H_START;
+    adjust(&h,&m,K_DIRECT,1,&path);assert(m.settings.direct_game==1 && !m.settings.rom_boot_enabled);
+    adjust(&h,&m,K_DIRECT,1,&path);assert(m.settings.direct_game==2);
+    adjust(&h,&m,K_DIRECT,1,&path);assert(!m.settings.direct_game);
+    assert(saved==3);saved=0;
+    m.settings.rom_boot_filename="Kart.z64";
+    adjust(&h,&m,K_DIRECT,-1,&path);
+    assert(!m.settings.direct_game && m.settings.rom_boot_enabled);
+    assert(count()>=3 && rows.items[1].key==K_DIRECT && !strcmp(rows.items[1].help,"Kart.z64"));
+    save_failure=true;adjust(&h,&m,K_DIRECT,1,&path);
+    assert(h.error[0] && m.settings.rom_boot_enabled);
+    save_failure=false;adjust(&h,&m,K_DIRECT,1,&path);
+    assert(!m.settings.rom_boot_enabled && !m.settings.direct_game);
+    m.settings.rom_boot_filename=NULL; saved=0; /* keep later audio write counters independent */
+    h.page=H_SYSTEM;grid_hub.disk=true;
+    assert(count()==5 && rows.items[3].cmd==HC_NONE);
+    h.page=H_GAME;assert(count()==4);
     for(int i=0;i<rows.count;i++)assert(rows.items[i].cmd!=HC_SESSION);
     grid_hub.disk=false;h.row[H_GAME]=0;
     HIT(go_up);HIT(enter);
@@ -140,14 +162,16 @@ int main(void) {
     save_failure=true; HIT(enter);assert(h.sharpness==SHARP_MAXIMUM && h.error[0]);
     save_failure=false;HIT(enter);assert(fake_mode==SHARP_INHERIT);
     HIT(back);fake_slot=SHARP_MISSING;HIT(enter);HIT(go_right);
-    assert(h.page==H_OPTIONS && fake_mode==SHARP_INHERIT && rows.items[4].cmd==HC_SESSION);
+    assert(h.page==H_OPTIONS && fake_mode==SHARP_INHERIT && rows.items[4].cmd==HC_ROM);
     HIT(back);ram_mib=4;HIT(enter);assert(h.sharp_profile==SHARP_4M && !rows.items[3].key);
     HIT(back);ram_mib=8;fake_slot=8;h.row[H_GAME]=0;
     puts("Game settings: profile, manual override, inherited defaults, failed write, unknown ROM and 4 MiB OK.");
     HIT(go_down);assert(HIT(enter)==HC_FAV);
     HIT(tab_next);assert(h.page==H_COLLECTION && count()==8);
     HIT(tab_next);assert(h.page==H_SETTINGS && count()==7);
-    HIT(go_down);HIT(go_down);HIT(enter);
+    const int order[]={H_DISPLAY,H_AUDIO,H_START,H_ART,H_LANG,H_FILES,H_SYSTEM};
+    for(int i=0;i<7;i++) assert(rows.items[i].page==order[i]);
+    HIT(go_down);HIT(enter);
     assert(h.page==H_AUDIO && count()==3);
     for(int i=0;i<2;i++) {
         ui_spanish=i;
@@ -175,18 +199,21 @@ int main(void) {
     assert(level==10 && !saved && changed==before && trims==before_trims);
     for(int i=0;i<30;i++) HIT(go_left);
     assert(level==1);
-    HIT(back);assert(h.page==H_SETTINGS && h.row[H_SETTINGS]==2 && saved==1);
-    HIT(go_up);HIT(enter);assert(h.page==H_ART);
+    save_failure=true;HIT(back);
+    assert(h.page==H_AUDIO && h.error[0] && h.music_dirty && h.music_failed && saved==1);
+    save_failure=false;
+    HIT(back);assert(h.page==H_SETTINGS && h.row[H_SETTINGS]==1 && saved==2 && !h.music_dirty);
+    HIT(go_down);HIT(go_down);HIT(enter);assert(h.page==H_ART);
     assert(HIT(go_right)==HC_LAYOUT && m.settings.image_view_grid==GRID_IMAGE_CART_FRONT && path.art[0]==-1);
     HIT(back);HIT(go_right);assert(h.page==H_GAME && h.row[H_GAME]==1);
     HIT(go_down);HIT(go_down);HIT(enter);assert(h.page==H_LOCAL);
     assert(HIT(go_right)==HC_LOCAL && path.art[0]==0 && m.settings.image_view_grid==GRID_IMAGE_CART_FRONT);
     HIT(go_up);HIT(enter);assert(path.art[0]==-1);
     HIT(back);assert(h.row[H_GAME]==3);
-    HIT(go_left);HIT(go_up);HIT(enter);assert(h.page==H_LANG);
+    HIT(go_left);HIT(go_down);HIT(enter);assert(h.page==H_LANG);
     HIT(enter);assert(ui_spanish);
     HIT(go_down);HIT(enter);assert(classic);
-    HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_DISPLAY && count()==8);
+    HIT(back);h.row[H_SETTINGS]=0;HIT(enter);assert(h.page==H_DISPLAY && count()==8);
     h.row[H_DISPLAY]=7;
     HIT(go_right); assert(m.settings.game_sharpness==SHARP_ENHANCED);
     HIT(enter); assert(m.settings.game_sharpness==SHARP_MAXIMUM);
@@ -344,6 +371,14 @@ int main(void) {
         ui_spanish=lang;
         entry_t entry={file,"A"};
         m.browser.entry=file<0?NULL:&entry;m.browser.archive=archive;fop_pending=pending;
+        sd_hub.page=H_SYSTEM;
+        sd_actions_t sys;sd_actions(&m,&sys);
+        rows_t system;rows_build(&system,&sd_hub,&m,&sys.ctx);
+        assert(system.count==5 && (system.items[3].cmd==HC_SESSION)==(file==ENTRY_TYPE_ROM));
+        if(file==ENTRY_TYPE_ROM) {
+            sd_hub.row[H_SYSTEM]=3; m.actions=(buttons_t){.enter=true};
+            assert(hub_input(&sd_hub,&m,&sys.ctx,NULL)==HC_SESSION);
+        }
         int pages[]={H_GAME,H_MANAGE,H_TOOLS};
         for(int p=0;p<3;p++){
             sd_hub.page=pages[p];
@@ -390,11 +425,11 @@ int main(void) {
         sd_actions_t a;
         sd_actions(&m,&a);
         assert(a.fn[0]==sd_folder && a.fn[1]==toggle_folder_tab && a.fn[2]==toggle_pin_folder);
-        assert(!strcmp(a.ctx.entries[1].label,pinned?"Desfijar carpeta":"Fijar Carpeta (Nueva Pestaña)"));
-        assert(!strcmp(a.ctx.entries[2].label,library?"Desfijar biblioteca":"Fijar Biblioteca (Nueva Galería)"));
-        assert(!strcmp(a.ctx.entries[3].label,"Añadir carpeta a favoritos (Galería N64)"));
-        assert(!strcmp(a.ctx.entries[4].label,"Quitar carpeta de favoritos (Galería N64)"));
-        assert(!strcmp(a.ctx.entries[5].label,"Gestionar Archivos (MicroSD)"));
+        assert(!strcmp(a.ctx.entries[1].label,pinned?"Desfijar carpeta":"Fijar en Archivos"));
+        assert(!strcmp(a.ctx.entries[2].label,library?"Desfijar biblioteca":"Crear galería N64"));
+        assert(!strcmp(a.ctx.entries[3].label,"Añadir juegos a Favoritos"));
+        assert(!strcmp(a.ctx.entries[4].label,"Quitar juegos de Favoritos"));
+        assert(!strcmp(a.ctx.entries[5].label,"Gestionar archivos"));
         for(int i=1;i<=5;i++) assert(a.ctx.entries[i].hint && strlen(a.ctx.entries[i].hint)>20);
         assert(a.fn[3]==fav_inside_folder && a.fn[4]==unfav_inside_folder && a.fn[5]==sd_manage);
         assert(a.ctx.entries[4].command==HC_FOLDER_CLEAR);
@@ -424,9 +459,15 @@ int main(void) {
     hub_begin(&sd_hub,true,"Example.z64",NULL,NULL);
     sd_actions(&m,&maximum);
     rows_build(&rows,&sd_hub,&m,&maximum.ctx);
-    assert(maximum.ctx.count==11 && rows.count==11);
-    assert(maximum.ctx.entries[2].command==HC_SESSION && maximum.fn[10]==unpin_active_tab);
-    assert(maximum.ctx.entries[9].command==HC_RENAME_TAB);
+    assert(maximum.ctx.count==10 && rows.count==10);
+    assert(maximum.ctx.entries[2].command==HC_SESSION && maximum.fn[9]==unpin_active_tab);
+    assert(maximum.ctx.entries[8].command==HC_RENAME_TAB);
+    assert(maximum.fn[5]==set_rom_boot && maximum.fn[6]==sd_folder_tools);
+    maximum.fn[6](&m,NULL);
+    sd_actions_t folder; sd_actions(&m,&folder);
+    assert(sd_hub.page==H_FOLDER && parent(H_FOLDER)==H_GAME);
+    assert(folder.ctx.count>=3 && folder.ctx.entries[folder.ctx.count-1].command==HC_FOLDER_CLEAR);
+    sd_hub.page=H_GAME;
     sd_hub.row[H_GAME]=2;
     assert(hub_input(&sd_hub,&m,&maximum.ctx,NULL)==HC_SESSION && sd_hub.browser_index==2);
     fop_pending=0;

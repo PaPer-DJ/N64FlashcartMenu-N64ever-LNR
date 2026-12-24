@@ -31,6 +31,7 @@ static path_t *path_clone_push(path_t *p,const char *s){(void)p;(void)s;abort();
 #define path_get(s) (s)
 #define file_exists(p) (abort(),false)
 #define f_rename(p,q) (abort(),1)
+#define view_grid_files_changed(m) ((void)(m),abort())
 #define f_mkdir(p) (abort(),1)
 #define path_free(p) ((void)(p),abort())
 #define reload_directory(m) (abort(),false)

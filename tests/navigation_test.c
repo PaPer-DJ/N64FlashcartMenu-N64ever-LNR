@@ -4,7 +4,7 @@
 #undef main
 typedef struct { bool back,enter,settings,go_right,go_left,go_up,go_down; } keys_t;
 typedef struct { bookkeeping_t bookkeeping; keys_t actions; struct { bool always_sort_az; } settings; } menu_t;
-typedef struct {int special;} grid_entry_t;
+typedef struct {int special;bool art_attempted;} grid_entry_t;
 typedef struct {int unused;} component_boxart_t;
 typedef union { int raw; struct { unsigned r:1; }; } joypad_buttons_t;
 static joypad_buttons_t held;
@@ -15,7 +15,6 @@ static joypad_buttons_t held;
 static uint8_t library_mark[LIBRARY_ITEMS_MAX/4];
 static grid_entry_t fav_entry_cache[FAVORITES_COUNT];
 static component_boxart_t *boxart_cache[FAVORITES_COUNT];
-static bool boxart_cache_attempted[FAVORITES_COUNT];
 static int grid_tab,sel_fav,prev_sel_fav,move_tick,move_r_held,fav_count,errors,pulses,signatures;
 static int xof[FAVORITES_COUNT],wof[FAVORITES_COUNT],row_of[FAVORITES_COUNT];
 static int16_t fav_indices[FAVORITES_COUNT];
@@ -51,7 +50,7 @@ static void check_slot(int slot,int id) {
     snprintf(name,sizeof(name),"game %04d",id);
     assert(strstr(path_get(grid_items[slot].primary_path),name));
     assert(fav_entry_cache[slot].special==id && boxart_cache[slot]==&covers[id]);
-    assert(boxart_cache_attempted[slot]==(id%2!=0));
+    assert(fav_entry_cache[slot].art_attempted==(id%2!=0));
 }
 static menu_t m;
 static bookkeeping_item_t lib[LIBRARY_ITEMS_MAX];
@@ -82,7 +81,7 @@ int main(void) {
         xof[i]=i%5; row_of[i]=i/5;
         fav_entry_cache[i].special=i;
         boxart_cache[i]=&covers[i];
-        boxart_cache_attempted[i]=i%2;
+        fav_entry_cache[i].art_attempted=i%2;
     }
     /* Leave a failing rename armed to catch even a redundant write. */
     fail_rename=1;
@@ -158,6 +157,16 @@ int main(void) {
     bookkeeping_load(&m.bookkeeping);
     assert(favorite_slot(&m,item->primary_path)==0);
     assert(path_are_match(item->secondary_path,m.bookkeeping.favorite_items[0].secondary_path));
+    /* Only the label changes when an item is moved between tabs. The
+       RAM reference can travel in either direction and is never in the INI. */
+    assert(!m.bookkeeping.favorite_items[0].save_mark);
+    m.bookkeeping.favorite_items[0].save_mark=27;
+    memset(library_mark,0,sizeof(library_mark));
+    assert(library_star(&m,1023) && item->save_mark==27);
+    m.bookkeeping.favorite_items[0].save_mark=0;
+    memset(library_mark,0,sizeof(library_mark));
+    assert(library_star(&m,1023) && m.bookkeeping.favorite_items[0].save_mark==27);
+    item->save_mark=m.bookkeeping.favorite_items[0].save_mark=0;
     fail_rename=1;KEY(back);assert(errors==2 && library_star(&m,1023) && favorite_slot(&m,item->primary_path)==0 && pulses==2);
     KEY(back);assert(!library_star(&m,1023) && pulses==3);
     bookkeeping_load(&m.bookkeeping);

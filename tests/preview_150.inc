@@ -2,10 +2,21 @@
 #define view_grid_preview_work() (&grid_work.draw)
 #define format_emulator_name(type,file) "Nintendo Famicom (NES)"
 #define FAVORITES_COUNT 2048
+#define HISTORY_COUNT 64
+#define LIBRARIES_MAX 8
+#define LIBRARY_ITEMS_MAX 1024
+#ifndef HISTORY_TAB_ID
+#define HISTORY_TAB_ID (-1)
+#endif
+typedef int bookkeeping_item_t;
+#define find_group(i) 0
 static int fav_indices[4]={0,1,2,3};
 static void grid_display_title(int i,char *text,int n) {
     const char *names[]={"Mario Kart 64","Mario Party","Mario Tennis","Paper Mario"};
     snprintf(text,n,"%s",names[i]);
+}
+static const char *find_title(int gi,char *text,int n) {
+    grid_display_title(fav_indices[gi],text,n);return text;
 }
 #include "preview150.inc"
 static void load_raw(surface_t *s,const char *name) {
@@ -47,7 +58,7 @@ static void more_views(const char *out) {
     }
     media=NULL;
     emu_card(&m);check(out,0,12);
-    strcpy(search.text,"MAR");search.checked=fav_count=4;search.matches=4;search.hit[0]=15;search.row=1;search.results=true;
+    strcpy(search.text,"MAR");search.total=search.checked=fav_count=4;search.matches=4;search.hit[0]=15;search.row=1;search.results=true;
     ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
     ui_components_box_draw(45,37,595,404,shelf->panel);
     ui_components_box_draw(45,37,595,73,shelf->active);

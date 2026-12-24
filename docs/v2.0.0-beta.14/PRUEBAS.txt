@@ -1,0 +1,101 @@
+﻿N64ever-LNR   |   v2.0.0-beta.14 PÚBLICA   |   FULL para SummerCart64
+24 de diciembre de 2026
+
+PRUEBA EN CONSOLA    ·    GUÍA DE VERIFICACIÓN
+
+En Mario Kart 64 se ha probado el cambio de la cruceta digital durante
+la partida en una Nintendo 64 con SummerCart64. La compatibilidad de cada
+ROM, sus revisiones y los accesorios debe comprobarse por separado.
+
+Guarda primero una copia de la microSD en el PC. Instala únicamente el
+sc64menu.n64 de la raíz. Deja los guardados y las carpetas sin renombrar.
+Conserva una partida de prueba que puedas sustituir sin perder progreso.
+
+1. Expansion Pak de 8 MB y Mario Kart 64 u otro juego ya probado.
+
+   En Z > Juego > Savestates y menú IGR, activa Guardado instantáneo y
+   desactiva Cámara lenta y avance. Empieza con «Atajos del mando» en
+   Alternativos. El panel se abre con L + Z + START. Pulsa R para ver
+   Opciones. Debe comenzar por EXIT, Guardar y salir, Borrar estado y
+   Activar Cruceta Digital. Comprueba que no hay filas de Velocidad ni
+   Sonido. Vuelve a Estados y entra otra vez. El cursor debe volver a EXIT.
+
+2. Cruceta en partida, sin guardar ni cargar durante la maniobra.
+
+   Activa la cruceta con A y vuelve con B. En una recta, mantén A para
+   acelerar y prueba izquierda y derecha por separado. Suelta la cruceta
+   y prueba el stick. Prueba también las cuatro diagonales en un juego
+   con movimiento libre. Los demás mandos deben conservar su control.
+   Reabre el IGR, comprueba la navegación normal, cambia a OFF y repite.
+   Comprueba que al lanzar de nuevo la ROM empieza en OFF. Si un título
+   ignora la opción, apunta edición, región, modo lento y tipo de mando.
+
+3. Salida, guardado y cámara.
+
+   Pulsa A sobre EXIT y cancela con B. Prueba la salida rápida durante el
+   juego con Z + START + C abajo. Cancela con B. Selecciona una ranura de
+   prueba en Estados, elige Guardar y salir en Opciones y comprueba que
+   vuelve a la posición al reanudar. Cancela la primera confirmación de
+   borrado. Utiliza únicamente datos de prueba para confirmar la segunda.
+   Activa las capturas en los ajustes, usa START en Cámara libre y vuelve
+   al menú para que se extraiga el PNG.
+
+4. Repite con Cámara lenta y avance en un título compatible.
+
+   Comprueba que aparecen Velocidad y Sonido por debajo de las acciones
+   principales y que el cursor sigue comenzando en EXIT. Prueba también
+   el Pak virtual en un puerto libre de Controller Pak físico. Con atajos
+   Clásicos, el panel es R + Z + START. Prueba L + R + cruceta arriba y
+   abajo solo con una partida desechable. Guardan y cargan, respectivamente.
+
+5. Carpetas y traslado.
+
+   Comprueba el disquete y la ficha de una ROM con datos de la beta.13.
+   Carga desde C arriba en la ficha. Abre otra ROM, vuelve y comprueba el
+   guardado. Con la consola apagada revisa las carpetas indicadas en LEEME.
+   Los juegos aún sin abrir pueden seguir en las rutas antiguas. Verifica
+   también que las reservas vacías no encienden el disquete.
+
+   Si tienes otra tarjeta, copia la subcarpeta de ese juego en cada ruta
+   correspondiente, con la misma ROM y la misma beta. Deja los destinos
+   vacíos antes de copiar y guarda una copia de cualquier dato previo.
+   Comprueba fecha, imagen, posición al cargar y contenido del Pak.
+
+6. Regresión de uso normal.
+
+   Con música activa, cambia entre Favoritos y una biblioteca grande,
+   desplázate con A/Z y comprueba la vuelta a la galería. Prueba también
+   el Jumper Pak de 4 MB con la consola apagada al cambiar el accesorio.
+   El panel avanzado debe seguir en modo de consulta.
+
+COMPROBACIONES REALIZADAS EN PC
+
+- Compilación MIPS de la ROM FULL. Se volvió a aplicar la serie de parches
+  a la base limpia y se compararon la ROM y el ELF byte a byte.
+- El código de la pestaña se probó en los dos IGR, con y sin los controles
+  de cámara lenta y Pak, cambios de pestaña, confirmación y cancelación,
+  selección de ranuras, guardado, borrado, cámara y salida. Se incluyó
+  una comprobación de píxeles para detectar restos del aviso de ampliación
+  junto a la vista previa al volver a Opciones.
+- El conversor de la cruceta en C se comprobó con 65.536 combinaciones de
+  botones. Se ejecutaron las instrucciones de conversión de cuatro imágenes
+  MIPS con los 256 valores del byte de dirección en ON y OFF. Se verificaron
+  signos, diagonales, botones, límites de escritura y registros protegidos.
+  El ensayo aislado no mide la temporización del puerto SI de una N64.
+- FatFs de la propia base sobre volúmenes de prueba FAT32 y exFAT en RAM.
+  Se interrumpió el traslado al segundo cambio de nombre, se desmontó y
+  volvió a montar el volumen y se reintentó. Se comprobaron los nombres,
+  los datos, el Pak, el archivo temporal de capturas, los auxiliares, el
+  último slot, archivos ajenos y conflictos sin sobrescritura. Una avería
+  física o un corte durante la escritura de un sector pueden dañar la FAT.
+- La ficha y el índice reconocieron una estructura mixta. Tras completar
+  el índice, 2.000 pasos de la prueba con carpeta por juego no provocaron
+  lecturas adicionales de directorio o de cabeceras para el indicador.
+- Comprobaciones de regresión de audio, biblioteca, carátulas, idiomas,
+  configuraciones simuladas de 4 y 8 MB, guardados, navegación y ajustes. Se
+  verificaron los límites de los IGR y la corrección de la cola del RSP.
+
+Las imágenes de Ejemplos son referencias generadas en PC por las rutinas de
+dibujo del proyecto con datos simulados. Las pantallas 01 a 04, 17, 19 a 22,
+27 y 28 proceden del IGR de esta beta. El resto ilustra funciones sin cambios.
+El alcance de las pruebas de consola se detalla al principio de esta guía.

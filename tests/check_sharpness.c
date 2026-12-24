@@ -134,9 +134,23 @@ static void check_store(void) {
     assert(rom_sharp_save(p,jp,SHARP_INHERIT)==ROM_OK);
     path_t *file=custom_ini_path(p);
     ini_t *ini=ini_load(path_get(file));
-    assert(ini && ini_get_int(ini,"presentation","test",0)==9);
+    assert(ini && scoped_int(p,ini,"presentation","test",0)==9);
     assert(!ini_section_pair_count(ini,"lnr_video"));
-    ini_free(ini);path_free(file);path_free(p);
+    ini_set_int(ini,"","lnr_session",SX_STATES);
+    assert(ini_save(ini,path_get(file)));
+    ini_free(ini);
+    path_t *alt=path_init("sd:","/hacks/Example.z64");
+    path_t *dot1=path_init("sd:","/roms/Example.v1.z64");
+    path_t *dot2=path_init("sd:","/roms/Example.v2.z64");
+    load_rom_config_from_file(alt,&ram); assert(ram.settings.session==SX_STATES);
+    assert(rom_session_save(alt,&ram,0)==ROM_OK);
+    assert(rom_session_save(dot1,&ram,SX_KEYS|SX_STATES)==ROM_OK);
+    assert(rom_session_save(dot2,&ram,SX_SHOT)==ROM_OK);
+    load_rom_config_from_file(p,&ram); assert(ram.settings.session==SX_STATES);
+    load_rom_config_from_file(alt,&ram); assert(!ram.settings.session);
+    load_rom_config_from_file(dot1,&ram); assert(ram.settings.session==(SX_KEYS|SX_STATES));
+    load_rom_config_from_file(dot2,&ram); assert(ram.settings.session==SX_SHOT);
+    path_free(alt); path_free(dot1); path_free(dot2); path_free(file);path_free(p);
     puts("ROM settings: 4 MB no write, shared basename, 2 editions, reset and preservation OK.");
 }
 int main(void) {

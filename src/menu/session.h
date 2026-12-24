@@ -11,7 +11,7 @@ static inline unsigned sx_normalize(unsigned a){
     return a;
 }
 static inline bool sx_active(unsigned a){return (a&(SX_STATES|SX_PAK|SX_SHOT))!=0;}
-static inline int sx_spare(unsigned a){return 6<<((a&SX_SPARE)>>7);}
+static inline int sx_spare(unsigned a){unsigned i=(a&SX_SPARE)>>7;return 2+2*i;}
 static inline unsigned sx_cycle(unsigned a,int field){
     if(field==SX_PAK) return (a&~SX_PAK)|(((sx_port(a)+1)%5)<<1);
     if(field==SX_SPARE)return (a&~SX_SPARE)|((a+128)&SX_SPARE);

@@ -12,7 +12,7 @@ typedef struct {
     buttons_t actions;
     struct { rom_info_t rom_info; void *rom_path; } load;
 } menu_t;
-static bool expanded,fail;
+static bool expanded,fail,testing_card;
 static int cart_type,exits,writes,sound,fields;
 static char hint[200],info[200],mode[32];
 static bool is_memory_expanded(void){return expanded;}
@@ -48,16 +48,33 @@ static void shelf_label(int x,int y,int w,int align,int style,const char *label)
         }
     }
     rdpq_paragraph_free(p);
-    if(y==356) snprintf(hint,sizeof(hint),"%s",label);
-    if(y==383) snprintf(info,sizeof(info),"%s",label);
+    if(y==342) snprintf(hint,sizeof(hint),"%s",label);
+    if(y==368) snprintf(info,sizeof(info),"%s",label);
     if(y==72 && x==386)snprintf(mode,sizeof(mode),"%s",label);
-    if(y>=110 && y<=314){
+    if(!testing_card && y>=110 && y<=314){
         assert((style==STL_GRAY)==(!expanded || cart_type!=CART_SC));
         fields++;
     }
 }
+#define ui_components_dialog_draw(w,h) panel_box(320-(w)/2,240-(h)/2,320+(w)/2,240+(h)/2,0)
+#define ui_components_actions_bar_buttons_draw(...) ((void)0)
 #define ui_components_box_draw panel_box
 #include "sx_panel.inc"
+#include "resume.h"
+static struct {unsigned row,count,total,queued;bool preview,error,activate,scanning,incomplete;uint16_t *thumb;resume_request_t slots[256];} mock_cards,*cards=&mock_cards;
+#define surface_make_linear(...) 0
+#define rdpq_mode_push() ((void)0)
+#define rdpq_mode_pop() ((void)0)
+#define rdpq_set_mode_standard() ((void)0)
+#define rdpq_mode_filter(...) ((void)0)
+#define rdpq_tex_blit(s,...) ((void)(s))
+#define surface_t int
+#define GL_SAVE 21
+static void shelf_icon(int g,int x,int y,unsigned c) {
+    (void)c;assert(g==GL_SAVE && x==62+ui_offset_x && y==65+ui_offset_y);
+}
+#include "card_draw.inc"
+#undef surface_t
 #undef ui_components_box_draw
 static void press(menu_t *m,buttons_t pad){
     m->actions=pad;
@@ -95,7 +112,7 @@ static void check_panel(void){
     PUSH(go_down);PUSH(enter);assert(*opt&SX_SHOT);
     PUSH(go_down);PUSH(enter);assert(*opt&SX_SLOW);
     PUSH(go_down);PUSH(enter);assert((*opt&SX_KEYS) && strstr(info,"L + Z + START"));
-    PUSH(go_down);PUSH(go_left);assert(sx_spare(*opt)==48);PUSH(go_right);assert(sx_spare(*opt)==6);
+    PUSH(go_down);PUSH(go_left);assert(sx_spare(*opt)==8);PUSH(go_right);assert(sx_spare(*opt)==2);
     PUSH(go_down);PUSH(go_down);PUSH(go_left);assert(!(*opt&(SX_SLOW|SX_STATES)));
     fail=true;PUSH(enter);
     assert(sound==SFX_ERROR && sx_error && !(*opt&SX_STATES));
@@ -104,9 +121,21 @@ static void check_panel(void){
     assert(!sx_error && sound==SFX_SETTING && (*opt&SX_SLOW) && (*opt&SX_STATES));
     PUSH(back);assert(exits==1 && !sx_screen);
     sx_direct=true;sx_open(&m,NULL);PUSH(options);assert(exits==2 && !sx_screen && !sx_direct);
-    int w=INSPECT_W-3*INSPECT_PAD-INSPECT_LEFT_W-2;
-    shelf_label(330,0,w,ALIGN_CENTER,STL_GREEN,UI("Blur reduction available","Reducción de blur disponible"));
-    shelf_label(330,0,w,ALIGN_CENTER,STL_GRAY,UI("Reduce blur with 8 MB","Reducir blur con 8 MB"));
+    testing_card=true;
+    cards->count=cards->total=256;
+    for(unsigned i=0;i<256;i++)cards->slots[i]=(resume_request_t){.slot=i+1,.len=0x800000,.day=i?0x261231:0,.time=0x235900};
+    for(unsigned i=0;i<256;i++) {
+        cards->row=i;cards->error=i%3==0;cards->preview=i%2;cards->scanning=i!=255;
+        card_draw();
+    }
+    cards->total=2; cards->scanning=cards->error=false;
+    for(unsigned state=0;state<4;state++) {
+        cards->count=state?2:1;
+        cards->slots[1].len=state?0x800000:0;
+        cards->activate=state==2;cards->queued=state==3?2:0;
+        for(unsigned k=0;k<6;++k){cards->row=k;card_draw();}
+    }
+    testing_card=false;
     shelf_label(300,0,211,ALIGN_CENTER,STL_GREEN,UI("Maximum sharpness","Nitidez máxima"));
     shelf_label(300,0,211,ALIGN_CENTER,STL_GREEN,UI("Enhanced sharpness","Nitidez mejorada"));
 }

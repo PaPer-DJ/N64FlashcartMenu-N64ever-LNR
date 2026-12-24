@@ -22,7 +22,7 @@ typedef enum {
     K_NONE, K_LANGUAGE, K_FONT, K_GRID, K_INSPECT, K_LOAD, K_ZOOM, K_SHAPE, K_BIG,
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
-    K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST,
+    K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST, K_DIRECT,
     K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR, K_SHARP, K_GAME_SHARP, K_HISTORY_TAB
 } key_t_lnr;
 typedef struct {
@@ -120,9 +120,9 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
 #define GO(p,n,v,d,i) ADD(n,v,d,0,p,0,i)
 #define CMD(c,n,d,i) ADD(n,NULL,d,c,0,0,i)
     switch(h->page) {
-    case H_MANAGE: case H_TOOLS:
+    case H_FOLDER: case H_MANAGE: case H_TOOLS:
         a->section=UI("SD card","Tarjeta SD");
-        a->title=h->page==H_MANAGE ? UI("Manage Files (MicroSD)","Gestionar Archivos (MicroSD)") : UI("Folder and boot","Carpeta e inicio");
+        a->title=h->page==H_FOLDER ? UI("This folder","Esta carpeta") : h->page==H_MANAGE ? UI("Manage files","Gestionar archivos") : UI("Folder and boot","Carpeta e inicio");
         /* fall through */
     case H_GAME:
         if(h->page==H_GAME && h->emulator)
@@ -157,8 +157,8 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         }
         break;
     case H_BACKUP:
-        a->title=UI("Backup","Copia de seguridad");
-        CMD(HC_EXPORT,UI("Export to SD","Exportar a la SD"),UI("Settings, favorites and libraries.","Ajustes, favoritos y bibliotecas."),5);
+        a->title=UI("Settings and collection backup","Copia de ajustes y colección");
+        CMD(HC_EXPORT,UI("Export to SD","Exportar a la SD"),UI("Settings, favorites and libraries. No saves.","Ajustes, favoritos y bibliotecas. Sin partidas."),5);
         CMD(HC_IMPORT,UI("Restore from SD","Recuperar de la SD"),UI("Restart after restoring.","Reinicia tras recuperar la copia."),8);
         break;
     case H_COLLECTION: {
@@ -172,7 +172,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         ADD(UI("History","Historial"),a->scratch[1],UI("Find the games you played recently.","Vuelve a los últimos juegos que usaste."),HC_HISTORY,0,0,8);
         CMD(HC_BROWSER,UI("SD browser","Explorador de la SD"),UI("Open the SD card to add games.","Entra en la tarjeta para añadir juegos."),5);
         if(!h->from_sd) {
-            CMD(HC_FIND,UI("Find game","Buscar juego"),UI("Search this tab by title or file.","Busca por título o archivo en esta pestaña."),14);
+            CMD(HC_FIND,UI("Find game","Buscar juego"),UI("R includes open galleries and Favorites.","R incluye galerías abiertas y Favoritos."),14);
             CMD(HC_DICE,UI("Surprise me","Sorpréndeme"),UI("Pick a game from this tab at random.","Elige un juego al azar en esta pestaña."),15);
         } else GO(H_QUICK,UI("Shortcuts","Accesos rápidos"),NULL,UI("Jump to a saved folder.","Abre una de tus carpetas guardadas."),7);
         GO(H_SORT,sort,NULL,UI("Change how favorites are sorted.","Orden manual o automático de la A a la Z."),9);
@@ -180,13 +180,13 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         break;
     }
     case H_SETTINGS:
-        GO(H_LANG,lang,UI("English","Español"),UI("Choose a language and typeface.","Cambia el idioma y compara las dos fuentes."),1);
+        GO(H_DISPLAY,UI("Screen and theme","Pantalla y tema"),theme_name(s->theme),UI("Theme, indicators and safe area.","Tema, indicadores y márgenes."),4);
+        GO(H_AUDIO,sound,source_name(s),UI("Music, effects and controller rumble.","Música, efectos y vibración del mando."),3);
+        GO(H_START,start,s->screensaver_mode ? time : on_off(false),UI("Boot game, logo and idle time.","Juego inicial, logo y tiempo de espera."),17);
         GO(H_ART,UI("Gallery and artwork","Galería y carátulas"),art_name(s->image_view_grid),UI("Choose zoom and artwork for all games.","Elige el zoom y las imágenes de todos los juegos."),2);
-        GO(H_AUDIO,sound,source_name(s),UI("Set music, sound effects and rumble.","Cambia la música, los efectos y la vibración."),3);
-        GO(H_START,start,s->screensaver_mode ? time : on_off(false),UI("Set the logo and idle time.","Elige el logo y el tiempo de inactividad."),4);
-        GO(H_FILES,files,NULL,UI("Choose what appears in the browser.","Decide qué se muestra en el explorador."),5);
-        GO(H_SYSTEM,sys,NULL,UI("Hardware, credits and maintenance.","Consola, accesorios, créditos y mantenimiento."),6);
-        GO(H_DISPLAY,UI("Screen and theme","Pantalla y tema"),theme_name(s->theme),UI("Theme, indicators and safe area.","Tema, indicadores y márgenes."),2);
+        GO(H_LANG,lang,UI("English","Español"),UI("Choose a language and typeface.","Cambia el idioma y compara las dos fuentes."),1);
+        GO(H_FILES,files,NULL,UI("File visibility and save folder.","Archivos visibles y carpeta de partidas."),5);
+        GO(H_SYSTEM,sys,NULL,UI("Hardware, IGR, backup and credits.","Consola, IGR, copias y créditos."),6);
         break;
     case H_DISPLAY:
         a->title=UI("Screen and theme","Pantalla y tema");
@@ -239,7 +239,6 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
             if(h->sharp_profile!=SHARP_MISSING)
                 ADD(UI("Game sharpness","Nitidez del juego"),sharp_label(h->sharp_profile,h->sharpness),
                     sharp_hint(h->sharp_profile,h->sharpness),0,0,h->sharp_profile<0?0:K_GAME_SHARP,4);
-            CMD(HC_SESSION,SX_LABEL,SX_HINT,10);
             CMD(HC_ROM,UI("More settings and ROM info","Más ajustes y datos de la ROM"),UI("Accessories, CIC and advanced options.","Accesorios, CIC y opciones avanzadas."),10);
         }
         break;
@@ -312,6 +311,15 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         a->title=start;
         OPT(K_SPLASH,UI("Boot logo","Logo de inicio"),on_off(s->splash_enabled),UI("Show the logo when powering on.","Muestra el logo al encender la consola."));
         if (s->splash_enabled) OPT(K_CUSTOM_SPLASH,UI("Custom splash","Inicio personalizado"),on_off(s->custom_splash_enabled),UI("Use your own startup artwork.","Usa tu propia imagen de inicio."));
+        if(s->rom_boot_enabled && s->rom_boot_filename && *s->rom_boot_filename)
+            hub_literal(a->scratch[3],64,s->rom_boot_filename);
+        OPT(K_DIRECT,UI("Direct game start","Inicio directo a juego"),
+            s->direct_game==1?UI("Last played","Último jugado"):s->direct_game==2?UI("Random","Aleatorio"):
+            a->scratch[3][0]?UI("Fixed game","Juego fijo"):UI("Menu","Menú"),
+            !s->direct_game && a->scratch[3][0]?a->scratch[3]:
+            !s->direct_game?UI("Choose a fixed ROM in Files with Z.","Elige un juego fijo en Archivos con Z.") :
+            s->direct_game==2?UI("Favorites, then history. B cancels.","Favoritos o historial si está vacío. B cancela."):
+            UI("Hold START at power-on to disable.","Mantén START al encender para desactivarlo."));
         OPT(K_SAVER,UI("Screensaver","Salvapantallas"),on_off(s->screensaver_mode),UI("Starts after a period of inactivity.","Aparece cuando dejas de usar el mando."));
         if (s->screensaver_mode) {
             OPT(K_TIMEOUT,UI("Idle time","Tiempo de espera"),time,UI("Time since the last controller input.","Cuenta desde la última acción del mando."));
@@ -340,9 +348,17 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         OPT(K_FAST,UI("Loading bar","Barra de carga"),on_off(s->loading_progress_bar_enabled),UI("Show loading progress.","Muestra el progreso de carga."));
 #else
-        OPT(K_FAST,UI("Fast reboot","Reinicio rápido"),on_off(s->rom_fast_reboot_enabled),UI("Quick restart of the game.","Permite reiniciar el juego rápidamente."));
+        ADD(UI("Fast reboot","Reinicio rápido"),on_off(s->rom_fast_reboot_enabled),
+            UI("Return to the loaded game with RESET.","Vuelve al juego cargado al pulsar RESET"),0,0,K_FAST,16);
 #endif
         ADD(UI("Information and credits","Información y créditos"),NULL,UI("Menu version, authors and credits.","Versión del menú, autores y créditos."),HC_EXTERNAL,0,0,1);
+        /* Only dispatch to a real target. The two owners already validate it again. */
+        {
+            bool target=false;
+            if(ctx) for(int j=0;j<ctx->count;j++) target|=ctx->entries[j].command==HC_SESSION;
+            ADD(SX_LABEL,NULL,target?SX_HINT:UI("Select an N64 game first.","Selecciona primero un juego de N64."),
+                target?HC_SESSION:HC_NONE,0,0,15);
+        }
         GO(H_MAINT,maint,NULL,UI("Clear lists or restore defaults.","Borrar listas o restablecer los ajustes."),5);
         break;
     case H_HW:
@@ -358,7 +374,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         break;
     case H_MAINT:
         a->section=UI("System","Sistema"); a->title=maint;
-        GO(H_BACKUP,UI("Backup","Copia de seguridad"),NULL,UI("Export or restore your collection.","Exporta o recupera tu colección."),5);
+        GO(H_BACKUP,UI("Settings and collection backup","Copia de ajustes y colección"),NULL,UI("Excludes ROMs and saved games.","Excluye ROMs, partidas y savestates."),5);
         CMD(HC_CLEAR,UI("Clear favorites","Borrar favoritos"),UI("The ROMs and saves will stay on SD.","Conservarás los juegos y las partidas."),11);
         CMD(HC_HISTORY_CLEAR,UI("Clear history","Borrar historial"),UI("Clear the list of recently played games.","Vacía la lista de juegos recientes."),11);
         CMD(HC_RESET,UI("Reset settings","Restablecer ajustes"),UI("Restore the menu defaults after a restart.","Recupera los valores iniciales al reiniciar."),11);
@@ -459,9 +475,17 @@ static void music_adjust(hub_t *h, menu_t *m, int key, int d) {
     h->music_dirty=true;
 }
 
-static void save_music(hub_t *h,menu_t *m) {
-    if(h->music_dirty) settings_save(&m->settings);
-    h->music_dirty=false;
+static bool save_music(hub_t *h,menu_t *m) {
+    if(!h->music_dirty) return true;
+    settings_save(&m->settings);
+    h->music_failed=settings_write_failed();
+    h->music_dirty=h->music_failed;
+    if(h->music_failed) {
+        hub_literal(h->error,sizeof(h->error),
+            UI("SD error. B retries. Z exits without saving.","Error de SD. B reintenta. Z sale sin guardar."));
+        sound_play_effect(SFX_ERROR);
+    }
+    return !h->music_failed;
 }
 static void ask(hub_t *h,hub_cmd_t cmd) {
     h->confirm=cmd;
@@ -471,6 +495,8 @@ static void ask(hub_t *h,hub_cmd_t cmd) {
 static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     settings_t *s=&m->settings;
     bool local=h->page==H_LOCAL;
+    bool old_fixed=s->rom_boot_enabled;
+    unsigned old_direct=s->direct_game;
     hub_cmd_t result=HC_NONE;
     if(local && !target) return HC_NONE;
     switch(k) {
@@ -550,6 +576,14 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_RUMBLE:
         s->rumble_mode=(rumble_checked(s->rumble_mode)+RUMBLE_COUNT+d)%RUMBLE_COUNT;
         rumble_set_mode(s->rumble_mode); break;
+    case K_DIRECT: {
+        int count=(s->rom_boot_filename && *s->rom_boot_filename)?4:3;
+        int now=(!old_direct && old_fixed && count==4)?3:(int)old_direct;
+        int next=(now+count+d)%count;
+        s->rom_boot_enabled=next==3;
+        s->direct_game=next==3?0:next;
+        break;
+    }
     case K_SPLASH: s->splash_enabled=!s->splash_enabled; break;
     case K_CUSTOM_SPLASH: s->custom_splash_enabled=!s->custom_splash_enabled; break;
     case K_SAVER: s->screensaver_mode=!s->screensaver_mode; break;
@@ -586,8 +620,10 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     }
     if(h->page==H_FILES && k!=K_SIZE && k!=K_EMU) m->browser.reload=true;
     settings_save(s);
-    if(settings_write_failed()) hub_literal(h->error,sizeof(h->error),
-        UI("Cannot save config-lnr.ini","Error al guardar config-lnr.ini"));
+    if(settings_write_failed()) {
+        if(k==K_DIRECT) { s->rom_boot_enabled=old_fixed; s->direct_game=old_direct; }
+        hub_literal(h->error,sizeof(h->error),UI("Cannot save config-lnr.ini","Error al guardar config-lnr.ini"));
+    }
     return result;
 failed:
     hub_literal(h->error,sizeof(h->error),UI("Could not save artwork settings","No se pudieron guardar las imágenes"));
@@ -627,7 +663,7 @@ static int parent(int page) {
         case H_BACKUP: return H_MAINT;
         case H_PROFILES: case H_VIDEO: return H_DISPLAY;
         case H_TOOLS: return H_MANAGE;
-        case H_OPTIONS: case H_LOCAL: case H_MANAGE: return H_GAME;
+        case H_OPTIONS: case H_LOCAL: case H_FOLDER: case H_MANAGE: return H_GAME;
         case H_SORT: return H_COLLECTION;
         case H_LAYOUT: return H_ART;
         case H_HW: case H_MAINT: return H_SYSTEM;
@@ -743,7 +779,11 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     }
     if(m->actions.back || m->actions.options) {
         h->error[0]=0;
-        save_music(h,m);
+        if(h->music_failed && m->actions.options) {
+            h->music_failed=h->music_dirty=false;
+            return HC_CLOSE;
+        }
+        if(!save_music(h,m)) return HC_NONE;
         sound_play_effect(SFX_EXIT);
         if(p<=H_SETTINGS || m->actions.options) return HC_CLOSE;
         if(p==H_ART || p==H_LOCAL) release_art();
@@ -768,6 +808,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     uint8_t *r=&h->row[p];
     if(*r>=a.count) *r=a.count-1;
     h->error[0]=0;
+    h->music_failed=false;
     if(m->actions.go_up||m->actions.go_down) {
         *r=(*r+a.count+(m->actions.go_down?1:-1))%a.count;
         sound_play_effect(SFX_CURSOR);
@@ -788,7 +829,7 @@ hub_cmd_t hub_input(hub_t *h,menu_t *m,const hub_context_t *ctx,path_t *target) 
     }
     if(!q.key && !m->actions.enter) return HC_NONE;
     int cmd=q.cmd;
-    if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS)) h->browser_index=*r-((p==H_GAME && h->emulator && *r)?1:0);
+    if(h->from_sd && (p==H_GAME || p==H_MANAGE || p==H_TOOLS || p==H_FOLDER)) h->browser_index=*r-((p==H_GAME && h->emulator && *r)?1:0);
     if(cmd==HC_VIDEO) {
         video_try(h,m,*r);
         return HC_NONE;
@@ -939,7 +980,8 @@ static void icon(int k,int x,int y) {
         {8,28,127,62,62,54,34},{28,42,73,77,65,34,28},
         {79,72,78,72,74,112,32},{0},{28,127,0,34,42,42,62},
         {99,65,8,28,8,65,99},{28,54,93,119,63,48,28},
-        {28,34,34,34,29,6,3},{127,65,99,73,71,65,127}
+        {28,34,34,34,29,6,3},{127,65,99,73,71,65,127},
+        {92,98,113,1,65,34,28},{8,42,73,73,65,34,28}
     };
     if(k<=0 || k>=COUNT(marks)) return;
     color_t colors[]={C(0,0,0),C(110,213,255),C(79,237,157),C(255,148,132),C(197,156,255),GOLD,C(173,197,245)};
@@ -1165,14 +1207,14 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     for(int i=0;i<a.count;i++,y+=pitch) {
         row_t *q=&a.items[i];
         bool sel=i==row;
-        bool arrow=q->page || q->icon==10 || q->cmd==HC_EXTERNAL;
+        bool arrow=q->page || q->icon==10 || q->cmd==HC_EXTERNAL || q->cmd==HC_SESSION;
         bool adj=q->key && q->key!=K_AUDIO_STATS;
         if(sel) selection(left,y,588-left,pitch-2);
         int x=left+25;
         if(q->icon && q->icon!=10) { icon(q->icon,x,y); x+=36; }
         int end=arrow?548:571;
         int split=p==H_PROFILES ? 275 : q->key==K_SONG ? 210 : q->key==K_VOLUME ? 327 : 385;
-        bool preview=q->cmd==HC_SESSION && get_memory_size()<(8<<20);
+        bool preview=(q->cmd==HC_SESSION && get_memory_size()<(8<<20)) || (p==H_SYSTEM && !q->cmd && !q->page && !q->key);
         txt(x,y,(q->value ? split-8 : end)-x,ALIGN_LEFT,preview || (p==H_GAME && h->missing_folder && !i)?STL_GRAY:
             q->icon==11?STL_ORANGE:STL_DEFAULT,q->name);
         if(q->key==K_VOLUME) {
@@ -1201,6 +1243,10 @@ void hub_draw(hub_t *h,menu_t *m,const hub_context_t *ctx,component_boxart_t *ar
     }
     if(!images) help(h->error[0]?h->error:hint);
     else if(h->error[0]) ui_components_messagebox_draw("%s",h->error);
+    if(h->music_failed) {
+        ui_components_actions_bar_buttons_draw(NULL,UI("B: Retry","B: Reintentar"),NULL,NULL,UI("Z: Exit unsaved","Z: Salir sin guardar"));
+        return;
+    }
     const char *verb=p==H_VIDEO ? UI("A: Test","A: Probar") :
         q.key==K_AUDIO_STATS ? UI("A: Reset stats","A: Reiniciar datos") :
         q.key?UI("A: Change","A: Cambiar"):UI("A: Select","A: Elegir");

@@ -235,7 +235,8 @@ void settings_load (settings_t *settings) {
     settings->image_view_inspect = grid_image_valid(inspect) ? (grid_image_view_t)inspect : init.image_view_inspect;
     settings->image_view_load = grid_image_valid(load) ? (grid_image_view_t)load : init.image_view_load;
     settings->image_region_default = ini_get_int(ini, "menu", "image_region_default", init.image_region_default);
-    settings->rom_boot_enabled  = ini_get_bool(ini, "menu", "rom_boot_enabled", init.rom_boot_enabled);
+    settings->direct_game = crt_limit(ini_get_int(ini, "menu", "direct_game", 0),0,2,0);
+    settings->rom_boot_enabled  = !settings->direct_game && ini_get_bool(ini, "menu", "rom_boot_enabled", init.rom_boot_enabled);
     free(settings->rom_boot_path);
     settings->rom_boot_path     = strdup(ini_get_string(ini, "rom_boot", "path", init.rom_boot_path));
     free(settings->rom_boot_filename);
@@ -323,6 +324,7 @@ void settings_save (settings_t *settings) {
     ini_set_int(ini,  "menu", "image_view_inspect",  (int)settings->image_view_inspect);
     ini_set_int(ini,  "menu", "image_view_load",     (int)settings->image_view_load);
     ini_set_int(ini,  "menu", "image_region_default", settings->image_region_default);
+    ini_set_int(ini, "menu", "direct_game", settings->direct_game);
     ini_set_bool(ini, "menu", "rom_boot_enabled", settings->rom_boot_enabled);
     ini_set_string(ini, "rom_boot", "path", settings->rom_boot_path);
     ini_set_string(ini, "rom_boot", "filename", settings->rom_boot_filename);

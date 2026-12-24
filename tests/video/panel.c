@@ -150,8 +150,13 @@ void panels(bool is_classic) {
         h.page=H_LANG; FRAME("idioma");
         h.page=H_LAYOUT; FRAME("diseno"); h.row[H_LAYOUT]=4;m.settings.folders.history=true;FRAME("pestana-historial");h.row[H_LAYOUT]=3;m.settings.image_region_default=3;FRAME("japon");m.settings=init;
         h.page=H_START; FRAME("inicio");
+        h.row[H_START]=m.settings.splash_enabled?2:1;
+        m.settings.rom_boot_filename="Kart 64.z64";m.settings.rom_boot_enabled=true;
+        FRAME("inicio-fijo");
+        m.settings.rom_boot_enabled=false;m.settings.rom_boot_filename=NULL;
+        h.page=H_BACKUP; FRAME("copia");
         h.page=H_FILES; FRAME("partidas");
-        h.page=H_SYSTEM; FRAME("sistema");
+        h.page=H_SYSTEM; h.row[H_SYSTEM]=3; FRAME("sistema");
         h.page=H_HW; FRAME("accesorios");
         h.page=H_MAINT; FRAME("mantenimiento");
         h.page=H_CRT; h.crt_x=16; h.crt_y=12; FRAME("calibracion-crt");

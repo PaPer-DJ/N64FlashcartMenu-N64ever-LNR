@@ -18,6 +18,7 @@
  */
 
 #include <stdint.h>
+#include "slot_request.h"
 
 /* development extras from the routine's live-RAM days (the freeze table, glides, the pak
  * trace and their mailbox commands): out of the development build too unless asked for,
@@ -863,8 +864,12 @@ static uint32_t sd_shot_pending = 0; /* a screenshot's copy waits behind a state
 static uint32_t sd_shot_len = 0;     /* ... and its length */
 static void pif_poll_block_send(void);         /* the standard poll block into the PIF (after a load) */
 static uint32_t sd_pending_slot;              /* a state mirror waiting for the pak's to finish */
+/* A grant is carried by this save's checksummed header, never by writes
+ * into FAT from inside a game. Bind it to today's exact, finite slot count. */
+static uint32_t st_pair = 0;
+static uint32_t pair_offer(uint32_t n,uint32_t slot);
 static uint32_t st_suspend = 0;               /* the state being saved is a suspend: the next launch resumes it */
-static uint32_t resume_pending = 0;           /* the slot (+1) being loaded for that resume */
+static uint32_t resume_pending = 0;           /* clear the suspended flag only on an actual one-shot resume */
 static uint32_t resume_done = 0;              /* the boot-time resume was attempted */
 static uint32_t vpak_serve(uint32_t base);    /* the virtual Controller Pak (defined after the SD mirror) */
 static void vpak_tramp_apply(uint32_t on);     /* its jump in the game's handler: in place, or the game's own words */
@@ -887,6 +892,7 @@ static void ov_stamp_now(uint32_t *date, uint32_t *time);
 static uint32_t menu_run(uint32_t cause, uint32_t mi);
 static void feedback_tick(void);
 static void feedback_show(const char *text);
+static void save_feedback(uint32_t extra);
 static void feedback_reset(uint32_t origin, uint32_t width);
 static uint32_t frame_stash(void);
 static void slot_patch_clean_frame(uint32_t slot_base);
@@ -895,6 +901,9 @@ static void ov_disp_range(uint32_t *start, uint32_t *len);
 static void feedback_service(void);
 static void view_decline_notice(void);   /* borrowed mode: a declined FreeCam's message, on the loaded frame for a second */
 #define STATE_OP_MENU   9u
+#define STATE_OP_EXIT   10u
+/* Exact match only. L+R+Start is reserved by the original controller. */
+#define EXIT_KEYS       0x3004u
 static uint32_t st_view = 0, st_view_done = 0, st_view_status = 0;   /* a load followed by the frozen-frame viewer, then the load again */
 static uint32_t st_view_live = 0;     /* the live game: a save into a scratch cart slot first, the same after */
 static uint32_t view_run(void);
@@ -977,6 +986,7 @@ static void state_capture(uint32_t cause, uint32_t mi) {
     pio_read(0xB0000014u, &h->rom_crc2);
     ov_stamp_now(&h->stamp, &h->stamp_time);
     h->flags = 1u | (thumb_ready ? 2u : 0u) | (st_suspend ? 4u : 0u);   /* bit 2: resume on the next launch */
+    if(st_pair && !st_view_live) h->flags |= slot_pair_record(st_pair);
     h->cause = cause;
     h->badvaddr = c0_badvaddr();
     /* The world's clock is the one the game last saw: the freeze's start, not now.
@@ -1076,10 +1086,12 @@ static uint32_t hdr_status(const struct state_hdr *h, uint32_t crc1, uint32_t cr
 _Static_assert(IG_TRANSFER_BYTES>=4032 && !(0x20000u%IG_TRANSFER_BYTES),"IPL3 / stash");
 static uint32_t bounce[IG_TRANSFER_BYTES / 4u] __attribute__((aligned(16)));   /* (defined below; the save zeroes its head for the mirror's sector) */
 
-/* the RSP's memories, one 4 KiB half at a time through this buffer (the RSP is halted
- * at any moment a save or a load takes, so the CPU may touch them) */
-static uint32_t st_spmem[1024] __attribute__((aligned(16))) = {0};
-/* Its 4 KiB serve in turn (the blob is short of room): the live context a load compares
+/* The regular path completes all image DMA before copying the two RSP
+ * halves. Reuse its idle, aligned cart buffer for those same 4 KiB DMAs.
+ * The card-direct path keeps the separate full-size SD transfer area. */
+static uint32_t st_spmem[SC64SS_CARD_DIRECT ? 1024u : 0x190u] __attribute__((aligned(16))) = {0};
+_Static_assert(sizeof(bounce)>=4096u && sizeof(st_spmem)>=0x5C0u+128u,"RSP work areas");
+/* Dedicated staging for the live context a load compares
  * TLBs through, after the memories went in; the RSP stub's program and the words it
  * displaces, which a save uses before the memories are read and a load after they went
  * in. Never two at once. */
@@ -1092,19 +1104,19 @@ static uint32_t CD_UNUSED rsp_mem_save(uint32_t cart) {
     for (uint32_t half = 0; half < 2u; half++) {
         const vu32 *src = (const vu32 *)(0xA4000000u + half * 0x1000u);
         for (uint32_t i = 0; i < 1024u; i++) {
-            st_spmem[i] = src[i];
+            bounce[i] = src[i];
         }
         dcache_writeback_all();
-        if (!pi_dma((uint32_t)(uintptr_t)st_spmem, cart + half * 0x1000u, 0x1000u, 1u)) return 0;
+        if (!pi_dma((uint32_t)(uintptr_t)bounce, cart + half * 0x1000u, 0x1000u, 1u)) return 0;
     }
     return 1u;
 }
 
 static uint32_t CD_UNUSED rsp_mem_load(uint32_t cart) {
-    const vu32 *src = (const vu32 *)(0xA0000000u | ((uint32_t)(uintptr_t)st_spmem & 0x1FFFFFFFu));
+    const vu32 *src = (const vu32 *)(0xA0000000u | ((uint32_t)(uintptr_t)bounce & 0x1FFFFFFFu));
     for (uint32_t half = 0; half < 2u; half++) {
         dcache_writeback_all();
-        if (!pi_dma((uint32_t)(uintptr_t)st_spmem, cart + half * 0x1000u, 0x1000u, 0u)) return 0;
+        if (!pi_dma((uint32_t)(uintptr_t)bounce, cart + half * 0x1000u, 0x1000u, 0u)) return 0;
         vu32 *dst = (vu32 *)(0xA4000000u + half * 0x1000u);
         for (uint32_t i = 0; i < 1024u; i++) {
             dst[i] = src[i];
@@ -1889,6 +1901,7 @@ static void state_done(uint32_t status) {
     st_last_dma = st_dma_ticks;
     st_last_wait = st_wait;
     st_pending = 0;
+    st_pair = 0;
 }
 
 /* The resumed game takes its VI interrupt within the vblank. The freeze ended on the
@@ -2167,7 +2180,7 @@ static void state_service(uint32_t cause) {
         rom_write_set(1u);            /* the state, thumbnail and frame copies go to the cart */
     }
     crumb(2u, st_pending, mi);
-    if (st_pending == STATE_OP_MENU) {
+    if (st_pending == STATE_OP_MENU || st_pending == STATE_OP_EXIT) {
         uint32_t r = menu_run(cause, mi);
         if (r == 3u) {                    /* FreeCam here: the live world into a scratch slot, then the view */
             st_view_live = 1u;
@@ -2208,6 +2221,10 @@ view_live:
             state_done(ST_NO_STATE);
             return;
         }
+        /* A quick save never opens the panel. Only a successful save
+         * into the last real hole can carry a new request to the menu. */
+        uint32_t n=card_count(),extra=pair_offer(n,st_card);
+        if(extra) st_pair=n;
         thumb_capture();
         uint32_t saved = state_do_save(cause, mi);
         crumb(3u, saved, st_slot);
@@ -2215,10 +2232,10 @@ view_live:
             rom_write_set(0);             /* before the mirror: the cart is busy with that write for
                                            * longer than a command's timeout, so a later "off" is lost */
             card_set(st_card, st_hdr.flags, st_hdr.stamp, st_hdr.stamp_time, st_hdr.image_len);
-            if (!sd_write_card2(st_card, st_slot, 0) && (sd_state == 1u)) {
-                sd_pending_slot = st_slot;    /* the pak's mirror is streaming: this one follows it */
-            }
-            feedback_show("STATE SAVED");
+            uint32_t mirrored=sd_write_card2(st_card,st_slot,0);
+            if(!mirrored && sd_state==1u)sd_pending_slot=st_slot;
+            if(mirrored || sd_state==1u)save_feedback(extra);
+            else feedback_show("CHECK SD");
         } else {
             feedback_show("SAVE FAILED");
         }
@@ -2413,7 +2430,7 @@ static uint32_t pad_parse(uint32_t base) {
         w[i] = src[i];
     }
     uint32_t i = 0, ch = 0;
-    while (i < 63u) {
+    while (i <= 56u) {
         uint32_t t = pif_byte(w, i);
         if (t == 0xFEu) {
             break;                       /* end of the block */
@@ -2431,7 +2448,7 @@ static uint32_t pad_parse(uint32_t base) {
         uint32_t rxb = pif_byte(w, i + 1u);
         uint32_t rx = rxb & 0x3Fu;
         uint32_t cmd = pif_byte(w, i + 2u);
-        if ((ch == 0u) && (cmd == 0x01u) && (rx >= 4u) && ((i + 4u) < 64u)) {
+        if ((ch == 0u) && (cmd == 0x01u) && tx==1u && rx==4u && i<=56u) {
             if (rxb & 0xC0u) {
                 return 1;                /* no controller / overrun: keep the last value */
             }
@@ -2459,6 +2476,7 @@ static uint32_t pad_parse(uint32_t base) {
  * see them released and pressed again around a tap of the D-pad or Start (Mario 64 took
  * that for a camera press). A lone combo hides all of itself. */
 static uint32_t pad_combo_hide(void) {
+    if(hook_cfg.combo_menu && pad_buttons==EXIT_KEYS)return EXIT_KEYS;
     uint32_t hide = 0, common = 0xFFFFu;
     const uint32_t masks[3] = {hook_cfg.combo_save, hook_cfg.combo_load, hook_cfg.combo_menu};
     for (uint32_t i = 0; i < 3u; i++) {
@@ -2472,6 +2490,26 @@ static uint32_t pad_combo_hide(void) {
         hide |= hook_cfg.combo_shot;      /* the screenshot button is the routine's alone */
     }
     return hide;
+}
+
+/* Only the game-facing, successful P1 reply is translated. The combo
+ * detector and the menu's private controller polls keep the real buttons.
+ * Borrowed sessions keep their switch in the unused high byte of D_PADOK
+ * (big endian). The installer clears that word before handing off to P1. */
+static uint8_t digital_resident=0;
+static volatile uint8_t *digital_switch(void) {
+    return borrowed_mode() ? (volatile uint8_t *)0x800001BCu : &digital_resident;
+}
+
+static inline void digital_apply(volatile uint8_t *p) {
+    unsigned b=p[0],d=b&15;
+    if(!d)return;
+    int x=(int)(d&1)-(int)((d>>1)&1);
+    int y=(int)((d>>3)&1)-(int)((d>>2)&1);
+    int n=x && y ? 56 : 80;
+    p[0]=b&0xf0;
+    p[2]=(uint8_t)(x*n);
+    p[3]=(uint8_t)(y*n);
 }
 
 static void pad_si_tick(void) {
@@ -2488,6 +2526,7 @@ static void pad_si_tick(void) {
     if (!hook_cfg.combo_enabled) {
         return;
     }
+    pad_btn_addr=0;  /* a failed or unanswered poll must never reuse the previous pointer */
     uint32_t got = ((a >= 0x38u) && pad_parse(a - 0x38u)) || pad_parse(a);
     if (got) {
         pad_si_age = 0;               /* the tick's refresh stands down: a held combo is cleared from this block below */
@@ -2504,6 +2543,7 @@ static void pad_si_tick(void) {
             *(volatile uint8_t *)pad_btn_addr &= (uint8_t)~(sb >> 8);
             *(volatile uint8_t *)(pad_btn_addr + 1u) &= (uint8_t)~sb;
         }
+        if(digital_resident)digital_apply((volatile uint8_t *)pad_btn_addr);
     }
 }
 
@@ -2544,6 +2584,8 @@ static void state_queue(uint32_t op) {
         if (!card_info(hook_cfg.cur_slot, &st, 0, 0)) {
             return;                  /* no such card slot (or none configured) */
         }
+        /* Re-saving the granting slot before restart keeps its request. */
+        st_pair=(op==STATE_OP_SAVE && (st&8u))?card_count():0;
         if ((op == STATE_OP_LOAD) && !(st & 0xFFu)) {
             return;                  /* nothing saved there */
         }
@@ -2580,9 +2622,9 @@ static void combo_service(void) {
     } else {
         combo_cnt_load = 0;
     }
-    if (hook_cfg.combo_menu && ((pad_buttons & hook_cfg.combo_menu) == hook_cfg.combo_menu)) {
+    if (hook_cfg.combo_menu && (pad_buttons==EXIT_KEYS || (pad_buttons & hook_cfg.combo_menu)==hook_cfg.combo_menu)) {
         if (++combo_cnt_menu == hook_cfg.combo_hold) {
-            state_queue(STATE_OP_MENU);
+            state_queue(pad_buttons==EXIT_KEYS ? STATE_OP_EXIT : STATE_OP_MENU);
         }
     } else {
         combo_cnt_menu = 0;
@@ -3638,6 +3680,7 @@ static void cd_tables_init(void) {
                 pio_read(SD_BRAM_SECTOR + 0x0C, &il);
                 pio_read(SD_BRAM_SECTOR + 0x1C, &d);
                 pio_read(SD_BRAM_SECTOR + 0x44, &t);
+                if (!slot_pair_matches(fl,n)) fl &= ~8u;
                 cd_index[32u + 3u * k] = (fl & 0xFFu) | ((il < STATE_IMAGE_LEN_B) ? SLX_RESIDENT : 0u);
                 cd_index[33u + 3u * k] = d;
                 cd_index[34u + 3u * k] = t;
@@ -4599,9 +4642,9 @@ static void speed_hold(void) {
                 } else {
                     step_held = 0;
                 }
-                if (hook_cfg.combo_menu && ((b & hook_cfg.combo_menu) == hook_cfg.combo_menu)) {
+                if (hook_cfg.combo_menu && (b==EXIT_KEYS || (b & hook_cfg.combo_menu)==hook_cfg.combo_menu)) {
                     if (++held >= 30u) {
-                        state_queue(STATE_OP_MENU);
+                        state_queue(b==EXIT_KEYS ? STATE_OP_EXIT : STATE_OP_MENU);
                         break;
                     }
                 } else {
@@ -4824,6 +4867,12 @@ static uint32_t menu_exit(void) {
 }
 
 #include "ss_overlay.c"
+
+static void save_feedback(uint32_t extra) {
+    feedback_show(extra ? ((hook_cfg.spare & 0x01000000u) ?
+                "GUARDADO. +2 AL VOLVER SI CABEN" :
+                "SAVED. +2 ON RESTART IF SPACE") : "STATE SAVED");
+}
 
 /* A frame buffer that reaches into our home shows our own bytes at its bottom for as long as
  * we are in (Pokemon Stadium 2 keeps its buffers at the top of RAM: noise under the panel, and
@@ -5434,6 +5483,8 @@ static uint32_t shot_borrow(void) {
 /* One visit: the action the monitor was asked for, synchronously. */
 static void borrow_run(void) {
     uint32_t op = BORROW_REQ & 0xFFu;
+    uint32_t quick_exit = op==8u;
+    if(quick_exit)op=3u; /* same VI handling as a normal IGR visit */
     borrow_mi = (BORROW_REQ >> 8) & 0x3Fu;   /* the monitor's moment (mt_trigger) */
     uint32_t cause = c0_cause();
     uint32_t c_in = c0_count(), cmp_in = c0_compare();   /* the game's clock as we found it */
@@ -5470,7 +5521,7 @@ static void borrow_run(void) {
             return;
         }
         hook_cfg.cur_slot = slot - 1u;
-        resume_pending = slot;
+        resume_pending = !(hook_cfg.spare & 0x02000000u);
         op = 2u;
     }
     pak_ctl_load();                   /* the virtual pak's site words, for the state copies (and op 6) */
@@ -5507,7 +5558,7 @@ static void borrow_run(void) {
         }
         state_queue(STATE_OP_LOAD);
     } else if (op == 3u) {
-        state_queue(STATE_OP_MENU);
+        state_queue(quick_exit ? STATE_OP_EXIT : STATE_OP_MENU);
     } else {
         return;
     }
@@ -5717,7 +5768,7 @@ void hook_tick(void) {
         uint32_t slot = hook_cfg.resume_card - 1u;
         if (slot < card_count()) {
             hook_cfg.cur_slot = slot;
-            resume_pending = slot + 1u;
+            resume_pending = !(hook_cfg.spare & 0x02000000u);
             state_queue(STATE_OP_LOAD);
         }
     }

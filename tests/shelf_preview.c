@@ -25,7 +25,7 @@ static void fill(int l,int t,int r,int b,unsigned col) {
     for(int y=t;y<b;y++)for(int x=l;x<r;x++)pix(x,y,col,255);
 }
 static void blit(const surface_t *src,int x,int y,const rdpq_blitparms_t *p) {
-    if(src->fmt==FMT_RGBA16) {
+    if(src->fmt==FMT_RGBA16 && src->width!=80) {
         assert(src->width==100 && src->height==26);
         brand_x=x;brand_y=y;
     }
@@ -200,7 +200,12 @@ static void ui_components_actions_bar_buttons_draw(const char *a,const char *b,c
         }
         char label[2]={*h->label,0};
         print_label(&(rdpq_textparms_t){.style_id=(*label=='Z'||*label=='C'||*label=='R')?STL_KEY_INK:0},1,h->x+h->key_dx,y+h->key_dy,label);
-        print_label(NULL,1,h->x+28-h->left,y+bar.baseline,h->label+3);
+        const char *txt=h->label+3;
+        if(*label=='B' && strstr(txt," *")){
+            char t[48];snprintf(t,sizeof(t),"%.*s",(int)strlen(txt)-2,txt);
+            print_label(NULL,1,h->x+28-h->left,y+bar.baseline,t);
+            shelf_icon(GL_STAR,h->x+28+h->width-14,y+4,RGBA32(255,215,58,255));
+        }else print_label(NULL,1,h->x+28-h->left,y+bar.baseline,txt);
     }
 }
 #define POPUP_MAX_VIS 11
@@ -359,6 +364,7 @@ static void capture(char **argv){
             shelf_tile(x,y,w,h,i==6,scene==11 && i==6);
             cover_fit_t fit=cover_fit(art[i].width,art[i].height,w,h);
             blit(art+i,x+fit.x,y+fit.y,&(rdpq_blitparms_t){fit.scale,fit.scale});
+            draw_badges(x+w,y,libs&&(i==1||i==6||i==10||i==13),i==1||i==4||i==6||i==12);
         }
         shelf_footer(NULL,"USA",7,15);
         title_line(grid_work.draw.next.bytes,"GoldenEye 007",VISIBLE_AREA_X0+85,SHELF_BOTTOM+14,
@@ -370,16 +376,16 @@ static void capture(char **argv){
         if(pass==5) {
             jump_letter='G';jump_tick=ticks;
             draw_letter_jump();
-            ui_components_actions_bar_buttons_draw("A: Ver",NULL,"S: Jugar","C: ▲▼ Pág. ◀▶ A-Z","Z: Menú");
+            ui_components_actions_bar_buttons_draw("A: Ver",NULL,"S: Jugar","C: ▲▼ Pág. ◀▶ A/Z","Z: Menú");
             check(argv[2],t,3);
             ticks+=1000;
             draw_letter_jump();
             assert(!jump_letter);
             continue;
         }
-        if(libs) ui_components_actions_bar_buttons_draw("A: Ver","B: Añadir *","S: Jugar","C: ▲▼ Pág. ◀▶ A-Z","Z: Menú");
+        if(libs) ui_components_actions_bar_buttons_draw("A: Ver","B: Quitar *","S: Jugar","C: ▲▼ Pág. ◀▶ A/Z","Z: Menú");
         else
-        ui_components_actions_bar_buttons_draw("A: Ver","B: Mover","S: Jugar","C: ▲▼ Pág. ◀▶ Ini/Fin","Z: Menú");
+        ui_components_actions_bar_buttons_draw("A: Ver","B: Mover","S: Jugar","C: ▲▼ Pág. ◀▶ A/Z","Z: Menú");
         if(scene>=6) {
             check(argv[2],t,scene-2);
             continue;
@@ -396,7 +402,7 @@ static void capture(char **argv){
             shelf_footer(NULL,"USA",7,15);
             title_line(grid_work.draw.next.bytes,"GoldenEye 007",VISIBLE_AREA_X0+85,SHELF_BOTTOM+14,
                    VISIBLE_AREA_WIDTH-188,STL_YELLOW,sel_fav,true);
-            ui_components_actions_bar_buttons_draw("A: Ver","B: Añadir *","S: Jugar","C: ▲▼ Pág. ◀▶ Ini/Fin","Z: Menú");
+            ui_components_actions_bar_buttons_draw("A: Ver","B: Añadir *","S: Jugar","C: ▲▼ Pág. ◀▶ A/Z","Z: Menú");
             check(argv[2],t,25);
             m.settings.folders.history=false;
             libs=0; memcpy(rgb,copy,sizeof(rgb)); free(copy);

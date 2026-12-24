@@ -364,20 +364,30 @@ static const char *const speed_names[5]={"Normal","1/2","1/4","1/8","Step"};
 static const uint32_t speed_divs[5]={1u,2u,4u,8u,SPEED_STEP};
 #include "igr_panel.inc"
 
-/* the empty card slots, one of them (`except`) left out of the count (SLX_NONE: none) */
-static uint32_t card_empties(uint32_t n, uint32_t except) {
-    uint32_t c = 0;
-    for (uint32_t i = 0; i < n; i++) {
-        uint32_t st = 0;
-        if (i == except) continue;
-        slx_rd(SLX_CARD + 12u * i, &st);
-        if (!(st & 0xFFu)) c++;
+/* The first free physical slot, n if full, n+1 if full with a pending
+ * request. Never treat a failed index read as a free slot or permission. */
+static uint32_t card_gap(uint32_t n, uint32_t except) {
+    unsigned pending=0;
+    for(unsigned i=0;i<n;++i) {
+        uint32_t st;
+        if(i==except) continue;
+        if(!slx_rd(SLX_CARD+12u*i,&st)) return SLX_NONE;
+        if(!(st&255u)) return i;
+        pending |= st&8u;
     }
-    return c;
+    return n+!!pending;
+}
+
+static uint32_t pair_offer(uint32_t n,uint32_t slot) {
+    uint32_t st=0;
+    if(n<2 || n>254 || slot>=n || (hook_cfg.card_flags&2u) ||
+       !card_info(slot,&st,0,0) || (st&255u)) return 0;
+    uint32_t gap=card_gap(n,slot);
+    return gap>=n && gap!=SLX_NONE;
 }
 
 /* Returns 0 = resume the game, 1 = load st_slot. Saves happen inside.
- * Two pages, L or R switches: Slots (states) and Game (speed). */
+ * Two pages, L or R switches: Slots (states) and Options. */
 static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     struct ov_screen s;
     ig_panel_t ui;
@@ -392,19 +402,23 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     ig_begin(&ui,&s);
     uint32_t vrows=(ui.h-59)/12;
     if(vrows>MENU_MAX_ROWS)vrows=MENU_MAX_ROWS;
+    const unsigned shown=slot_rows(n);
+    if(shown && vrows>shown)vrows=shown;
 
     /* the list is the card's: every file of this game, in a window of MENU_MAX_ROWS rows.
      * A row's date and time come from the index; the thumbnail from the cart slot holding
      * the state or, for one on the card only, from its file's head read into the scratch */
     uint32_t cur = (n && (hook_cfg.cur_slot < n)) ? hook_cfg.cur_slot : 0, top = 0;
     uint32_t prev = 0xFFFFu, confirm = 0, result = 0, redraw = 1, page = 0, grow = 0, exit_after = 0;
-    uint32_t pak_on = (hook_cfg.spare & 4u) ? 1u : 0u, rows = (pak_on ? 6u : 5u) + MENU_CAM_ROW;   /* the Game page's rows: SPEED, SOUND, EXIT, SUSPEND, [PAK,] DELETE[, FREECAM] */
-    uint32_t gcam = rows - 1u;                    /* the FREECAM HERE row (the viewer builds) */
-    uint32_t gdel = gcam - MENU_CAM_ROW;          /* the DELETE row */
+    /* Fixed actions first. Optional rows are absent from input AND drawing. */
+    unsigned pak_on=!!(hook_cfg.spare&4u);
+    unsigned speed_at=4u+pak_on;
+    unsigned gcam=speed_at+((hook_cfg.spare&0x04000000u) && !borrowed_mode()?2u:0u);
+    unsigned rows=gcam+MENU_CAM_ROW;
     uint32_t thumb_n = SLX_NONE;                  /* the card slot whose head is in the scratch */
     uint32_t cst = 0;                             /* the highlighted row's state word */
     if (pak_on && !borrowed_mode()) pak_live_from_cfg();
-    if (borrowed_mode()) grow = 2u;              /* the Game page's speed rows need the Slow motion option (the resident hook) */
+    if(st_pending==STATE_OP_EXIT){page=1;confirm=2;}
     uint32_t last_move = c0_count();
     const char *note = 0;
     crumb(0x71u, cur, n);                         /* about to draw */
@@ -414,8 +428,8 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             if(cur<top)top=cur;
             if(cur>=top+vrows)top=cur+1-vrows;
             cst=0;
-            if(n)card_info(cur,&cst,0,0);
-            ig_action(&ui,page,grow,gdel,cur,n,top,rows,vrows,confirm,cst,&thumb_n,note);
+            if(cur<n)card_info(cur,&cst,0,0);
+            ig_action(&ui,page,grow,speed_at,cur,n,top,rows,vrows,confirm,cst,&thumb_n,note);
             note=0;
             redraw=0;
         }
@@ -446,13 +460,20 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
         }
         if (!confirm && (pressed & 0x0030u)) {   /* L or R: the other page */
             page ^= 1u;
+            grow=0;
             redraw = 1;
+        } else if (confirm==7u) {
+            /* The exit always goes through the normal unsaved-game warning.
+             * Neither opening this help nor moving the cursor changes the SD. */
+            if(pressed & 0xC000u) {
+                confirm=(pressed & 0x4000u)?0u:2u;
+                redraw=1;
+            }
         } else if ((confirm == 2u) || (confirm == 3u)) {   /* leaving: yes or no */
-            if (pressed & 0x8000u) {
+            if (!(pressed & 0x4000u) && (pressed & (confirm==2u?0x9000u:0x8000u))) {
                 if (confirm == 3u) {
                     confirm = 0;
                     exit_after = 1u;
-                    st_suspend = 1u;
                     goto do_save;
                 }
                 confirm = 0;
@@ -476,29 +497,26 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             }
         } else if (page == 1u) {
             if (up || down) {
-                if (borrowed_mode()) {                /* EXIT, SUSPEND, PAK and DELETE only */
-                    uint32_t k = grow - 2u, m = rows - 2u;
-                    grow = 2u + (up ? ((k + m - 1u) % m) : ((k + 1u) % m));
-                } else {
-                    grow = up ? ((grow + rows - 1u) % rows) : ((grow + 1u) % rows);
-                }
+                grow = up ? ((grow + rows - 1u) % rows) : ((grow + 1u) % rows);
                 redraw = 1;
+                continue;
             }
-            if (up || down) continue;
-            if (pak_on && (grow == 4u) && (left || right || (pressed & 0x8000u))) {   /* the pak: out, or in at port 1..4 */
+            if (grow==3u && (left || right || (pressed&0x8000u))) {
+                *digital_switch()^=1;
+                redraw=1;
+            } else if (pak_on && grow==4u && (left || right || (pressed & 0x8000u))) {
                 uint32_t st = vpak_in ? (vpak_ch + 1u) : 0u;
                 st = left ? ((st + 4u) % 5u) : ((st + 1u) % 5u);
                 pak_live_change(st);
                 if (!pak_live_store()) note = IG("Cart busy","Cartucho ocupado");
                 redraw = 1;
-            }
-            if (((grow == 2u) || (grow == 3u) || (grow >= gdel)) && (left || right)) {   /* no value here: the other page */
+            } else if ((grow<3u || grow==gcam) && (left || right)) {   /* no value here: the other page */
                 page = 0;
                 redraw = 1;
                 continue;
             }
-            if ((grow < 2u) && (left || right || (pressed & 0x8000u))) {
-                if (grow == 0) {
+            if (grow>=speed_at && grow<gcam && (left || right || (pressed & 0x8000u))) {
+                if (grow == speed_at) {
                     speed_sel = (right || (pressed & 0x8000u)) ? ((speed_sel + 1u) % 5u) : ((speed_sel + 4u) % 5u);
                     speed_div = speed_divs[speed_sel];
                     step_prev = 0xFFFFu;
@@ -506,15 +524,15 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     slow_sound ^= 1u;
                 }
                 redraw = 1;
-            } else if (((grow == 2u) || (grow == 3u)) && (pressed & 0x8000u)) {   /* A: exit, or suspend */
-                if ((grow == 3u) && !n) { note = IG("No slots","Sin ranuras"); redraw = 1; continue; }
-                if ((grow == 3u) && (sd_state == 1u)) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
-                confirm = (grow == 2u) ? 2u : 3u;
+            } else if ((grow < 2u) && (pressed & 0x8000u)) {   /* A: exit, or suspend */
+                if ((grow == 1u) && cur>=n) { note = IG("No slots","Sin ranuras"); redraw = 1; continue; }
+                if ((grow == 1u) && (sd_state == 1u)) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
+                confirm = grow+2u;
                 redraw = 1;
             } else if ((grow == gcam) && (pressed & 0x8000u)) {   /* A: FreeCam on the live game (the caller saves it to a scratch slot and views it) */
                 result = 3u;
                 break;
-            } else if ((grow == gdel) && (pressed & 0x8000u)) {   /* A: delete the highlighted slot's state */
+            } else if ((grow == 2u) && (pressed & 0x8000u)) {   /* A: delete the highlighted slot's state */
                 if (!(cst & 0xFFu)) { note = IG("Empty slot","Ranura libre"); redraw = 1; continue; }
                 if (sd_state == 1u) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
                 confirm = 5u;
@@ -540,7 +558,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             }
         } else {
             if (n && (up || down)) {
-                cur = up ? ((cur + n - 1u) % n) : ((cur + 1u) % n);
+                cur = up ? ((cur + shown - 1u) % shown) : ((cur + 1u) % shown);
                 redraw = 1;
             }
             if (n && (pressed & 0x0008u)) {       /* C-up: a page up */
@@ -548,11 +566,12 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 redraw = 1;
             }
             if (n && (pressed & 0x0004u)) {       /* C-down: a page down */
-                cur = ((cur + vrows) < n) ? (cur + vrows) : (n - 1u);
+                cur = ((cur + vrows) < shown) ? (cur + vrows) : (shown - 1u);
                 redraw = 1;
             }
             if (left || right) {                  /* the Game page, as L and R */
                 page = 1u;
+                grow=0;
                 redraw = 1;
                 continue;
             }
@@ -563,7 +582,13 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             /* A movement and a command may arrive in the same SI poll.
              * Never apply a button to a slot the player has not seen yet. */
             if(redraw)continue;
-            if ((pressed & (0x8000u | MENU_VIEW_KEY)) && (cst & 0xFFu)) {   /* A: load (C-right: load and view the frame) */
+            if(cur>=n) {
+                if((pressed & 0xA001u)==0x8000u && n && cur<n+2 && ui.gap!=SLX_NONE) {
+                    if(ui.gap<n)cur=ui.gap;
+                    else confirm=7u;
+                    redraw=1;
+                }
+            } else if ((pressed & (0x8000u | MENU_VIEW_KEY)) && (cst & 0xFFu)) {   /* A: load (C-right: load and view the frame) */
                 if (borrowed_mode() && (cst & SLX_RESIDENT)) { confirm = 6u; redraw = 1; continue; }   /* saved with Slow motion on: it needs it */
                 if (sd_state == 1u) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
                 ig_progress(&ui,(cst & 0xFF00u) ? IG("Loading...","Cargando...") : IG("Reading card...","Leyendo tarjeta..."));
@@ -588,10 +613,10 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 }
                 break;
             }
-            if (n && (pressed & 0x2000u)) {       /* Z: save */
+            if (cur<n && (pressed & 0x2000u)) {       /* Z: save */
                 if (sd_state == 1u) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
                 if (cst & 0xFFu) { confirm = 1; redraw = 1; continue; }
-                if (card_empties(n, cur) == 0) { confirm = 4u; redraw = 1; continue; }   /* the last empty slot: say so first */
+                if ((n<2 || n>254) && card_gap(n,cur)>=n) { confirm=4u; redraw=1; continue; }
                 goto do_save;
             }
         }
@@ -602,10 +627,12 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
         continue;
 do_save:
         {
+            if(cur>=n) continue;  /* including Save & exit on the Game tab */
             ig_progress(&ui,exit_after ? IG("Saving and exiting...","Guardando y saliendo...") : IG("Saving...","Guardando..."));
             uint32_t base = card_bind(cur, 0, 0xFFu);   /* a cart slot for it (the least recently used one goes) */
             if (!base) {
                 note = IG("No free space","Sin espacio libre");
+                st_pair=0;
                 exit_after = 0;
                 st_suspend = 0;
                 redraw = 1;
@@ -615,21 +642,31 @@ do_save:
             st_card = cur;
             hook_cfg.cur_slot = cur;
             st_dma_ticks = 0;
+            uint32_t added=pair_offer(n,cur);
+            st_pair=(added || (cst&8u)) ? n : 0;
+            st_suspend=exit_after;
             uint32_t r = state_do_save(cause, mi);
-            st_suspend = 0;
+            st_suspend = st_pair = 0;
             if (r == ST_OK) {
                 slot_patch_clean_frame(st_slot);  /* the state gets the frame under the panel */
                 rom_write_set(0);                 /* before the mirror (see the combo save path) */
                 card_set(cur, st_hdr.flags, st_hdr.stamp, st_hdr.stamp_time, st_hdr.image_len);
-                if (!sd_write_card2(cur, st_slot, 0) && (sd_state == 1u)) {
+                unsigned mirrored=sd_write_card2(cur,st_slot,0);
+                if (!mirrored && sd_state==1u) {
                     sd_pending_slot = st_slot;
                 }
                 ui.shown=thumb_n=SLX_NONE;
                 menu_saves++;
-                note = IG("State saved","Estado guardado");
+                note = !added ? IG("State saved","Estado guardado") : ui.w>=280 ?
+                    IG("Saved. +2 on restart if space allows.","Guardado. +2 al reiniciar si hay espacio.") :
+                    IG("Saved. +2 on restart if space.","Guardado. +2 al volver si caben.");
+                if(!mirrored && sd_state!=1u) {
+                    note=IG("Check SD. Save not confirmed.","Revisa SD. Guardado sin confirmar");
+                    exit_after=0;
+                }
                 if (exit_after) {
                     exit_after = 0;
-                    ig_progress(&ui,IG("Leaving...","Saliendo..."));
+                    ig_progress(&ui,added?note:IG("Leaving...","Saliendo..."));
                     if (!menu_exit()) note = IG("Exit unavailable","Salida no disponible");
                 }
             } else {

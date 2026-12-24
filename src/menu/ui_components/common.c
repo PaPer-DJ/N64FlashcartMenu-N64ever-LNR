@@ -759,13 +759,16 @@ void ui_components_actions_bar_buttons_draw(const char *a, const char *b, const 
         rdpq_text_printn(&(rdpq_textparms_t){.style_id = style}, bar.font,
                          h->x + h->key_dx, y + h->key_dy, h->label, 1);
         int x = h->x + KEY_D + KEY_GAP;
+        if(h->save_icon && h->width>=20)
+            shelf_icon(GL_SAVE,x+h->width-16,y+4,RGBA32(90,217,255,255));
         size_t len=key=='B'?strlen(h->label+3):0;
         if(!h->clipped && len>=2 && !strcmp(h->label+3+len-2," *")) {
             rdpq_text_printn(NULL, bar.font, x-h->left, y+bar.baseline, h->label+3, len-2);
             shelf_icon(GL_STAR,x+h->width-14,y+4,RGBA32(255,215,58,255));
         } else if (h->clipped) {
-            rdpq_set_scissor(x, y, x + h->width, y + KEY_D);
-            rdpq_text_print(&(rdpq_textparms_t){.width=h->width, .wrap=WRAP_ELLIPSES},
+            int width=h->width-(h->save_icon && h->width>=20?20:0);
+            rdpq_set_scissor(x, y, x + width, y + KEY_D);
+            rdpq_text_print(&(rdpq_textparms_t){.width=width, .wrap=WRAP_ELLIPSES},
                             bar.font, x, y + bar.baseline, h->label + 3);
             rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
         } else {

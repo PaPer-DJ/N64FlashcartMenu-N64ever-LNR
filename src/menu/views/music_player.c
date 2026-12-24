@@ -119,22 +119,10 @@ static void draw (menu_t *menu, surface_t *d) {
         mp3player_get_samplerate()
     );
 
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        UI(
-           "A: %s\n"
-        "B: Exit\n",
-           "A: %s\n"
-        "B: Salir\n"),
-        mp3player_is_playing() ? UI("Pause", "Pausa") : mp3player_is_finished() ? UI("Play again", "Volver a reproducir") : UI("Play", "Reproducir")
-    );
-
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        UI("◀ Rewind | Fast forward ▶\n", "◀ Retroceder   Avanzar ▶\n")
-    );
+    ui_components_actions_bar_buttons_draw(
+        mp3player_is_playing()?UI("A: Pause","A: Pausa"):mp3player_is_finished()?
+            UI("A: Replay","A: Repetir"):UI("A: Play","A: Reproducir"),
+        UI("B: Back","B: Volver"),NULL,UI("C: ◀▶ Fast seek","C: ◀▶ Salto rápido"),NULL);
 
     rdpq_detach_show();
 }

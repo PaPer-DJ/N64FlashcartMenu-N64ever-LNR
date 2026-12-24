@@ -323,6 +323,7 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
 /* Intrinsic support for this exact cartridge revision, irrespective of preferences. */
 int rom_sharp_profile(const rom_info_t *info);
 int rom_sharp_status(const rom_info_t *info);
+int rom_inspect_options(path_t *path,rom_info_t *info);
 int rom_sharp_read(path_t *path,int8_t *mode);
 rom_err_t rom_sharp_save(path_t *path,int profile,int mode);
 

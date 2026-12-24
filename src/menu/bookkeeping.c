@@ -89,7 +89,7 @@ static bool load_field(bookkeeping_item_t *it, const char *field, const char *va
             if (v < BOOKKEEPING_TYPE_EMPTY || v > BOOKKEEPING_TYPE_DISK) return false;
             it->bookkeeping_type = (bookkeeping_item_types_t)v;
         } else {
-            it->presents_as = (int)v;
+            it->presents_as = v>=0 && v<=3 ? (short)v : 0;
         }
     } else if (!strcmp(field, "game_code")) {
         if (strlen(value) >= sizeof(it->game_code)) return false;
@@ -329,6 +329,7 @@ bool bookkeeping_library_toggle(bookkeeping_t *book, const bookkeeping_item_t *i
         if (list[FAVORITES_COUNT-1].bookkeeping_type!=BOOKKEEPING_TYPE_EMPTY ||
             !bookkeeping_favorite_add_nosave(book,item->primary_path,item->secondary_path,item->bookkeeping_type))
             return false;
+        list[0].save_mark=item->save_mark;
         if (bookkeeping_save_favorites(book)) return true;
         bookkeeping_favorite_remove_nosave(book,0);
         return false;

@@ -789,6 +789,11 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
  * Duplicates `@p` src first. Only if allocation succeeds does it free the
  * existing *dst and replace it. Returns false on OOM; *dst is unchanged.
  */
+/* Keep infrequent SD operations small on a 4 MiB console. */
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static bool replace_owned_string(char **dst, const char *src) {
     char *copy = strdup(src ? src : "");
     if (!copy) {
@@ -1145,6 +1150,35 @@ int rom_sharp_status(const rom_info_t *info) {
     return profile;
 }
 
+/* Keep one INI lookup per artwork tile. Old (unscoped) values remain
+   read-only defaults. Scope new values by full card-relative filename,
+   including the extension, path and all dots. No change to state IDs. */
+static void rom_section(path_t *path,const char *type,char out[56]) {
+    const char *name=path_get(path),*colon=strchr(name,':');
+    if(colon) name=colon+1;
+    uint64_t id=UINT64_C(14695981039346656037);
+    bool slash=false;
+    for(;*name;name++) {
+        unsigned c=(unsigned char)*name;
+        if(c==92) c='/';
+        if(slash && c=='/') continue;
+        slash=c=='/';
+        if(c>='A' && c<='Z') c+='a'-'A';
+        id=(id^c)*UINT64_C(1099511628211);
+    }
+    snprintf(out,56,"rom_%08lX%08lX_%s",(unsigned long)(id>>32),(unsigned long)(uint32_t)id,type);
+}
+static int scoped_int(path_t *path,ini_t *ini,const char *type,const char *key,int def) {
+    char section[56];
+    rom_section(path,type,section);
+    return ini_get_int(ini,section,key,ini_get_int(ini,type,key,def));
+}
+static bool scoped_bool(path_t *path,ini_t *ini,const char *type,const char *key,bool def) {
+    char section[56];
+    rom_section(path,type,section);
+    return ini_get_bool(ini,section,key,ini_get_bool(ini,type,key,def));
+}
+
 static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     /* Primary location: <prefix>/menu/n64ever/gameconfigs/<stem>.ini */
     path_t *rom_info_path = custom_ini_path(path);
@@ -1174,29 +1208,29 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     rom_info->settings.clear_rdram_enabled=false;
     if (rom_config_ini) {
         // general
-        rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
-        rom_info->settings.session=sx_normalize((unsigned)ini_get_int(rom_config_ini, "", "lnr_session", 0));
-        rom_info->settings.clear_rdram_enabled = ini_get_bool(rom_config_ini, "", "clear_rdram_enabled", false);
-        rom_info->settings.patches_enabled = ini_get_bool(rom_config_ini, "", "patches_enabled", false);
+        rom_info->settings.cheats_enabled = scoped_bool(path,rom_config_ini, "", "cheats_enabled", false);
+        rom_info->settings.session=sx_normalize((unsigned)scoped_int(path,rom_config_ini, "", "lnr_session", 0));
+        rom_info->settings.clear_rdram_enabled = scoped_bool(path,rom_config_ini, "", "clear_rdram_enabled", false);
+        rom_info->settings.patches_enabled = scoped_bool(path,rom_config_ini, "", "patches_enabled", false);
         char key[SHARP_KEY_SIZE];
         if(is_memory_expanded() && sharp_key(sharp_profile(rom_info->game_code,rom_info->version,
                                                     (uint64_t)rom_info->check_code),key)) {
-            rom_info->settings.sharpness=sharp_local(ini_get_int(rom_config_ini,"lnr_video",key,SHARP_INHERIT));
+            rom_info->settings.sharpness=sharp_local(scoped_int(path,rom_config_ini,"lnr_video",key,SHARP_INHERIT));
         }
-        rom_info->settings.presents_as = (rom_presents_as_t)ini_get_int(rom_config_ini, "", "presents_as", ROM_PRESENTS_AS_AUTO);
+        rom_info->settings.presents_as = (rom_presents_as_t)scoped_int(path,rom_config_ini, "", "presents_as", ROM_PRESENTS_AS_AUTO);
         
         // overrides
-        rom_info->boot_override.cic_type = ini_get_int(rom_config_ini, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
+        rom_info->boot_override.cic_type = scoped_int(path,rom_config_ini, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
         if (rom_info->boot_override.cic_type != ROM_CIC_TYPE_AUTOMATIC) {
             rom_info->boot_override.cic = true;
         }
 
-        rom_info->boot_override.save_type = ini_get_int(rom_config_ini, "custom_boot", "save_type", SAVE_TYPE_AUTOMATIC);
+        rom_info->boot_override.save_type = scoped_int(path,rom_config_ini, "custom_boot", "save_type", SAVE_TYPE_AUTOMATIC);
         if (rom_info->boot_override.save_type != SAVE_TYPE_AUTOMATIC) {
             rom_info->boot_override.save = true;
         }
 
-        rom_info->boot_override.tv_type = ini_get_int(rom_config_ini, "custom_boot", "tv_type", ROM_TV_TYPE_AUTOMATIC);
+        rom_info->boot_override.tv_type = scoped_int(path,rom_config_ini, "custom_boot", "tv_type", ROM_TV_TYPE_AUTOMATIC);
         if (rom_info->boot_override.tv_type != ROM_TV_TYPE_AUTOMATIC) {
             rom_info->boot_override.tv = true;
         }
@@ -1224,7 +1258,13 @@ static rom_err_t save_rom_config_setting_to_file (path_t *path, const char *type
         return ROM_ERR_SAVE_IO;
     }
 
-    if (value == default_value) {
+    char section[56];
+    rom_section(path,type,section);
+    /* An explicit default masks an inherited value, e.g. IGR off, without
+       changing the preferences of another ROM with the same basename. */
+    bool inherited=ini_get_string(rom_config_ini,type,id,NULL)!=NULL;
+    type=section;
+    if (value == default_value && !inherited) {
         ini_delete_key(rom_config_ini, type, id);
     } else {
         ini_set_int(rom_config_ini, type, id, value);
@@ -1347,10 +1387,10 @@ void rom_config_get_art(path_t *path, int8_t views[3], int8_t *region) {
     ini_t *ini = p ? ini_load(path_get(p)) : NULL;
     if (p) path_free(p);
     for (int i=0; i<3; ++i) {
-        int v = ini ? ini_get_int(ini, "presentation", image_view_key(i), -1) : -1;
+        int v = ini ? scoped_int(path,ini, "presentation", image_view_key(i), -1) : -1;
         views[i] = grid_image_valid(v) ? v : -1;
     }
-    int r = ini ? ini_get_int(ini,"","presents_as",0) : 0;
+    int r = ini ? scoped_int(path,ini,"","presents_as",0) : 0;
     *region = (r >= 0 && r <= ROM_PRESENTS_AS_NTSC_J) ? r : 0;
     if (ini) ini_free(ini);
 }
@@ -1363,7 +1403,7 @@ int rom_config_get_image_view (path_t *path, int context) {
        and the one-time boot migration moves all gameconfigs to /menu/n64ever. Dropping it saves
        a wasted SD probe on every no-override tile. */
     if (!ini) return -1;
-    int v = ini_get_int(ini, "presentation", image_view_key(context), -1);
+    int v = scoped_int(path,ini, "presentation", image_view_key(context), -1);
     ini_free(ini);
     /* Retired Back and unknown overrides inherit this context's global choice. */
     return grid_image_valid(v) ? v : -1;
@@ -1399,6 +1439,9 @@ rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bo
 }
 #endif
 
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC pop_options
+#endif
 rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     FILE *f;
     rom_header_t rom_header;
@@ -1496,12 +1539,16 @@ rom_err_t rom_info_load_quick_sized(path_t *path, rom_info_t *rom_info, unsigned
     return ROM_OK;
 }
 
+int rom_inspect_options(path_t *path,rom_info_t *info) {
+    if(is_memory_expanded()) load_rom_config_from_file(path,info);
+    return rom_sharp_status(info);
+}
+
 int rom_sharp_read(path_t *path,int8_t *mode) {
     *mode=SHARP_INHERIT;
     rom_info_t info={0};
     if(!path || rom_info_load_quick(path,&info)!=ROM_OK) return SHARP_MISSING;
-    if(is_memory_expanded()) load_rom_config_from_file(path,&info);
-    int status=rom_sharp_status(&info);
+    int status=rom_inspect_options(path,&info);
     *mode=info.settings.sharpness;
     rom_info_free_meta(&info);
     return status;

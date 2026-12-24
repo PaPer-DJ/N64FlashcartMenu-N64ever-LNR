@@ -82,7 +82,7 @@ static int grid_y0(void) {
 #define INSPECT_HEAD_H       29
 #define INSPECT_SYN_H        24
 #define INSPECT_RAM_H        24
-#define INSPECT_FIELD_SPLIT 317
+#define INSPECT_FIELD_SPLIT 316
 #define INSPECT_KEY_LEFT    108
 #define INSPECT_KEY_RIGHT   118
 /* Rainbow glow layers (px outside dialog edge) */
@@ -104,18 +104,20 @@ static int grid_y0(void) {
 /* ---------- Per-slot data ---------- */
 typedef struct {
     uint32_t art_last_visible;
-    uint32_t title_id;
+    uint16_t title_id;
     char game_code[5];
     char destination_code;
     int8_t special;
     bool is_disk : 1;
     bool info_loaded : 1;
     bool grid_view_cached : 1;
+    bool art_attempted : 1;
+    uint8_t art_status : 3;
     int8_t grid_view_override;
-    uint8_t art_status;
-    uint8_t retry_frames;
+    uint8_t retry_frames; /* retry delay <= 90 */
 } grid_entry_t;
-_Static_assert(sizeof(grid_entry_t) <= 20, "keep grid memory bounded");
+_Static_assert(sizeof(grid_entry_t) <= 16 && COVER_DEFER<=7, "keep grid memory bounded");
+static grid_entry_t fav_entry_cache[FAVORITES_COUNT];
 
 /* The optional header fallback used to cost 21 bytes in every slot even
    with warm, code-only favorites. Inspect already refreshes the header.
@@ -124,7 +126,17 @@ _Static_assert(sizeof(grid_entry_t) <= 20, "keep grid memory bounded");
 static uint32_t title_serial;
 static char recent_titles[GRID_TITLE_SLOTS][21];
 static void grid_set_title(grid_entry_t *e, const char *title) {
-    if (++title_serial == 0) ++title_serial;
+    /* Slide the serial window by a multiple of the ring size before the
+       16-bit field could wrap. Preserve all 64 live titles across moves. */
+    if(title_serial==UINT16_MAX) {
+        const unsigned shift=65536u-2*GRID_TITLE_SLOTS;
+        for(int i=0;i<FAVORITES_COUNT;i++) {
+            unsigned id=fav_entry_cache[i].title_id;
+            fav_entry_cache[i].title_id=id>shift?id-shift:0;
+        }
+        title_serial-=shift;
+    }
+    ++title_serial;
     e->title_id = title_serial;
     char *dst = recent_titles[title_serial % GRID_TITLE_SLOTS];
     memcpy(dst, title, 20);
@@ -162,9 +174,8 @@ static cover_work_t *grid_decoder(void) {
 }
 
 /* Persistent caches across row changes — indexed by fav_index */
-static grid_entry_t        fav_entry_cache[FAVORITES_COUNT];
+
 static component_boxart_t *boxart_cache[FAVORITES_COUNT];
-static bool                boxart_cache_attempted[FAVORITES_COUNT];
 
 /* The active tab's item array: menu->bookkeeping.favorite_items[] on the Favorites tab,
    or a pinned library's item array on a library tab. Every "favorite index" (fav_i,
@@ -192,7 +203,13 @@ static bool library_star(menu_t *menu,int fi) {
     int shift=(fi&3)*2;
     uint8_t *v=library_mark+(fi>>2);
     if(!((*v>>shift)&3)) {
-        int state=1+(favorite_slot(menu,grid_items[fi].primary_path)>=0);
+        int slot=favorite_slot(menu,grid_items[fi].primary_path);
+        if(slot>=0) {
+            bookkeeping_item_t *fav=menu->bookkeeping.favorite_items+slot;
+            if(fav->save_mark)grid_items[fi].save_mark=fav->save_mark;
+            else fav->save_mark=grid_items[fi].save_mark;
+        }
+        int state=1+(slot>=0);
         *v|=state<<shift;
     }
     return ((*v>>shift)&3)==2;
@@ -880,6 +897,9 @@ static void grid_display_title(int fi,char *out,int size) {
     }
 }
 
+static void badge_capture(bookkeeping_item_t *it,uint64_t id);
+static bool badge_saved(unsigned mark);
+
 static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
     flow_dirty=true;
     bookkeeping_item_t *bk = &grid_items[fav_i];
@@ -975,6 +995,7 @@ static void load_rom_info_into(grid_entry_t *e, int fav_i, menu_t *menu) {
        the code back to favorites.ini so future boots take the fast path. */
     rom_info_t info;
     if (rom_info_load_quick(p, &info) != ROM_OK) return;
+    badge_capture(bk,(uint64_t)info.check_code);
     memcpy(e->game_code, info.game_code, 4); e->game_code[4] = '\0';
     grid_set_title(e, (const char *)info.title);
     e->destination_code = info.destination_code;
@@ -1042,7 +1063,7 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
        viewport or a real eviction, never a periodic decompression loop. */
     bool retry = request.result == COVER_READ;
     entry->retry_frames = retry ? 90 : 0;
-    boxart_cache_attempted[fav_i] = !retry;
+    fav_entry_cache[fav_i].art_attempted = !retry;
 }
 
 /* New selection and visible gaps always win. Finish both immediate
@@ -1121,7 +1142,7 @@ static void gm_release_tile(int fi, cover_reuse_t *reuse) {
     }
     ui_components_boxart_free(b);
     boxart_cache[fi] = NULL;
-    boxart_cache_attempted[fi] = false;
+    fav_entry_cache[fi].art_attempted = false;
 }
 
 /* Yield offscreen pixels before a browser listing or a full-size detail
@@ -1166,6 +1187,15 @@ static void maybe_background_load(menu_t *menu) {
         if (ui_components_boxart_prepare_focus(selected, grid_decoder())) return;
     }
 
+    /* The modal only consumes the selected artwork. When it is present
+       leave the gallery's idle/recheck bookkeeping intact for B. Missing
+       covers still go through the normal bounded admission/eviction pass. */
+    if(show_inspect) {
+        int fi=fav_indices[sel_fav];
+        if(boxart_cache[fi] || (fav_entry_cache[fi].art_attempted &&
+           !fav_entry_cache[fi].retry_frames && fav_entry_cache[fi].art_status!=COVER_DEFER &&
+           !(art_window.recheck && fav_entry_cache[fi].art_status==COVER_RAM))) return;
+    }
     /* Let a held direction outrun speculation. Headers, art, and native
        focus preparation share a single unit of work per presented frame. */
     bool speculate = !art_window.blocked && !show_inspect && !move_mode &&
@@ -1203,13 +1233,13 @@ static void maybe_background_load(menu_t *menu) {
                 b = NULL;
             }
             if (!b && fav_entry_cache[fi].art_status == COVER_RAM)
-                boxart_cache_attempted[fi] = false;
+                fav_entry_cache[fi].art_attempted = false;
         }
         if (!b) {
             if (fav_entry_cache[fi].retry_frames) {
                 retry=true;
                 --fav_entry_cache[fi].retry_frames;
-            } else if (p < priority && (!boxart_cache_attempted[fi] ||
+            } else if (p < priority && (!fav_entry_cache[fi].art_attempted ||
                        (p <= ART_VISIBLE && fav_entry_cache[fi].art_status == COVER_DEFER))) {
                 need = gi;
                 priority = p;
@@ -1276,7 +1306,7 @@ static void maybe_background_load(menu_t *menu) {
         }
         if (!fav_entry_cache[fi].game_code[0]) {
             fav_entry_cache[fi].art_status = COVER_CODE;
-            boxart_cache_attempted[fi] = true;
+            fav_entry_cache[fi].art_attempted = true;
             return;
         }
         bool optional = priority > ART_VISIBLE;
@@ -1360,9 +1390,6 @@ static void swap_global_favs(menu_t *menu, int gi_a, int gi_b) {
     boxart_cache[fa] = boxart_cache[fb];
     boxart_cache[fb] = tmp_b;
 
-    bool tmp_at = boxart_cache_attempted[fa];
-    boxart_cache_attempted[fa] = boxart_cache_attempted[fb];
-    boxart_cache_attempted[fb] = tmp_at;
 }
 
 /* Reorder the selected favorite to position `to` via sequential adjacent swaps,
@@ -1383,12 +1410,10 @@ static void cache_compact_after_remove(int fav_i) {
     for (int i = fav_i; i < FAVORITES_COUNT - 1; i++) {
         fav_entry_cache[i]           = fav_entry_cache[i + 1];
         boxart_cache[i]              = boxart_cache[i + 1];
-        boxart_cache_attempted[i]    = boxart_cache_attempted[i + 1];
     }
     memset(&fav_entry_cache[FAVORITES_COUNT - 1], 0, sizeof(grid_entry_t));
     fav_entry_cache[FAVORITES_COUNT - 1].special = -1;   /* 0 would false-match the first special edition */
     boxart_cache[FAVORITES_COUNT - 1]           = NULL;
-    boxart_cache_attempted[FAVORITES_COUNT - 1] = false;
 }
 
 /* Use the per-item initial stored with the sort key. Duplicating the same
@@ -1573,7 +1598,6 @@ static void grid_flush_caches(void) {
         }
     }
     memset(fav_entry_cache, 0, sizeof(fav_entry_cache));
-    memset(boxart_cache_attempted, 0, sizeof(boxart_cache_attempted));
     favorites_cache_parked = false;
     grid_sig_valid = false;
 }
@@ -1617,7 +1641,7 @@ static void grid_switch_to(menu_t *menu, int destination) {
             if (boxart_cache[i] && boxart_cache[i]->loading) {
                 ui_components_boxart_free(boxart_cache[i]);
                 boxart_cache[i] = NULL;
-                boxart_cache_attempted[i] = false;
+                fav_entry_cache[i].art_attempted = false;
             }
         }
         favorites_cache_parked = true;
@@ -1710,6 +1734,18 @@ static int zoom_origin(int start, int span, int lo, int hi) {
 /* anim_f 0.0=not selected, 1.0=fully selected — scales size and glow.
    The cell already matches the cover's orientation, so the theme rim hugs
    the art instead of a loose square. */
+static void draw_badges(int x1,int y0,bool star,bool saved) {
+    if(saved) {
+        int edge=x1-(star?21:0);
+        ui_components_box_draw(edge-21,y0,edge,y0+20,RGBA32(7,12,24,255));
+        shelf_icon(GL_SAVE,edge-18,y0+2,RGBA32(90,217,255,255));
+    }
+    if(star) {
+        ui_components_box_draw(x1-21,y0,x1,y0+20,RGBA32(7,12,24,255));
+        shelf_icon(GL_STAR,x1-18,y0+2,RGBA32(255,215,58,255));
+    }
+}
+
 static void draw_tile(int gi, int cx, int cy, int cw, int ch, grid_zoom_t zoom, float anim_f, bool is_move_sel) {
     int fav_i = fav_indices[gi];
     component_boxart_t *b = boxart_cache[fav_i];
@@ -1771,11 +1807,9 @@ static void draw_tile(int gi, int cx, int cy, int cw, int ch, grid_zoom_t zoom, 
 
         draw_tile_caption(fav_i, x0, y0 + art_h_local, inner_w, cap_h_local, cap_lines_local);
     }
-    if(grid_tab && fav_i<LIBRARY_ITEMS_MAX &&
-            ((library_mark[fav_i>>2]>>((fav_i&3)*2))&3)==2) {
-        ui_components_box_draw(x1-21,y0,x1,y0+20,RGBA32(7,12,24,255));
-        shelf_icon(GL_STAR,x1-18,y0+2,RGBA32(255,215,58,255));
-    }
+    bool star=grid_tab && fav_i<LIBRARY_ITEMS_MAX &&
+            ((library_mark[fav_i>>2]>>((fav_i&3)*2))&3)==2;
+    draw_badges(x1,y0,star,badge_saved(grid_items[fav_i].save_mark));
 }
 
 /* The file label distinguishes revisions and hacks sharing one game ID. */
@@ -1882,7 +1916,7 @@ static int inspect_line(const char *text, int x, int y, int w, int h,
     size_t n=strcspn(text,"\r\n");
     if (n>255) n=255;
     /* A handful of catalog titles/studio names need tighter tracking. */
-    int tracking=((heading && n>=59) || (style==STL_DEFAULT && (n>=26 || (n>=10 && w<=112))) ||
+    int tracking=((heading && n>=59) || (style==STL_YELLOW && !heading && n>=24) || (style==STL_DEFAULT && (n>=26 || (n>=10 && w<=112))) ||
                   (w<=195 && n>=15)) ? -1 : 0;
     rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
         .style_id=style, .width=w, .height=h, .align=align,
@@ -1920,10 +1954,17 @@ static const char *inspect_title(int fav_i, char fallback[128]) {
 
 typedef struct { const char *label, *value; } inspect_field_t;
 
-static void inspect_fields(const grid_entry_t *e, int x, int y, int w, int h) {
+/* A custom set of fields belongs to the user. If it replaces the normal
+   metadata, place the status below the synopsis instead of hiding a field. */
+static bool inspect_fields(const grid_entry_t *e, int x, int y, int w, int h, const char *blur) {
     const game_meta_t *m=&inspect_meta;
     const inspect_region_t region=inspect_region(e->game_code[3],m);
-    char date[11], size[24];
+    char date[11], size[24], market[24];
+    const char *destination=region.market;
+    if(destination && *destination && region.video && *region.video) {
+        snprintf(market,sizeof(market),"%s / %s",destination,region.video);
+        destination=market;
+    }
     inspect_size(inspect_bytes,size);
     const char *build=game_build_label(inspect_build);
     if (inspect_build==GAME_BUILD_PROTO) build=UI("Prototype","Prototipo");
@@ -1932,10 +1973,10 @@ static void inspect_fields(const grid_entry_t *e, int x, int y, int w, int h) {
     inspect_field_t fields[6]={
         {UI("Developer","Desarrollo"),m->developer},
         {UI("Genre","Género"),m->genre},
-        {UI("Region","Región"),region.market},
+        {UI("Region","Región"),destination},
         {"ROM",size},
         {UI("Release","Lanzamiento"),inspect_date(region.date,date)},
-        {UI("Video","Vídeo"),region.video}
+        {UI("De-Blur available","De-Blur disponible"),blur}
     };
     if (platform) fields[3]=(inspect_field_t){UI("Platform","Plataforma"),platform};
     if (build) fields[1]=(inspect_field_t){UI("Edition","Edición"),build};
@@ -1956,18 +1997,22 @@ static void inspect_fields(const grid_entry_t *e, int x, int y, int w, int h) {
     int split=custom ? w/2 : INSPECT_FIELD_SPLIT;
     for (int i=0;i<count;++i) {
         int row=i%rows;
-        if (row>=fit) continue;
+        if (row>=fit || (!custom && i==5 && !blur)) continue;
         bool right=i>=rows;
-        int xx=right ? x+split+6 : x;
-        int ww=(right ? w-split : split)-6;
-        int key=custom ? 108 : right ? INSPECT_KEY_RIGHT : INSPECT_KEY_LEFT;
+        /* Region is short. Use this row's spare room for the full yellow label. */
+        int extra=(!custom && row==2 && blur)?64:0;
+        int divider=split-extra;
+        int xx=right ? x+divider+6 : x;
+        int ww=(right ? w-divider : divider)-6;
+        int key=custom ? 108 : right ? INSPECT_KEY_RIGHT+extra : INSPECT_KEY_LEFT;
         /* Short ROM label leaves room for the longest studio names. */
         if (!custom && !platform && i==0) ww+=105;
         const char *v=fields[i].value;
-        inspect_line(fields[i].label,xx,y+row*row_h,key-5,row_h,STL_BLUE,
+        inspect_line(fields[i].label,xx,y+row*row_h,key-5,row_h,(!custom && i==5)?STL_YELLOW:STL_BLUE,
                      right && !custom ? ALIGN_RIGHT : ALIGN_LEFT,false);
         inspect_line(v && *v ? v : "-",xx+key,y+row*row_h,ww-key,row_h,STL_DEFAULT,ALIGN_LEFT,false);
     }
+    return custom && blur;
 }
 
 /* Lay out literal text in the transient half of grid_work. It is idle during
@@ -2045,7 +2090,19 @@ static int draw_inspect_description(const char *desc, int x, int y, int w, int h
 #include "../inspect_paks.h"
 static inspect_paks_t inspect_paks;
 static unsigned char inspect_players;
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
+#include "inspect_states.inc"
+#include "save_badges.inc"
+#if defined(__mips__)
+#pragma GCC pop_options
+#endif
 static bool inspect_blur;
+#if defined(__mips__)
+__attribute__((noinline,optimize("Os")))
+#endif
 static void draw_inspect(menu_t *menu) {
     if (fav_count == 0 || sel_fav < 0 || sel_fav >= fav_count) return;
     int fav_i = fav_indices[sel_fav];
@@ -2063,6 +2120,9 @@ static void draw_inspect(menu_t *menu) {
         inspect_bytes=0;
         inspect_paks=(inspect_paks_t){0};
         inspect_players=0;
+        inspect_desc_last=0;
+        card_clear();
+        card_profile=SHARP_MISSING;
         inspect_blur=false;
         uint64_t player_check=0;
         char player_market=0;
@@ -2082,9 +2142,10 @@ static void draw_inspect(menu_t *menu) {
                disk read through the cartridge header path returns garbage that differs from
                the real disk code (e.g. EFZJ), which would clobber it and break the metadata
                lookup -> "Unknown". Disk codes come from disk_info.id / the filename, not here. */
-            rom_info_t hi;
+            rom_info_t hi={0};
             if (item->bookkeeping_type != BOOKKEEPING_TYPE_DISK &&
                 rom_info_load_quick_sized(item->primary_path, &hi, &inspect_bytes) == ROM_OK) {
+                badge_capture(item,(uint64_t)hi.check_code);
                 /* Apply the 64DD-conversion remap to the freshly-read code BEFORE comparing,
                    or a conversion (header NDDJ) always looks "changed" vs the remapped cache
                    (e.g. DKDJ) -- which clobbered the remap and broke the metadata lookup. */
@@ -2093,7 +2154,8 @@ static void draw_inspect(menu_t *menu) {
                     player_check=(uint64_t)hi.check_code;
                     player_market=hc[3];
                     /* Reuse the verified header, never the region chosen for artwork. */
-                    inspect_blur=rom_sharp_profile(&hi)>=0;
+                    card_setup(menu,item->primary_path,&hi,inspect_bytes);
+                    inspect_blur=card_profile!=SHARP_MISSING;
                 }
                 inspect_paks=(inspect_paks_t){
                     .known=hi.features.known,
@@ -2102,6 +2164,7 @@ static void draw_inspect(menu_t *menu) {
                     .expansion=hi.features.expansion_pak
                 };
                 grid_set_title(&fav_entry_cache[fav_i], (const char *)hi.title);
+                rom_info_free_meta(&hi);
                 if (memcmp(hc, item->game_code, 4) != 0) {
                     memcpy(item->game_code, hc, 4); item->game_code[4] = '\0';
                     memcpy(fav_entry_cache[fav_i].game_code, hc, 4);
@@ -2191,7 +2254,7 @@ static void draw_inspect(menu_t *menu) {
     int right_x=art_x+INSPECT_LEFT_W+INSPECT_PAD+2;
     int right_w=dlg_x1-INSPECT_PAD-right_x;
     int right_y=art_y;
-    int right_h=art_h-INSPECT_RAM_H-(inspect_blur?INSPECT_RAM_H:0);
+    int right_h=art_h-INSPECT_RAM_H;
     int desc_bottom=right_y+right_h;
     int hdiv_y=art_y+art_h+2;
     char fallback[128];
@@ -2201,7 +2264,18 @@ static void draw_inspect(menu_t *menu) {
     ui_components_box_draw(art_x,hdiv_y,dlg_x1-INSPECT_PAD,hdiv_y+1,RGBA32(54,73,96,255));
     int content_w=INSPECT_W-2*INSPECT_PAD;
     int bottom=dlg_y1-INSPECT_INFO_H-2;
-    inspect_fields(e,art_x,hdiv_y+3,content_w,bottom-hdiv_y-3);
+    const char *blur=!inspect_blur?NULL:
+        card_profile==SHARP_4M?UI("Off (4 MB)","Desact. 4 MB"):
+        card_profile==SHARP_MANUAL?UI("Off (manual)","No (manual)"):
+        card_mode==SHARP_MAXIMUM?UI("AA + Dither","AA + Tramado"):
+        card_mode==SHARP_ENHANCED?UI("Enabled","Activado"):UI("Disabled","Desactivado");
+    if (inspect_fields(e,art_x,hdiv_y+3,content_w,bottom-hdiv_y-3,blur)) {
+        char status[48];
+        snprintf(status,sizeof(status),UI("De-Blur available  %s","De-Blur disponible  %s"),blur);
+        right_h-=INSPECT_RAM_H;
+        desc_bottom=right_y+right_h;
+        inspect_line(status,right_x,desc_bottom+INSPECT_RAM_H,right_w,INSPECT_RAM_H,STL_YELLOW,ALIGN_CENTER,false);
+    }
     ui_components_box_draw(art_x,bottom,art_x+content_w,bottom+1,RGBA32(54,73,96,255));
     inspect_pak_row(inspect_paks,art_x,bottom+13,content_w,inspect_players);
     path_t *source=grid_items[fav_i].primary_path;
@@ -2229,7 +2303,7 @@ static void draw_inspect(menu_t *menu) {
                "cifrados e integrados. Es posible que no funcione en una Nintendo 64 o con el SC64.");
 
     if (!desc || !desc[0]) {
-        desc_scroll = 0;
+        inspect_desc_last = desc_scroll = 0;
         /* No description at all: show the game's logo centred in the box if one is
            baked in, otherwise a short notice. Cached per inspected game. */
         if (inspect_logo_fav != fav_i) {
@@ -2269,23 +2343,16 @@ static void draw_inspect(menu_t *menu) {
                      STL_BLUE,ALIGN_LEFT,false);
         if (inspect_desc_last) {
             char progress[32];
-            snprintf(progress,sizeof(progress),"C  %d/%d",desc_scroll+1,inspect_desc_last+1);
+            snprintf(progress,sizeof(progress),"C ▼  %d/%d",desc_scroll+1,inspect_desc_last+1);
             inspect_line(progress,right_x+right_w/2,heading_y,right_w/2,INSPECT_SYN_H,
                          STL_GRAY,ALIGN_RIGHT,false);
         }
     }
 
     inspect_ram_hint(inspect_paks,right_x,right_y+right_h,right_w,desc_bottom);
-    if(inspect_blur) {
-        int y=inspect_ram_center(right_y+right_h,desc_bottom)+INSPECT_RAM_H/2;
-        bool expanded=get_memory_size()>=(8<<20);
-        inspect_line(expanded?UI("Blur reduction available","Reducción de blur disponible"):
-                     UI("Reduce blur with 8 MB","Reducir blur con 8 MB"),
-                     right_x,y,right_w,INSPECT_RAM_H,expanded?STL_GREEN:STL_GRAY,ALIGN_CENTER,false);
-    }
-
-    /* The button guide remains outside the card. */
-    ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"), UI("B: Back", "B: Volver"), UI("S: Launch", "S: Jugar"), UI("C: Scroll", "C: Avanzar"), temp_order||surprise?UI("Z: End","Z: Salir"):UI("Z: Menu", "Z: Menú"));
+    const char *guide=inspect_controls(card_profile>=0,cards && cards->count,inspect_desc_last>0);
+    ui_components_actions_bar_buttons_draw(UI("A: Launch", "A: Jugar"),UI("B: Back","B: Volver"),
+        guide?NULL:UI("S: Launch","S: Jugar"),guide,temp_order||surprise?UI("Z: End","Z: Salir"):UI("Z: Menu","Z: Menú"));
 }
 
 /* Destructive-action confirmation drawn on top of the inspect dialog.
@@ -2348,6 +2415,10 @@ static void draw_confirm_remove(menu_t *menu) {
     );
 }
 
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static void launch_favorite(menu_t *menu, int fav_i, bool direct) {
     /* On a library tab, fav_i indexes the library's item array, not favorites -- load_rom.c
        and load_disk.c both resolve load_favorite_id against menu->bookkeeping.favorite_items,
@@ -2457,9 +2528,9 @@ static void launch_favorite(menu_t *menu, int fav_i, bool direct) {
         if (menu->load.library_rom_path) path_free(menu->load.library_rom_path);
         menu->load.library_rom_path = path_clone(bk->primary_path);
     }
-    if (direct) {
-        menu->load_pending.rom_file = true;
-    }
+    /* Only the ROM loader should schedule the file transfer. It consumes
+       the selected state during init, before turning launch_rom into rom_file. */
+    menu->load_pending.launch_rom = direct;
     menu->next_mode = MENU_MODE_LOAD_ROM;
 }
 
@@ -2531,7 +2602,7 @@ static void gm_invalidate_one_art(int fav_i, bool keep_info) {
     fav_entry_cache[fav_i].art_status = COVER_OK;
     fav_entry_cache[fav_i].retry_frames = 0;
     boxart_cache[fav_i] = NULL;
-    boxart_cache_attempted[fav_i] = false;
+    fav_entry_cache[fav_i].art_attempted = false;
     fav_entry_cache[fav_i].grid_view_cached = false;
     /* keep_info: a Game-Look view-TYPE change doesn't alter the game code/metadata, so don't force
        a full reload -- that re-reads the disk (disk_info_load, slow SD I/O) for DD games on every
@@ -2683,6 +2754,9 @@ static bool gm_hist_is_fav(menu_t *menu, int display_row) {
 
 /* Drop all cached covers so maybe_background_load re-fetches them with the current
    grid image-view setting — the grid updates live, before the submenu even closes. */
+#if defined(__mips__)
+#pragma GCC pop_options
+#endif
 static void gm_invalidate_all_art(void) {
     flow_dirty=true;
     art_window.valid = false;
@@ -2692,7 +2766,7 @@ static void gm_invalidate_all_art(void) {
         fav_entry_cache[i].retry_frames = 0;
         ui_components_boxart_free(boxart_cache[i]);
         boxart_cache[i] = NULL;
-        boxart_cache_attempted[i] = false;
+        fav_entry_cache[i].art_attempted = false;
         fav_entry_cache[i].grid_view_cached = false;
     }
 }
@@ -2759,6 +2833,7 @@ static void gm_fav_sort_key(menu_t *menu, bookkeeping_item_t *it, char *out, siz
         } else {
             rom_info_t hi;
             if (rom_info_load_quick(it->primary_path, &hi) == ROM_OK) {
+                if(!badges.dir)badge_capture(it,(uint64_t)hi.check_code);
                 memcpy(it->game_code, hi.game_code, 4); it->game_code[4] = '\0';
                 rom_info_free_meta(&hi);
             }
@@ -2775,6 +2850,7 @@ static void gm_fav_sort_key(menu_t *menu, bookkeeping_item_t *it, char *out, siz
     }
     rom_info_t hi;
     if (rom_info_load_quick(it->primary_path, &hi) == ROM_OK) {
+        if(!badges.dir)badge_capture(it,(uint64_t)hi.check_code);
         char t[21]; memcpy(t, hi.title, 20); t[20] = '\0';
         for (int k = 19; k >= 0 && t[k] == ' '; k--) t[k] = '\0';
         strncpy(out, t, outsz - 1); out[outsz - 1] = '\0';
@@ -2843,6 +2919,10 @@ static void gm_run_sort_az(menu_t *menu) {
     bookkeeping_save_favorites(bk);
 }
 
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static void gm_rescan_library(menu_t *menu, void *arg) {
     (void)arg;
     if (grid_tab == 0 || grid_is_placeholder()) return;
@@ -3077,6 +3157,9 @@ bool view_grid_input_active(void) {
 
 /* Do not enter over an active dialog, a move or a scan/sort. */
 static int picker;
+#if defined(__mips__)
+#pragma GCC pop_options
+#endif
 static bool ss_plain_grid(void) {
     return !picker && !surprise && !temp_order && !splash_active && !fav_working && !lib_scan_working &&
            !show_inspect && !show_history && !show_metadata && !grid_more_active &&
@@ -3285,7 +3368,7 @@ static int ss_reclaim_gallery(int shared_cap, int tile_slots) {
         if (grid_decoder() || !keep[i] || boxart_cache[i]->loading || !boxart_cache[i]->image) {
             ui_components_boxart_free(boxart_cache[i]);
             boxart_cache[i] = NULL;
-            boxart_cache_attempted[i] = false;
+            fav_entry_cache[i].art_attempted = false;
         } else retained++;
     }
     /* Make room for the marquee inside the combined 24/48 picture cap. */
@@ -3300,7 +3383,7 @@ static int ss_reclaim_gallery(int shared_cap, int tile_slots) {
         if (victim < 0) break;
         ui_components_boxart_free(boxart_cache[victim]);
         boxart_cache[victim] = NULL;
-        boxart_cache_attempted[victim] = false;
+        fav_entry_cache[victim].art_attempted = false;
         retained--;
     }
     return retained;
@@ -3565,6 +3648,10 @@ static void process_empty_grid(menu_t *menu) {
 
 /* The browser can request the same grid actions without taking a pointer
  * into its file list across a view transition. */
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static void grid_collection_action(menu_t *menu,int cmd) {
     if(cmd==HC_HISTORY) { history_from_sd=true; gm_open_history(menu,NULL); return; }
     bool lib=cmd==HC_LIBRARY || cmd==HC_SCAN;
@@ -3585,8 +3672,15 @@ static void grid_collection_action(menu_t *menu,int cmd) {
     }
 }
 
+#if defined(__mips__)
+#pragma GCC pop_options
+#endif
 #include "discovery.inc"
 
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static void grid_panel_input(menu_t *menu) {
     hub_context_t ctx=grid_actions();
     hub_cmd_t command=hub_input(&grid_hub,menu,&ctx,grid_more_target);
@@ -3723,6 +3817,9 @@ static void grid_panel_input(menu_t *menu) {
     }
 }
 
+#if defined(__mips__)
+#pragma GCC pop_options
+#endif
 static void process(menu_t *menu) {
     if(view_library_editor_active()) {
         view_library_editor_input(menu);
@@ -3731,6 +3828,61 @@ static void process(menu_t *menu) {
     }
     current_flow();
     if(picker) { picker_process(menu); ss_timer_reset(&ss_timer); return; }
+    if(show_inspect && cards && cards->open) {
+        ss_timer_reset(&ss_timer);
+        if(menu->actions.back || menu->actions.options) {
+            cards->open=cards->activate=false;
+            /* Always reopen on a loadable row, even after viewing help. */
+            if(cards->row>=cards->total || !cards->slots[cards->row].len) {
+                cards->row=0;
+                while(cards->row+1<cards->total && !cards->slots[cards->row].len) ++cards->row;
+            }
+            sound_play_effect(SFX_GRID_BACK);
+        } else if(menu->actions.enter || menu->actions.settings) {
+            if(cards->row>=cards->total) {
+                /* No read, launch or allocation from a grey row. A only
+                 * focuses a real row. START remains a load-only shortcut. */
+                if(!menu->actions.enter || menu->actions.settings ||
+                   cards->row>=cards->total+2 || cards->scanning || cards->incomplete)return;
+                if(cards->count==cards->total) {
+                    cards->activate=cards->queued!=cards->total;
+                    cards->row=0;
+                } else {
+                    cards->row=0;
+                    while(cards->row+1<cards->total && cards->slots[cards->row].len) ++cards->row;
+                }
+                card_preview();
+                sound_play_effect(SFX_CURSOR);
+                return;
+            }
+            resume_request_t r=cards->slots[cards->row];
+            if(!r.len)return;
+            if(sel_fav<0 || sel_fav>=fav_count || inspect_fav_i_cached!=fav_indices[sel_fav] ||
+               !file_exists(path_get(grid_items[inspect_fav_i_cached].primary_path)) || !card_read(r.slot,&r,false)) {
+                cards->error=true;
+                sound_play_effect(SFX_ERROR);
+                return;
+            }
+            if(cards->activate && cards->count==cards->total)r.expand_from=cards->total;
+            menu->load_pending.resume=r;
+            show_inspect=false;
+            inspect_cancel(&inspect_intro);
+            sound_play_effect(SFX_LAUNCH);
+            launch_favorite(menu,inspect_fav_i_cached,true);
+        } else if(!menu->actions.go_fast && (menu->actions.go_up || menu->actions.go_down ||
+                  menu->actions.go_left || menu->actions.go_right)) {
+            int move=menu->actions.go_up?-1:menu->actions.go_down?1:menu->actions.go_left?-6:6;
+            int n=resume_rows(cards->slots,cards->total,!cards->scanning && !cards->incomplete);
+            int to=(int)cards->row+move;
+            if(move==6 || move==-6) {
+                if(n<=6)return;
+                cards->row=to<0?0:to>=n?n-1:to;
+            } else cards->row=to<0?n-1:to>=n?0:to;
+            card_preview();
+            sound_play_effect(SFX_CURSOR);
+        }
+        return;
+    }
     if(!show_inspect && !grid_more_active && (temp_order || surprise)) {
         if(menu->actions.back || (temp_order && menu->actions.options)) {
             normal_order(menu); sound_play_effect(SFX_EXIT); return;
@@ -3902,6 +4054,13 @@ static void process(menu_t *menu) {
         scroll_row = 0;
         refresh_grid(menu);
         grid_note_signature(menu);
+        if(lib && lib->partial) {
+            picker_note(lib->partial==LIB_SCAN_LIMIT?
+                UI("1024 game limit. Split this library.","Límite de 1024 juegos. Divide la biblioteca."):
+                lib->partial==LIB_SCAN_MEMORY?
+                UI("Incomplete library. Not enough memory.","Biblioteca parcial. Falta memoria."):
+                UI("SD read error. Use Rescan library.","Error de SD. Usa Revisar biblioteca."));
+        }
         return;
     }
 
@@ -3947,13 +4106,25 @@ static void process(menu_t *menu) {
             sound_play_effect(SFX_SETTING);
             gm_open(menu, true);
         } else if (menu->actions.go_fast) {
-            if (menu->actions.go_down) {
-                ++desc_scroll;
-                sound_play_effect(SFX_CURSOR);
-            } else if (menu->actions.go_up) {
-                --desc_scroll;
-                if (desc_scroll < 0) desc_scroll = 0;
-                sound_play_effect(SFX_CURSOR);
+            if(sel_fav<0 || sel_fav>=fav_count || inspect_fav_i_cached!=fav_indices[sel_fav]) return;
+            JOYPAD_PORT_FOREACH (port) {
+                joypad_buttons_t c=joypad_get_buttons_pressed(port);
+                if(c.c_up && cards && cards->count) {
+                    inspect_cancel(&inspect_intro);
+                    cards->open=true;
+                    card_preview();
+                    sound_play_effect(SFX_ENTER);
+                } else if(c.c_down && inspect_desc_last) {
+                    desc_scroll=desc_scroll>=inspect_desc_last?0:desc_scroll+1;
+                    sound_play_effect(SFX_CURSOR);
+                } else if((c.c_left!=c.c_right) && card_profile>=0) {
+                    int next=(card_mode+(c.c_left?2:1))%3;
+                    if(rom_sharp_save(grid_items[inspect_fav_i_cached].primary_path,card_profile,next)==ROM_OK) {
+                        card_mode=next;
+                        sound_play_effect(SFX_SETTING);
+                    } else sound_play_effect(SFX_ERROR);
+                } else continue;
+                break;
             }
         } else {
             int before = sel_fav;
@@ -4151,7 +4322,7 @@ void view_grid_release_boxart (void) {
         if (boxart_cache[i] && !boxart_cache[i]->loading) {
             ui_components_boxart_free(boxart_cache[i]);
             boxart_cache[i] = NULL;
-            boxart_cache_attempted[i] = false;
+            fav_entry_cache[i].art_attempted = false;
         }
     }
     if (insp_boxart && !insp_boxart->loading) {
@@ -4321,7 +4492,8 @@ static void draw(menu_t *menu, surface_t *d) {
         draw_metadata_panel(menu);
 
     } else if (show_inspect) {
-        draw_inspect(menu);
+        if(cards && cards->open) card_draw();
+        else draw_inspect(menu);
         if (show_confirm_remove) {
             draw_confirm_remove(menu);
         }
@@ -4373,7 +4545,7 @@ static void draw(menu_t *menu, surface_t *d) {
                     int r = row_of[gi];
                     if (r < scroll_row || r > vlast) continue;   /* only the visible page */
                     int fav_i = fav_indices[gi];
-                    if (!boxart_cache_attempted[fav_i] ||
+                    if (!fav_entry_cache[fav_i].art_attempted ||
                         (boxart_cache[fav_i] && boxart_cache[fav_i]->loading)) {
                         done = false; break;
                     }
@@ -4503,15 +4675,18 @@ static void gs_step(menu_t *menu, int chunk) {
            the bulk ~950-header read on the next boot. With A-Z off the grid resolves names
            lazily as tiles scroll into view, so skip the read and keep the scan fast. */
         char code[5] = "";
+        uint64_t id=0;
         if (menu->settings.always_sort_az) {
             rom_info_t qi;
             if (rom_info_load_quick(rom, &qi) == ROM_OK) {
+                id=(uint64_t)qi.check_code;
                 memcpy(code, qi.game_code, 4); code[4] = '\0';
                 rom_info_free_meta(&qi);
             }
         }
         if (!bookkeeping_favorite_add_nosave(&menu->bookkeeping, rom, NULL, BOOKKEEPING_TYPE_ROM)) continue;
         if (code[0]) {   /* insert_top placed the new entry at index 0 */
+            if(!badges.dir)badge_capture(&menu->bookkeeping.favorite_items[0],id);
             memcpy(menu->bookkeeping.favorite_items[0].game_code, code, 4);
             menu->bookkeeping.favorite_items[0].game_code[4] = '\0';
         }
@@ -4554,10 +4729,15 @@ static void gs_popup_draw(void) {
 }
 
 /* ------------------------------------------------------------------ */
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 void view_games_grid_init(menu_t *menu) {
     flow_dirty=true; art_idle=false; frame_last=0;
     ss_free_resources();  /* re-entry must not orphan a screensaver allocation */
     ss_active = false;
+    badge_begin(menu);
     /* Set before anything below reads it (e.g. the cache signature). Restores whichever
        gallery tab (Favorites or a library) was active before we left the grid. */
     grid_repoint_items(menu);
@@ -4688,8 +4868,15 @@ void view_games_grid_init(menu_t *menu) {
     art_window.valid = false;
 }
 
+#if defined(__mips__)
+#pragma GCC pop_options
+#endif
 void view_games_grid_display(menu_t *menu, surface_t *display) {
     process(menu);
+    if(!show_inspect || menu->mode!=menu->next_mode || grid_more_active) {
+        if(cards || card_wait) card_clear();
+        inspect_fav_i_cached=-1;
+    }
     measure_frame(!ss_active && fav_count>0 && ss_plain_grid());
     /* Render runs at 60fps for smooth motion, but the integer hue counters can't be halved
        cleanly, so advance them only every OTHER frame -> same cycle speed as the old 30fps. */
@@ -4745,7 +4932,7 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
         if(!fav_entry_cache[fi].info_loaded) {
             load_rom_info_into(&fav_entry_cache[fi],fi,menu);
             fav_entry_cache[fi].info_loaded=true;
-        } else if(!boxart_cache[fi] && !boxart_cache_attempted[fi] && !fav_entry_cache[fi].retry_frames &&
+        } else if(!boxart_cache[fi] && !fav_entry_cache[fi].art_attempted && !fav_entry_cache[fi].retry_frames &&
                   fav_entry_cache[fi].game_code[0]) {
             cover_reuse_t reuse={0};
             gm_load_boxart(menu,sel_fav,&reuse,false);
@@ -4761,5 +4948,22 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
         gm_load_inspect_boxart(menu, fav_indices[sel_fav]);
         return;
     }
+    if(show_inspect && !grid_more_active && sel_fav>=0 && sel_fav<fav_count &&
+       inspect_fav_i_cached==fav_indices[sel_fav]) {
+        bool work=card_step(grid_items[inspect_fav_i_cached].primary_path);
+        if(cards && cards->count) {
+            grid_items[inspect_fav_i_cached].save_mark=BADGE_VALID;
+        }
+        if(work || (cards && cards->open))return;
+    }
+    /* Borrow only a short frame after art has had its normal turn. The
+       boot splash already covers this period. Never delay its dismissal. */
+    bool can_index=(badges.dir || (badges.any &&
+                    (badges.row!=scroll_row || badges.flow!=flow_passes))) &&
+                   !lib_scan_working && !show_inspect &&
+                   (splash_active || (ss_plain_grid() && sel_enter_t>=0.95f));
+    unsigned start=can_index ? get_ticks_ms() : 0;
     maybe_background_load(menu);
+    if(can_index && !art_window.moving && (unsigned)get_ticks_ms()-start<3u &&
+       sound_allow_prefetch())badge_step();
 }

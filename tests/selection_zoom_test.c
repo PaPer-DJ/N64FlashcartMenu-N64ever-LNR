@@ -17,11 +17,16 @@ int ui_margin_x=16,ui_margin_y=12,ui_offset_x,ui_offset_y;
 static int grid_tab;
 #define LIBRARY_ITEMS_MAX 1024
 static uint8_t library_mark[256];
-#define shelf_icon(...) ((void)0)
+enum { GL_SAVE=1, GL_STAR=2 };
+static int badge_paint,save_x;
+static void shelf_icon(int g,int x,int y,int c);
+
 #define ui_components_box_draw(...) ((void)0)
 static int sel_fav, move_tick, cap;
 static int fav_indices[2] = {0, 1};
 static struct { bool is_disk; } fav_entry_cache[2];
+static struct { unsigned save_mark; } grid_items[2];
+static bool badge_saved(unsigned mark) { return mark!=0; }
 typedef int component_boxart_t;
 /* Check worst-case full frames. Native-aspect trimming is exercised with
    actual component state and dimensions in cover_residency_test. */
@@ -37,6 +42,13 @@ static int caption_box_h(int n) { return 17*n; }
 static bool has_art, selected;
 static int x0_, y0_, x1_, y1_, glow, captions, blits, placeholders;
 #define RGBA32(r,g,b,a) 0
+static void shelf_icon(int g,int x,int y,int c) {
+    (void)c;
+    assert(x>=x0_ && x+16<=x1_ && y==y0_+2 && y+16<=y1_);
+    if(g==GL_SAVE)save_x=x;
+    if(g==GL_STAR && (badge_paint&GL_SAVE))assert(save_x+16<x);
+    badge_paint|=g;
+}
 static void shelf_tile(int l,int t,int w,int h,bool focus,bool moving) {
     (void)moving;
     int pad=focus?3:0;
@@ -166,7 +178,11 @@ int main(int argc,char **argv) {
         fav_entry_cache[!selected].is_disk=art==2;
         move_tick=mode==2?8:0;
         glow=blits=captions=placeholders=0;
+        badge_paint=0;grid_tab=(int)(pos%3)-1;
+        library_mark[0]=art==0?10:0;
+        grid_items[!selected].save_mark=step%2;
         draw_tile(!selected,l,t,w,h,z,f,mode!=0);
+        assert(badge_paint==((step%2?GL_SAVE:0)|(grid_tab&&art==0?GL_STAR:0)));
         assert(glow==selected && blits==1 && captions==(cap||!has_art) && placeholders==!has_art);
         assert(x1_-x0_==w+extra*2 && y1_-y0_==h+extra*2);
         if(!selected) assert(x0_==l && y0_==t);

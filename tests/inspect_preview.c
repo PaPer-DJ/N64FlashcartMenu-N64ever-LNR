@@ -103,7 +103,8 @@ static void capture(char **argv){
     draw_glow_layer(36,28,604,420,2,162,150);
     fill(36,28,604,420,0x0c0c14);
     rom_info_t info=header_info(argv[5],0,0);
-    test_card(id,argv[5][3]);
+    const char *blur=getenv("PREVIEW_BLUR");
+    test_card(id,argv[5][3],blur);
     minx=0;miny=0;maxx=640;maxy=480;
     fill(44,307,596,308,0x364960);
     fill(44,370,596,371,0x364960);
@@ -122,7 +123,8 @@ static void capture(char **argv){
     inspect_ram_hint(paks,326,81+H,270,bottom);
     inspect_line(UI("Synopsis","Sinopsis"),326,inspect_desc_top-24,135,24,STL_BLUE,ALIGN_LEFT,false);
     key_bar_t bar={0};
-    const char *labels[]={UI("A: Launch","A: Jugar"),UI("B: Back","B: Volver"),UI("S: Launch","S: Jugar"),UI("C: Scroll","C: Avanzar"),UI("Z: Menu","Z: Menú")};
+    const char *guide=inspect_controls(blur!=NULL,getenv("PREVIEW_SAVES")!=NULL,inspect_desc_last>0);
+    const char *labels[]={UI("A: Launch","A: Jugar"),UI("B: Back","B: Volver"),guide?NULL:UI("S: Launch","S: Jugar"),guide,UI("Z: Menu","Z: Menú")};
     key_bar_layout(&bar,labels,1);
     for(int k=0;k<bar.count;k++){
         key_hint_t *h=bar.hints+k;
@@ -131,11 +133,12 @@ static void capture(char **argv){
             pix(h->x+i,VISIBLE_AREA_Y1-28+j,key_color(*h->label),(a&15)*17);
         }
         int n=1;
-        rdpq_paragraph_t *p=rdpq_paragraph_build(&(rdpq_textparms_t){.style_id=k>=3?STL_KEY_INK:0},1,h->label,&n);
+        rdpq_paragraph_t *p=rdpq_paragraph_build(&(rdpq_textparms_t){.style_id=*h->label=='Z'||*h->label=='C'?STL_KEY_INK:0},1,h->label,&n);
         card_text(p,h->x+h->key_dx,VISIBLE_AREA_Y1-28+h->key_dy);
         rdpq_paragraph_free(p);
         n=strlen(h->label+3);p=rdpq_paragraph_build(NULL,1,h->label+3,&n);
         card_text(p,h->x+28-h->left,VISIBLE_AREA_Y1-28+bar.baseline);
+        if(h->save_icon)shelf_icon(GL_SAVE,h->x+28+h->width-16,VISIBLE_AREA_Y1-24,RGBA32(90,217,255,255));
         rdpq_paragraph_free(p);
     }
     static unsigned char art[65536];

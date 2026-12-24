@@ -21,6 +21,7 @@ void sc64ss_shots_finish(const char *);
 #include "../fonts.h"
 #include "../ui_components/constants.h"
 #include "../../boot/hook_blob.h"
+#include "../../boot/hook/slot_request.h"
 #include "../../flashcart/flashcart_utils.h"
 // SC64SS card-direct: the cart driver's flash and config calls (sc64_ll.h itself clashes with
 // rom_info.h's save type names, so the three are declared here; their enums are ints)
@@ -34,9 +35,11 @@ extern int sc64_ll_set_config (int cfg, uint32_t value);
 #include <stdlib.h>
 #include <strings.h>
 #include <string.h>
+#include "../lnr_paths.h"
+#include "lnr_migrate.inc"
 
 
-// SC64SS: one file per card slot on the SD card (sd:/savestates-lnr/<checkcode>.stN, 8 MiB,
+// SC64SS: one file per card slot on the SD card (sd:/lnr-savestates/<game>/<checkcode>.stN, 8 MiB,
 // allocated once with a fresh-file marker in its first sector; the state's header lives
 // there too, format v2). The list of files is the game's slot list, with no fixed count:
 // see sc64ss_prepare_state_files below.
@@ -47,7 +50,7 @@ extern int sc64_ll_set_config (int cfg, uint32_t value);
 #define SC64SS_STATE_MAGIC      (0x53543634UL)   /* "ST64" */
 
 // SC64SS: the marker sector (STFR, ROM check code, slot) at the start of a state file.
-static void sc64ss_state_file_mark (char *fp, uint32_t crc1, uint32_t crc2, uint32_t slot) {
+static bool sc64ss_state_file_mark (char *fp, uint32_t crc1, uint32_t crc2, uint32_t slot) {
     FILE *f = fopen(fp, "r+b");
     if (f) {
         static uint32_t marker[128];
@@ -56,11 +59,10 @@ static void sc64ss_state_file_mark (char *fp, uint32_t crc1, uint32_t crc2, uint
         marker[1] = crc1;
         marker[2] = crc2;
         marker[3] = slot;
-        if (fseek(f, 0, SEEK_SET) == 0) {
-            fwrite(marker, 1, sizeof(marker), f);
-        }
-        fclose(f);
+        bool ok=fwrite(marker,1,sizeof(marker),f)==sizeof(marker);
+        return fclose(f)==0 && ok;
     }
+    return false;
 }
 
 // SC64SS: the file's sectors as a run table for the hook: SDR1, n, total, n x {sector,
@@ -125,11 +127,11 @@ static uint32_t sc64ss_slot_table (int64_t rom_size, uint32_t *slots, uint32_t s
 }
 
 // SC64SS: the card slots (1.8). A game's slot list is its files on the card,
-// sd:/savestates-lnr/<checkcode>.st<n> for n from 0 with no fixed count; the cart slots
+// sd:/lnr-savestates/<game>/<checkcode>.st<n> for n from 0 with no fixed count; the cart slots
 // (above the ROM, by ROM size) are a cache of them, kept by the hook (hook.c "Card
-// slots"). At launch, here: the files 0..N-1 (missing ones re-made
-// fresh; at least `savestates_spare` empty ones beyond the last used slot; never fewer than
-// the cart slots; empty files past that trimmed), their sector maps packed at
+// slots"). At launch: slots 0..N-1, with a configurable initial minimum
+// and expansion by a pair only after confirmation when the last free slot
+// is used. Their sector maps are packed at
 // SC64SS_SLOT_MAPS_PI ('SLM1', N, N offset words, then the maps), and the index at
 // SC64SS_SLOT_INDEX_PI ('SLX1', N, K, flags, lru; +0x40 the cart table {card slot + 1, lru}
 // per cart slot; +0x80 the card table {state, date, time} per card slot, state = the
@@ -166,6 +168,34 @@ static bool sc64ss_card_head (char *fp, uint32_t *head, size_t bytes) {
     return ok;
 }
 
+/* The hook cannot allocate files while a game runs. Bound SD use separately
+   from the number of cache buffers that fit in the cart. Keep a second
+   slot for Save & Exit on a new game, but never require it to play. */
+static uint32_t sc64ss_slot_goal(int last, uint32_t spare) {
+    uint32_t n=(uint32_t)(last+1);
+    if(n<spare)n=spare;
+    return n<2 ? 2 : n>SC64SS_CARD_SLOTS_MAX ? SC64SS_CARD_SLOTS_MAX : n;
+}
+
+/* FatFs caches the count after the first query. Count full clusters, allow
+   one more for directory growth, and keep a 16 MiB margin for other files. */
+static bool sc64ss_room_for(char *fp, uint32_t bytes, unsigned count) {
+    DWORD free_clusters=0;
+    FATFS *fs=NULL;
+    if(f_getfree(strip_fs_prefix(fp),&free_clusters,&fs)!=FR_OK || !fs || !fs->csize) return false;
+    uint64_t unit=(uint64_t)fs->csize*512;
+    uint64_t need=((bytes+unit-1)/unit+1)*count+((16u<<20)+unit-1)/unit;
+    return free_clusters>=need;
+}
+
+static bool sc64ss_room(char *fp, uint32_t bytes) {
+    return sc64ss_room_for(fp,bytes,1);
+}
+
+static bool sc64ss_empty_marker(const uint32_t *head,uint32_t a,uint32_t b,uint32_t n) {
+    return resume_empty(head,a,b,n);
+}
+
 // Slot file n. LNR creates missing slots only. A damaged or unexpected file
 // stops session startup without overwriting it. Walk the clusters of valid files
 // into table (runs_ok says whether it fits the table). 0 none (no room), 1 empty (our marker),
@@ -179,26 +209,29 @@ static int sc64ss_card_file (char *fp, uint32_t crc1, uint32_t crc2, uint32_t n,
     *total = 0;
     if (size >= 0 && size != (int64_t)file_size) return 0;
     if (size < 0) {
-        if(file_presence(fp)!=FILE_PRESENCE_ABSENT) return 0;
-        if (file_allocate(fp, file_size)) {
+        if(file_presence(fp)!=FILE_PRESENCE_ABSENT || !sc64ss_room(fp,file_size)) return 0;
+        if (file_allocate(fp, file_size) || file_get_size(fp)!=file_size ||
+            !sc64ss_state_file_mark(fp,crc1,crc2,n)) {
+            remove(fp);  /* confirmed absent before this attempt */
             debugf("SC64SS: could not allocate %s\n", fp);
             return 0;
         }
-        sc64ss_state_file_mark(fp, crc1, crc2, n);
         debugf("SC64SS: state file %s created\n", fp);
     }
     if (f_open(&fil, strip_fs_prefix(fp), FA_READ) != FR_OK) {
+        if(size<0)remove(fp); /* just created in this call */
         return 0;
     }
     fatfs_fix_file_size(&fil);
     memset(head, 0, 512);
     if ((f_read(&fil, head, 512, &br) != FR_OK) || (br != 512)) {
         f_close(&fil);
+        if(size<0)remove(fp);
         return 0;
     }
     if (head[0]==SC64SS_STATE_MAGIC && head[1]>=2 && head[5]==crc1 && head[6]==crc2) {
         kind=2;
-    } else if(head[0]!=SC64SS_STATE_MARKER || head[1]!=crc1 || head[2]!=crc2 || head[3]!=n) {
+    } else if(!sc64ss_empty_marker(head,crc1,crc2,n)) {
         f_close(&fil);
         return 0;
     }
@@ -326,19 +359,20 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     uint32_t spare = sx_spare(menu->load.rom_info.settings.session), flags = 0, resume = 0, N = 0, total = 0;
     uint32_t off = (8 + 4 * SC64SS_CARD_SLOTS_MAX + 15) & ~15UL;   // the maps after the offset words
     uint32_t capped = SC64SS_CARD_SLOTS_MAX;
-    int last_used = -1, max_n = -1;
+    int last_used = -1, max_n = -1, pending_at = -1;
     bool runs_ok = false;
     char name[48], prefix[24];
 
     for (uint32_t i = 0; i < SC64SS_SLOTS_MAX; i++) {
         cfg[16 + i] = 0;               // (1.4 to 1.7 kept a run table per cart slot: none now)
     }
+    cfg[27] &= ~0x02000000UL;        // bit 25: explicitly loaded ordinary save (no header write-back)
     cfg[27] &= ~0xF00UL;               // hook_cfg.spare bits 8..11: a resume pending (the slot itself is cfg[46])
     cfg[45] = 0;
     cfg[46] = 0;
     cfg[47] = 0;
-    if ((spare < 1) || (spare > 64)) {
-        spare = 6;
+    if ((spare < 2) || (spare > 8)) {
+        spare = 2;
     }
     memset(index, 0, sizeof(index));
     memset(occ, 0, sizeof(occ));
@@ -347,10 +381,8 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     for (uint32_t i = 0; i < SC64SS_CARD_SLOTS_MAX; i++) {
         sizes[i] = -1;
     }
-    path_t *dir = path_init(menu->storage_prefix, "/savestates-lnr");   // the state files at the top of it, the paks in paks/
-    if (!directory_exists(path_get(dir))) {
-        directory_create(path_get(dir));
-    }
+    path_t *dir=lnr_game_dir(menu,false);
+    if(!dir)return;
     // the files there: their numbers and sizes, from one walk of the folder
     snprintf(prefix, sizeof(prefix), "%08lX%08lX.st", (unsigned long) crc1, (unsigned long) crc2);
     {
@@ -370,8 +402,10 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
             r = dir_findnext(path_get(dir), &entry);
         }
     }
-    // the bar: the files there, then at most `spare` made fresh
-    uint32_t steps = (uint32_t) (max_n + 1) + spare;
+    // The configured value is a floor, not a per-launch increment.
+    uint32_t existing=(uint32_t)(max_n+1), occupied=0;
+    bool approved=false;
+    uint32_t steps=existing+spare;
     if (progress) {
         progress(0.0f);
     }
@@ -384,6 +418,12 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         path_t *file = path_clone(dir);
         path_push(file, name);
         int k = sc64ss_card_file(path_get(file), crc1, crc2, (uint32_t) i, head, file_size, sizes[i], table, &total, file_sectors, &runs_ok);
+        /* Only a correctly checksummed request from this ROM and the
+           exact old capacity is valid. An old request cannot compound. */
+        bool grant=k==2 && head[28] && slot_pair_matches(head[2],existing) &&
+            sc64ss_card_head(path_get(file),fhdr,sizeof(fhdr)) &&
+            !memcmp(head,fhdr,512) && fhdr[31]==(uint32_t)i+1 &&
+            resume_header(fhdr,(uint32_t)i+1,check_code);
         path_free(file);
         if (!k || !runs_ok || total<file_sectors) {
             path_free(dir);
@@ -392,34 +432,56 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         sc64ss_map_pack(maps, (uint32_t) i, table, runs_ok, &off, &capped);
         if (k == 2) {
             occ[i] = 1;
+            ++occupied;
+            approved |= grant;
+            if(grant) pending_at=i;
             last_used = i;
-            index[32 + 3 * i] = (head[2] & 0xFF) | ((head[3] < SC64SS_STATE_IMAGE_LEN_B) ? 0x10000UL : 0);   // the header's flags; bit 16: saved with Slow motion on (a 7.75 MiB image)
+            index[32 + 3 * i] = (head[2] & 7) | ((head[3] < SC64SS_STATE_IMAGE_LEN_B) ? 0x10000UL : 0);   // the header's flags; bit 16: saved with Slow motion on (a 7.75 MiB image)
             index[33 + 3 * i] = head[7];           // stamp (date)
             index[34 + 3 * i] = head[17];          // stamp_time
-            if (!resume && (head[2] & 4)) {
+            if (menu->load.resume.slot) {
+                if(resume_match(&menu->load.resume,(unsigned)i+1,head) &&
+                   (!borrowed || head[3]==SC64SS_STATE_IMAGE_LEN_B)) {
+                    resume=(unsigned)i+1;
+                    if(!(head[2]&4)) cfg[27]|=0x02000000UL;
+                }
+            } else if (!resume && (head[2] & 4)) {
                 resume = (uint32_t) i + 1;         // a suspended state: the hook loads it once the game is up
             }
         }
     }
-    // the count: at least the cart slots, and `spare` empty slots beyond the last used one
-    uint32_t want = (uint32_t) (last_used + 1) + spare;
-    if (want < n_cart) {
-        want = n_cart;
-    }
-    if (want > SC64SS_CARD_SLOTS_MAX) {
-        want = SC64SS_CARD_SLOTS_MAX;
+    uint32_t want=sc64ss_slot_goal(last_used,spare);
+    /* Preserve an already allocated pair, including across launches with
+       no new save. Still release excess empty tail files from old builds. */
+    if(existing>want && existing<=(uint32_t)(last_used+1)+2) want=existing;
+    /* Manual activation from Saves is for the selected, revalidated
+     * state of this ROM and exact capacity. Never persist it in settings.
+     * Combining the two requests still reserves just one pair. */
+    bool manual=resume && menu->load.resume.slot==resume &&
+        menu->load.resume.expand_from==existing && existing>=2 && existing<=254;
+    bool pair=(approved || manual) && occupied==existing && want==existing;
+    if(pair) {
+        if(capped<existing+2 || !sc64ss_room_for(path_get(dir),file_size,2)) {
+            flags|=SC64SS_CARD_FULL;
+            pair=false;
+        } else want+=2;
     }
     for (int i = (int) want; i <= max_n; i++) {   // empty files past that give their space back
         if (!occ[i] && (sizes[i] >= 0)) {
             sc64ss_card_name(name, sizeof(name), crc1, crc2, (uint32_t) i);
             path_t *file = path_clone(dir);
             path_push(file, name);
-            remove(path_get(file));
-            debugf("SC64SS: state file %s trimmed\n", path_get(file));
+            /* Recheck the exact empty marker before releasing an old reserve.
+               Unknown, foreign, truncated and occupied files are never trimmed. */
+            if(file_get_size(path_get(file))==file_size &&
+               sc64ss_card_head(path_get(file),head,512) &&
+               sc64ss_empty_marker(head,crc1,crc2,(uint32_t)i) && !remove(path_get(file)))
+                debugf("SC64SS: state file %s trimmed\n",path_get(file));
             path_free(file);
         }
     }
     N = ((uint32_t) (max_n + 1) < want) ? (uint32_t) (max_n + 1) : want;
+    uint32_t created=0;
     for (; N < want; N++) {                        // the empties ahead, made fresh, their maps packed
         if (progress) {
             progress((float) ((N < steps) ? N : steps) / (float) steps);
@@ -429,11 +491,27 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         path_push(file, name);
         int k = sc64ss_card_file(path_get(file), crc1, crc2, N, head, file_size, -1, table, &total, file_sectors, &runs_ok);
         path_free(file);
+        if(k==1) ++created;
         if (k != 1 || !runs_ok || total<file_sectors) {
             flags |= SC64SS_CARD_FULL;             // no room: the list ends here
             break;
         }
         sc64ss_map_pack(maps, N, table, runs_ok, &off, &capped);
+    }
+    if(pair && (N<want || capped<want)) {
+        /* Do not expose half a pair if the second allocation or the run
+           table fails. Only undo our own newly allocated empty files. */
+        for(uint32_t j=existing;j<existing+created;j++) {
+            sc64ss_card_name(name,sizeof(name),crc1,crc2,j);
+            path_t *file=path_clone(dir);
+            path_push(file,name);
+            if(file_get_size(path_get(file))==file_size &&
+               sc64ss_card_head(path_get(file),head,512) &&
+               sc64ss_empty_marker(head,crc1,crc2,j)) remove(path_get(file));
+            path_free(file);
+        }
+        flags|=SC64SS_CARD_FULL;
+        N=existing;
     }
     if (progress) {
         progress(1.0f);
@@ -442,6 +520,16 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         N = capped;
         flags |= SC64SS_CARD_CAPPED;
     }
+    /* Keep cart addresses and slot-index fallback within the usable files.
+       Card-direct builds have zero cart slots and keep that placement. */
+    if(n_cart>N) {
+        for(uint32_t p=N;p<n_cart;p++) cfg[2+p]=0;
+        cfg[1]=n_cart=N;
+    }
+    /* Keep a pending request visible only when the pair could not be
+       created. Strip stale requests after growth, even in the cache. */
+    if(pending_at>=0 && N==existing && occupied==existing)
+        index[32+3*pending_at]|=8u;
     maps[1] = N;
     if (resume > N) {
         resume = 0;
@@ -514,7 +602,9 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         uint32_t stash_sec = 0;
         for (uint32_t attempt = 0; !stash_sec && (attempt < 2); attempt++) {
             int64_t have = file_exists(path_get(file)) ? file_get_size(path_get(file)) : -1;
-            if ((have < (int64_t) (2 * 512 * SC64SS_CD_STASH_SECTORS)) && (file_allocate(path_get(file), 2 * 512 * SC64SS_CD_STASH_SECTORS) != 0)) {
+            if ((have < (int64_t) (2 * 512 * SC64SS_CD_STASH_SECTORS)) &&
+                (!sc64ss_room(path_get(file),2 * 512 * SC64SS_CD_STASH_SECTORS) ||
+                 file_allocate(path_get(file), 2 * 512 * SC64SS_CD_STASH_SECTORS))) {
                 break;
             }
             memset(table, 0, sizeof(table));
@@ -554,16 +644,16 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     path_free(dir);
 }
 
-// SC64SS: screenshots. A game appends each one as a PNG to sd:/screenshots-lnr/pending.bin, a
+// SC64SS: screenshots. A game appends each one as a PNG to sd:/lnr-screenshots/pending.bin, a
 // file the menu keeps allocated (the routine in the game can write into a file but not
 // create one): its run table on the cart at SC64SS_SHOT_TABLE_PI and its 4 KiB header
 // block at SC64SS_SHOT_HDR_PI (magic, the ROM's check code, the count, the capacity, the
 // fill point, an entry {first sector, length} per shot, the launching ROM's file name at
 // SC64SS_SHOTS_OWNER_OFF), which the routine keeps up to date and copies to the file's
 // first sectors after every shot. When the menu starts again, sc64ss_shots_finish copies
-// the shots out to sd:/screenshots-lnr/<the ROM's file name>/, named after the time stamp the
+// the shots out to sd:/lnr-screenshots/<game>/, named after the time stamp the
 // routine put in them, and empties the file.
-#define SC64SS_SHOTS_DIR      "/screenshots-lnr"
+#define SC64SS_SHOTS_DIR      LNR_SHOTS
 #define SC64SS_SHOTS_FILE     "pending.bin"
 #define SC64SS_SHOTS_OLD_DIR  "pending"       // (an earlier layout: a few files; cleared away)
 #ifndef SC64SS_SHOT_HDR_PI                    // (a hook blob from before screenshots: no file)
@@ -669,15 +759,12 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
 
     sc64ss_shots_finish(menu->storage_prefix);   // (nothing of the last game's is left inside)
 
+    if(!lnr_dir_status(LNR_SHOTS) && lnr_dir_status(OLD_SHOTS)!=0)return 0;
     path_t *dir = path_init(menu->storage_prefix, SC64SS_SHOTS_DIR);
     if (!directory_exists(path_get(dir)) && directory_create(path_get(dir))) {
         debugf("SC64SS: could not create %s (%d)\n", path_get(dir), errno);
     }
-    /* Leave older screenshot folders intact. */
-    path_t *stem = path_clone(menu->load.rom_path);
-    path_ext_remove(stem);
-    snprintf(owner, sizeof(owner), "%s", path_last_get(stem));
-    path_free(stem);
+    lnr_folder(owner,menu->load.rom_info.title,check_code);
 
     path_t *file = path_clone(dir);
     path_push(file, SC64SS_SHOTS_FILE);
@@ -745,10 +832,20 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
 }
 
 // the last game's screenshots out of the pending file, into the game's folder
+static void lnr_unpack_shots(const char *storage_prefix,const char *root);
 void sc64ss_shots_finish (const char *storage_prefix) {
+    // The PNG spool is deliberately shared across games. Reuse an existing
+    // spool, including pending shots. Never merge two directories by force.
+    if(lnr_dir_status(OLD_SHOTS)==1) {
+        if(lnr_dir_status(LNR_SHOTS)!=0 || f_rename(OLD_SHOTS,LNR_SHOTS)!=FR_OK)
+            lnr_unpack_shots(storage_prefix,OLD_SHOTS);
+    }
+    lnr_unpack_shots(storage_prefix,LNR_SHOTS);
+}
+static void lnr_unpack_shots(const char *storage_prefix,const char *root) {
     static uint32_t hdr[1024] __attribute__((aligned(16)));
     char owner[80];
-    path_t *file = path_init((char *) storage_prefix, SC64SS_SHOTS_DIR);
+    path_t *file = path_init((char *) storage_prefix, (char *)root);
     path_push(file, SC64SS_SHOTS_FILE);
     char *fp = path_get(file);
     FILE *f = fopen(fp, "r+b");
@@ -775,7 +872,7 @@ void sc64ss_shots_finish (const char *storage_prefix) {
         snprintf(owner, sizeof(owner), "unknown");
     }
     uint8_t *buf = malloc(32768);
-    path_t *gdir = path_init((char *) storage_prefix, SC64SS_SHOTS_DIR);
+    path_t *gdir = path_init((char *) storage_prefix, (char *)root);
     path_push(gdir, owner);
     if (!directory_exists(path_get(gdir))) {
         directory_create(path_get(gdir));
@@ -941,7 +1038,7 @@ static uint8_t sc64ss_pak_data_crc (const uint8_t *d) {
     return (uint8_t) (crc & 0xFF);
 }
 
-// SC64SS: the game's virtual Controller Pak: sd:/savestates-lnr/paks/<checkcode>.pak (32 KiB, a
+// SC64SS: the game's virtual Controller Pak: sd:/lnr-paks/<game>/<checkcode>.pak (32 KiB, a
 // plain pak image the menu's Controller Pak tools can read), created formatted, loaded
 // into cart memory at SC64SS_VPAK_PI with its run table after it. true = the hook may
 // enable the pak (cfg spare bit 2).
@@ -989,14 +1086,8 @@ static bool sc64ss_prepare_pak (menu_t *menu) {
     uint32_t total = 0;
     bool ok = false;
     char name[48];
-    path_t *dir = path_init(menu->storage_prefix, "/savestates-lnr");
-    if (!directory_exists(path_get(dir))) {
-        directory_create(path_get(dir));
-    }
-    path_push(dir, "paks");
-    if (!directory_exists(path_get(dir))) {
-        directory_create(path_get(dir));
-    }
+    path_t *dir=lnr_game_dir(menu,true);
+    if(!dir)return false;
     snprintf(name, sizeof(name), "%08lX%08lX.pak", (unsigned long) crc1, (unsigned long) crc2);
     path_t *file = path_clone(dir);
     path_push(file, name);
@@ -1069,7 +1160,9 @@ static bool sc64ss_prepare_pak (menu_t *menu) {
 static long sc64ss_pak_file_size (menu_t *menu, char *name, size_t name_len) {
     uint64_t check_code = (uint64_t) menu->load.rom_info.check_code;
     snprintf(name, name_len, "%08lX%08lX.pak", (unsigned long) (check_code >> 32), (unsigned long) (check_code & 0xFFFFFFFFULL));
-    path_t *file = path_init(menu->storage_prefix, "/savestates-lnr/paks");
+    char dir[LNR_DIR_CAP];
+    lnr_path(dir,LNR_PAKS,menu->load.rom_info.title,check_code);
+    path_t *file = path_init(menu->storage_prefix, lnr_dir_status(dir)==0 ? OLD_PAKS : dir);
     path_push(file, name);
     long size = -1L;
     FILE *f = fopen(path_get(file), "rb");
@@ -1105,31 +1198,10 @@ static bool sc64ss_full_ram_title (const rom_info_t *rom_info) {
 #include "menu/session.h"
 #include "menu/ui_language.h"
 #include "boot/hook_blob.c"
-static uint64_t rom_content_check_code (path_t *path) {
+#include "../state_id.h"
+static uint64_t rom_content_check_code(path_t *path) {
     static uint8_t buf[4096] __attribute__((aligned(16)));
-    FILE *f = fopen(path_get(path), "rb");
-    if (f == NULL) {
-        return 0;
-    }
-    setbuf(f, NULL);
-    mz_ulong crc = mz_crc32(0, NULL, 0);
-    size_t total = 0;
-    if (fseek(f, 0x1000, SEEK_SET) == 0) {
-        while (total < 0x10000) {
-            size_t n = fread(buf, 1, sizeof(buf), f);
-            if (n == 0) {
-                break;
-            }
-            crc = mz_crc32(crc, buf, n);
-            total += n;
-        }
-    }
-    long size = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : 0;
-    fclose(f);
-    if (total == 0) {
-        return 0;
-    }
-    return (((uint64_t) (uint32_t) (crc)) << 32) | ((uint64_t) (uint32_t) (size));
+    return state_content_id(path,buf);
 }
 
 // SC64SS: libdragon's entry code from before it had its own boot code (2010 to early 2023)
@@ -1216,6 +1288,9 @@ const char *lnr_ss_check(menu_t *menu, bool codes) {
         r->check_code_from_content=true;
         if(!r->check_code) return UI("Cannot identify this ROM.","No se pudo identificar la ROM.");
     }
+    if(menu->load.resume.slot && ((uint64_t)r->check_code!=
+        (((uint64_t)menu->load.resume.hi<<32)|menu->load.resume.lo)))
+        return UI("Wrong ROM for this state.","El estado no coincide con la ROM.");
     if(!r->features.known || r->libdragon) {
         if(r->libdragon)r->libdragon_handoff=rom_libdragon_handoff(path);
         else r->libdragon_old=rom_old_libdragon_entry(path);
@@ -1246,7 +1321,7 @@ bool lnr_ss_arm(menu_t *menu,void (*draw_states_progress)(float)){
     bool ce_cheats=menu->boot_params->cheat_list!=NULL, ce_codes=ce_cheats;
     uint32_t *cheats=ce_codes ? menu->boot_params->cheat_list:no_codes;
     no_codes[0]=no_codes[1]=0;
-    uint16_t ce_key_save=(opts&SX_KEYS)?0x0038:0x0830, ce_key_load=(opts&SX_KEYS)?0x0034:0x0430;
+    uint16_t ce_key_save=(opts&SX_KEYS)?0x0034:0x0830, ce_key_load=(opts&SX_KEYS)?0x0038:0x0430;
     uint16_t ce_key_panel=(opts&SX_KEYS)?0x3020:0x3010, ce_key_step=0x0020, ce_key_shot=ce_shots?0x2030:0;
     if(!ce_states)ce_key_save=ce_key_load=ce_key_panel=ce_key_step=0;
     bool ce_ok=true;
@@ -1427,6 +1502,8 @@ static const struct { char code[4]; bool watch_reads; bool resident; bool scratc
                             sc64ss_cfg[25] = 0;
                             /* IGR locale travels in a spare bit, never in the save format. */
                             if(ui_spanish) sc64ss_cfg[27] |= 0x01000000u;
+                            /* A resident hook can be required for reasons unrelated to slow motion. */
+                            if((opts&SX_SLOW) && !ce_borrowed) sc64ss_cfg[27] |= 0x04000000u;
                             if (ce_borrowed) {
                                 sc64ss_cfg[25] = SC64SS_STATE_IMAGE_LEN_B;   // hook_cfg.image_len: all 8 MiB
                                 sc64ss_cfg[27] |= 0x20;                      // hook_cfg.spare bit 5: borrowed
@@ -1452,6 +1529,7 @@ static const struct { char code[4]; bool watch_reads; bool resident; bool scratc
                                 );
                             }
                             if(ce_states && !sc64ss_cfg[45]) ce_ok=false;
+                            if(menu->load.resume.slot && (!ce_states || sc64ss_cfg[46]!=menu->load.resume.slot)) ce_ok=false;
                             if(ce_shots && !sc64ss_cfg[42]) ce_ok=false;
                             if (ce_vpak && !sc64ss_prepare_pak(menu)) ce_ok=false;
                             else if(ce_vpak) {

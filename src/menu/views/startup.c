@@ -6,6 +6,9 @@
 
 #include "../ui_components/constants.h"
 #include "../welcome.h"
+#include <strings.h>
+#include "../direct_game.h"
+extern bool sc64_igr_returned;
 
 void view_startup_init (menu_t *menu) {
     if(settings_write_failed()) {
@@ -22,19 +25,30 @@ void view_startup_init (menu_t *menu) {
     /* ROM boot (userland power-on convenience). Hold START at power-on to DISABLE it -- the
        escape hatch should a chosen ROM ever boot-loop the console (the per-boot B: Cancel in
        the countdown view is the everyday escape; this one persists the disable). */
-    if (menu->settings.rom_boot_enabled) {
+    bool skip=sc64_igr_returned;
+    if (!skip && (menu->settings.rom_boot_enabled || menu->settings.direct_game)) {
         joypad_poll();
         bool start_held = false;
         JOYPAD_PORT_FOREACH (port) {
-            if (joypad_get_buttons_held(port).start) start_held = true;
+            if (joypad_get_buttons(port).b) skip=true;
+            if (joypad_get_buttons(port).start) start_held = true;
         }
         if (start_held) {
+            menu->settings.direct_game=0;
             menu->settings.rom_boot_enabled = false;
             settings_save(&menu->settings);
         }
     }
 
-    if (menu->settings.rom_boot_enabled &&
+    if(!skip && menu->settings.direct_game) {
+        path_t *rp=direct_pick(&menu->bookkeeping,menu->settings.direct_game,(uint32_t)get_ticks());
+        if(rp) {
+            menu->load.rom_path=rp;
+            menu->next_mode=MENU_MODE_ROM_BOOT;
+            return;
+        }
+    }
+    if (!skip && menu->settings.rom_boot_enabled &&
         menu->settings.rom_boot_filename && menu->settings.rom_boot_filename[0]) {
         path_t *dir = path_init(menu->storage_prefix, menu->settings.rom_boot_path);
         path_t *rp  = path_clone_push(dir, menu->settings.rom_boot_filename);

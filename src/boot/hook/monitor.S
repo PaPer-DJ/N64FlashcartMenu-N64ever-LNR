@@ -34,6 +34,7 @@
 .set CFG_COMBO_HOLD,    0x30
 .set CFG_COMBO_ENABLED, 0x34
 .set CFG_COMBO_MENU,    0x60
+.set EXIT_KEYS,         0x3004  # Z + Start + C-down (exact)
 .set CFG_COMBO_SHOT,    0xA4
 .set SHOT_FLAG,         0xBFFE0F60      # cart buffer word: the screenshot button was down at the last tick
 .set CFG_SPARE,         0x6C
@@ -52,7 +53,8 @@
 .set D_DIAG1,   0x1AC
 .set D_RESUMED, 0x1B0
 .set D_PAD,     0x1B8
-.set D_PADOK,   0x1BC
+.set D_DIGITAL, 0x1BC                   # upper byte of the original PADOK word, zero at launch
+.set D_PADOK,   0x1BF                   # low byte, separate from the digital switch
 .set D_LASTVI,  0x1C0                   # Count at the last VI tick taken
 .set D_SISEEN,  0x1C4                   # SI completions entered
 .set D_SIOK,    0x1C8                   # ... that gave channel 0's buttons
@@ -426,7 +428,7 @@ mt_tick_go:
                                         # block below has numeric labels of its own.)
 1:  sw      $t3, D_PAD($k0)             # the buttons, for the ticks to come
     addiu   $t1, $zero, 1
-    sw      $t1, D_PADOK($k0)
+    sb      $t1, D_PADOK($k0)
     sw      $zero, D_SIAGE($k0)         # (the tick's refresh stands down)
     lw      $t1, D_SIOK($k0)
     addiu   $t1, $t1, 1
@@ -464,7 +466,13 @@ mt_tick_go:
     bne     $t2, $v0, 3f
     nop
     or      $a0, $a0, $v0
-3:  beqz    $a0, 6f                     # none held
+3:  beqz    $v0, mt_hide_done
+    ori     $t2, $zero, EXIT_KEYS
+    bne     $t3, $t2, mt_hide_done
+    nop
+    move    $a0, $t2
+mt_hide_done:
+    beqz    $a0, 6f                     # none held
     ori     $t2, $zero, 0xFFFF          # the buttons all the combos share (L + R as configured)
     beqz    $a1, 4f                     # stay visible: the game saw them held already, and would
     nop                                 # see them released and pressed again around a tap of the
@@ -487,7 +495,46 @@ mt_tick_go:
     srl     $a3, $a1, 8
     sb      $a3, 3($a2)
     sb      $a1, 4($a2)
-6:  # a PC's pad over USB (press/hold/stick): cfg pc_pad = buttons << 16 |
+6:  # P1 only. After combo filtering, before test input. Use the same
+    # axis values as digital_apply, without touching t1 (cfg) or t3 (raw).
+    lbu     $t2, D_DIGITAL($k0)
+    beqz    $t2, mt_digital_done
+    nop
+mt_digital:
+    lbu     $a1, 3($a2)
+    andi    $t2, $a1, 15
+    beqz    $t2, mt_digital_done
+    andi    $a0, $a1, 0xf0
+    sb      $a0, 3($a2)
+    # signed unit x = right-left, y = up-down. abs(axis) is axis & 1.
+    srl     $t2, $a1, 1
+    andi    $t2, $t2, 1
+    andi    $a3, $a1, 1
+    subu    $a3, $a3, $t2
+    srl     $t2, $a1, 2
+    srl     $a0, $a1, 3
+    andi    $t2, $t2, 1
+    andi    $a0, $a0, 1
+    subu    $a0, $a0, $t2
+    # No multiply in the monitor: the game's HI/LO remain live.
+    and     $t2, $a3, $a0
+    beqz    $t2, 1f
+    sll     $t2, $a3, 6
+    sll     $v0, $a3, 3
+    subu    $t2, $t2, $v0
+    sll     $v0, $a0, 6
+    sll     $a0, $a0, 3
+    b       2f
+    subu    $v0, $v0, $a0
+1:  sll     $v0, $a3, 4
+    addu    $t2, $t2, $v0
+    sll     $v0, $a0, 6
+    sll     $a0, $a0, 4
+    addu    $v0, $v0, $a0
+2:  sb      $t2, 5($a2)
+    sb      $v0, 6($a2)
+mt_digital_done:
+    # a PC's pad over USB (press/hold/stick): cfg pc_pad = buttons << 16 |
     # x << 8 | y, pc_padn = a sequence << 16 | the polls it lasts. The count runs in
     # RAM (D_PCPAD: the sequence seen, polls left; the monitor cannot write the cart's
     # ROM space) and the bytes go over channel 0's answer, so the game reads them.
@@ -621,7 +668,7 @@ mt_noreset:
     nop
 7:  sw      $t3, D_PAD($k0)
     addiu   $t1, $zero, 1
-    sw      $t1, D_PADOK($k0)
+    sb      $t1, D_PADOK($k0)
 8:  lui     $t1, %hi(CFG_ADDR)
     addiu   $t1, $t1, %lo(CFG_ADDR)     # the staged hook's config block (PIO reads)
     lw      $t3, D_PAD($k0)             # the buttons from the last completed read
@@ -660,7 +707,7 @@ mt_noreset:
     b       mt_resume
     sw      $a1, D_HOLD_M($k0)
 mt_padck:
-    lw      $a2, D_PADOK($k0)
+    lbu     $a2, D_PADOK($k0)
     beqz    $a2, mt_resume              # the game has not polled its controller yet
     nop
     lw      $a2, CFG_COMBO_ENABLED($t1)
@@ -671,7 +718,23 @@ mt_padck:
     lw      $a0, CFG_COMBO_LOAD($t1)
     COMBO   D_HOLD_L, 2
     lw      $a0, CFG_COMBO_MENU($t1)
+    # Same counter and clean VI gate as the normal panel. The exit
+    # marker survives deferred delivery and release on a streamed scene.
+    beqz    $a0, mt_menu_combo
+    ori     $a2, $zero, EXIT_KEYS
+    bne     $t3, $a2, mt_menu_combo
+    nop
+    move    $a0, $a2
+mt_menu_combo:
     COMBO   D_HOLD_M, 3
+    ori     $a2, $zero, EXIT_KEYS
+    bne     $t3, $a2, mt_exit_done
+    lw      $a3, D_HOLD_M($k0)
+    lui     $a2, 0x0001
+    bne     $a3, $a2, mt_exit_done
+    ori     $a3, $a3, 0x0400
+    sw      $a3, D_HOLD_M($k0)
+mt_exit_done:
     # the screenshot button: its press (down now, up at the last tick: a flag in the cart
     # buffer, the vector page has no word to spare) arms the panel's counter the PC's way
     # (bit 14: not cancelled by the release) with bit 11, op 7 at the trigger. Not while a
@@ -767,7 +830,7 @@ mt_resume:
     # that fizzles (dropped unarmed after 120 ticks, or fired and failed in the hook)
     # is repeated every 180 ticks until a load goes through (the load epilogue writes
     # -1 to D_RESUMED) or 1800 ticks have passed.
-    lw      $t2, D_PADOK($k0)
+    lbu     $t2, D_PADOK($k0)
     beqz    $t2, mt_armed
     lw      $t3, D_TICKS($k0)           # (delay slot)
     lw      $t2, CFG_SPARE($t1)
@@ -854,7 +917,7 @@ mt_armed_go:
     nop
     addiu   $t1, $t1, 1
     sw      $t1, 0($t0)
-5:  andi    $t1, $t1, 0x07FF            # the ticks armed (bit 11 the screenshot op, 12 the resume,
+5:  andi    $t1, $t1, 0x03FF            # the ticks armed (bit 10 exit, 11 the screenshot op, 12 the resume,
                                         # 13 the pak op, 14 and 15 the PC flags: all outside the mask)
     sltiu   $a3, $t1, 90                # a3: the RDP's pipe flag counts (mt_why), the first 90 ticks
     sltiu   $t2, $t1, 120
@@ -956,8 +1019,8 @@ mt_parse:
     move    $t0, $zero
     move    $t1, $zero
     move    $t2, $zero                  # padding bytes in a row
-3:  sltiu   $a2, $t0, 63
-    beqz    $a2, 9f                     # off the end
+3:  sltiu   $a2, $t0, 57
+    beqz    $a2, 9f                     # 7-byte entry must fit before the control byte
     addu    $a2, $a0, $t0
     lbu     $a1, 0($a2)                 # the entry's first byte
     addiu   $a2, $zero, 0xFE
@@ -977,8 +1040,10 @@ mt_parse:
     andi    $a2, $a1, 0x3F              # rx
     addiu   $t2, $t2, -1
     bnez    $t2, 9f                     # channel 0's entry is not a read (a pak command): nothing to see
-    sltiu   $t2, $a2, 4
-    bnez    $t2, 9f                     # too short for buttons
+    addiu   $t2, $a2, -4
+    bnez    $t2, 9f                     # only a standard rx=4 controller reply
+    addiu   $t2, $v0, -1
+    bnez    $t2, 9f                     # tx=1
     andi    $t2, $a1, 0xC0
     bnez    $t2, 9f                     # no controller / overrun: nothing new
     addu    $a2, $a0, $t0
@@ -1041,7 +1106,13 @@ mt_trig_res:
     beqz    $t1, 6f
     nop
     addiu   $v0, $zero, 7
-6:  lui     $t1, 0x0002
+6:  lw      $t1, 0($t0)
+    andi    $t1, $t1, 0x0400
+    beqz    $t1, mt_not_exit
+    nop
+    addiu   $v0, $zero, 8
+mt_not_exit:
+    lui     $t1, 0x0002
     sw      $t1, 0($t0)                 # fired: counts on while held (never the threshold
 1:  lui     $t0, 0xA430                 # again, not armed); released, the COMBO zeroes it
     lw      $t0, 0x0008($t0)            # the RCP interrupt this moment is (MI_INTR, one bit),
@@ -1800,7 +1871,7 @@ mon_epi_load:
     sw      $zero, D_HOLD_L($k0)        # its controller (a load with the combo still held
     sw      $zero, D_HOLD_M($k0)        # loaded again every twelve ticks: DK64)
     sw      $zero, D_PAD($k0)
-    sw      $zero, D_PADOK($k0)
+    sw      $zero, D_DIGITAL($k0)       # no previous controller mode is imported on load
     sw      $zero, D_DEFER($k0)         # (no state is taken with a deferral pending: mt_why 7)
     addiu   $t1, $zero, -1
     sw      $t1, D_RESUMED($k0)         # a suspended state is loaded once: no try after a load

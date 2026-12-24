@@ -24,6 +24,20 @@ static uint32_t time_now;
 typedef struct { uint16_t idx:15, empty:1; char key[48]; } gm_sort_ent_t;
 static struct { gm_sort_ent_t sort[FAVORITES_COUNT]; } grid_work;
 static void grid_display_title(int i,char *out,int n) { snprintf(out,n,"%s",path_last_get(grid_items[i].primary_path)); }
+#define LIBRARIES_MAX 8
+typedef struct { bool scanned; int count; bookkeeping_item_t *items; } library_t;
+static library_t libs[8];
+static int library_count(void){return 8;}
+static library_t *library_get(int i){return &libs[i];}
+typedef struct {const char *title;} game_meta_t;
+#define game_metadata_db_lookup(c,m) (false)
+#define hub_literal(out,n,s) snprintf(out,n,"%s",s)
+static void grid_switch_to(menu_t *menu,int tab) {
+    grid_tab=tab;
+    grid_items=tab?libs[tab-1].items:menu->bookkeeping.favorite_items;
+    grid_items_cap=tab?libs[tab-1].count:FAVORITES_COUNT;
+    refresh_grid(menu);
+}
 #include "picker.inc"
 static void reset(int n) {
     grid_items=m.bookkeeping.favorite_items;
@@ -41,6 +55,25 @@ int main(void) {
     assert(search.matches==1 && match_slot(0)==2047 && match_slot(1)<0);
     m.actions.settings=true;find_step(&m);
     assert(sel_fav==2047 && !picker);
+    picker=PICK_FIND;
+    static bookkeeping_item_t other[LIBRARY_ITEMS_MAX];
+    other[1023]=(bookkeeping_item_t){.primary_path=path_try_compact("Games/Find-me.z64"),.bookkeeping_type=BOOKKEEPING_TYPE_ROM};
+    libs[2]=(library_t){false,1024,other};
+    libs[7]=(library_t){true,1024,other};
+    strcpy(search.text,"FIND-ME");m.actions=(keys_t){.tab_next=true};
+    find_step(&m);assert(search.all && search.total==3072 && search.checked<=64);
+    m.actions=(keys_t){0};
+    while(search.checked<search.total) find_step(&m);
+    assert(search.matches==1 && match_slot(0)==3071);
+    m.actions.enter=m.actions.options=true;find_step(&m);
+    assert(!picker && grid_tab==8 && fav_count==1 && sel_fav==0 && fav_indices[0]==1023);
+    memset(&search,0,sizeof(search));search.all=true;picker=PICK_FIND;
+    strcpy(search.text,"2047");m.actions=(keys_t){0};
+    do find_step(&m); while(search.checked<search.total);
+    assert(search.matches==1);
+    m.actions.settings=true;find_step(&m);assert(!picker && grid_tab==0 && sel_fav==2047);
+    path_free(other[1023].primary_path);
+    puts("R toggles local/global search. Unvisited tab skipped, sparse slot 1023 resolved, return to favorite 2047 OK.");
     m.actions=(keys_t){0};
     for(int n=1;n<=2048;n+=n<8?1:13) {
         reset(n);
