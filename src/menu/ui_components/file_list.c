@@ -25,7 +25,7 @@ static color_t type_accent_color(entry_type_t type) {
         case ENTRY_TYPE_ROM_PATCH:
         case ENTRY_TYPE_ROM_CHEAT:
         case ENTRY_TYPE_ROM_META:  return RGBA32(0x40, 0xD0, 0x50, 0xFF);
-        case ENTRY_TYPE_IMAGE:     return RGBA32(0x30, 0xC8, 0xE0, 0xFF); /* cyan    */
+        case ENTRY_TYPE_LNRA: case ENTRY_TYPE_IMAGE:     return RGBA32(0x30, 0xC8, 0xE0, 0xFF); /* cyan    */
         case ENTRY_TYPE_MUSIC:     return RGBA32(0x30, 0xC8, 0xE0, 0xFF);
         case ENTRY_TYPE_TEXT:      return RGBA32(0xFF, 0x9C, 0x30, 0xFF); /* orange  */
         case ENTRY_TYPE_ARCHIVE:   return RGBA32(0xFF, 0x9C, 0x30, 0xFF);
@@ -137,7 +137,7 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected, bool
                 case ENTRY_TYPE_DISK: style = STL_DEFAULT; break;
                 case ENTRY_TYPE_EMULATOR: style = STL_DEFAULT; break;
                 case ENTRY_TYPE_SAVE: style = STL_GREEN; break;
-                case ENTRY_TYPE_IMAGE: style = STL_BLUE; break;
+                case ENTRY_TYPE_LNRA: case ENTRY_TYPE_IMAGE: style = STL_BLUE; break;
                 case ENTRY_TYPE_MUSIC: style = STL_BLUE; break;
                 case ENTRY_TYPE_TEXT: style = STL_ORANGE; break;
                 case ENTRY_TYPE_ARCHIVE: style = STL_ORANGE; break;

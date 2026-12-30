@@ -1,0 +1,38 @@
+﻿N64ever-LNR   |   JUGADORES LOCALES   |   v2.0.0-beta.26
+==========================================================================
+
+El catálogo contiene datos de compatibilidad para la versión FULL de
+SummerCart64. Esta entrega incluye 779 combinaciones únicas de código de
+cartucho y pareja CRC1/CRC2 de la cabecera. Cubren 702 códigos con región y
+338 de los 445 identificadores base de la colección. Varias revisiones
+pueden compartir la misma cabecera.
+
+La cifra indica el máximo local declarado para algún modo del juego. Puede
+depender del modo, la memoria instalada o el progreso de la partida. El
+icono de la ficha es independiente de los mandos conectados.
+
+Mupen64Plus · mupen64plus.ini
+https://github.com/mupen64plus/mupen64plus-core/blob/eb403312affbf1e17ad3338367e9a998b2dc90a0/data/mupen64plus.ini
+Límite de jugadores y pareja de palabras de cabecera. Se respeta la
+referencia explícita del catálogo si la entrada hereda el número de
+jugadores.
+
+Libretro · maxusers
+https://github.com/libretro/libretro-database/blob/2e90a30e1d9c97d254d4a8cf1a73c0c92a33c6d8/metadat/maxusers/Nintendo%20-%20Nintendo%2064.dat
+Segunda comprobación del máximo de jugadores.
+
+Libretro · No-Intro
+https://github.com/libretro/libretro-database/blob/2e90a30e1d9c97d254d4a8cf1a73c0c92a33c6d8/metadat/no-intro/Nintendo%20-%20Nintendo%2064.dat
+Vinculación de referencias de la misma edición y código de cartucho. Se
+cruzan los identificadores publicados de los archivos correspondientes a
+cada orden de bytes.
+
+Casos especiales contrastados con Nintendo
+Wave Race 64
+https://www.nintendo.com/es-es/Juegos/Nintendo-64/Wave-Race-64-269789.html
+Pokémon Puzzle League
+https://www.nintendo.com/es-es/Juegos/Nintendo-64/Pokemon-Puzzle-League-269657.html
+
+El proyecto omite los desacuerdos sin resolver. Para consultar las
+excepciones y repetir la comprobación, véase la nota técnica original.
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/docs/players-140b2.md

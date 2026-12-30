@@ -23,6 +23,8 @@ static uint32_t now,tick;
 static uint32_t get_ticks_ms(void){now+=tick;return now;}
 static unsigned pumps;
 static void sound_checkpoint(void){pumps++;}
+typedef struct { char *name; int type,index; } entry_t;
+enum { ENTRY_TYPE_EMULATOR=5 };
 #include "reader.inc"
 static cover_work_t workspace;
 static unsigned read_one(const char *rom,int card,unsigned lane,FILE *out) {

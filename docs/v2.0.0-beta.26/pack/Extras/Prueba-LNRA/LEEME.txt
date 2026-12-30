@@ -1,0 +1,82 @@
+N64ever-LNR   /   Visor de carátulas   /   beta.26 pública
+LaNaveRETRO   ·   SummerCart64   ·   30 de diciembre de 2026
+
+PRUEBA 1   /   Sin juegos ni emuladores
+
+Conserva una copia del menú anterior. Con la consola apagada coloca
+sc64menu.n64 de la beta.26 y esta carpeta Prueba-LNRA en la raíz.
+En Archivos entra en Prueba-LNRA. Párate medio segundo sobre cada
+imagen, pulsa A para ampliarla y B para volver. El visor funciona
+también con las carátulas automáticas desactivadas.
+
+Ambas muestran el mismo paisaje de montañas azules con un sol amarillo.
+El encabezado debe indicar la resolución y el formato de cada una.
+
+  Paisaje-CI8.lnra      CI8       200 × 150     30.520 bytes
+  Paisaje-RGBA16.lnra   RGBA16    200 × 150     60.008 bytes
+
+Si solo se ve una, anota cuál. Si ves un error o la pantalla está
+negra, anota el texto exacto y el Pak que llevas puesto.
+
+PRUEBA 2   /   Asociar la carátula a la ROM
+
+Usa una copia de un juego de emulador que ya tengas en una carpeta
+de prueba. Para Demo.nes elige una de las dos imágenes y copia esa
+variante como media/Demo.lnra junto al juego. La estructura queda así
+
+    Prueba-LNRA/Demo.nes
+    Prueba-LNRA/media/Demo.lnra
+
+El nombre ha de coincidir hasta la última extensión, incluidas las
+etiquetas de región. Evita media/media, Demo.nes.lnra o Demo.lnra.png.
+Descomprime el ZIP en el PC. Usa el archivo real del conversor.
+
+En Archivos sitúate en Demo.nes y pulsa Z > Carátulas de emuladores >
+Media. Cierra el panel y espera. La portada debe verse al lado de
+la lista. Puedes ver media en Ajustes > Archivos y partidas > Mostrar
+ocultos. Ese ajuste solo afecta a la visibilidad de la carpeta.
+
+Si la prueba 1 funciona pero esta falla, apunta las dos rutas completas
+y el formato que elegiste. Conserva la imagen para comprobar la cabecera.
+El menú de las galerías de N64 y sus carátulas integradas siguen aparte.
+
+Para probar Portada, mueve Demo.lnra a media/boxes/Demo.lnra. Sal de la
+carpeta de ROM y vuelve a entrar. También puedes probar Named_Boxarts.
+La lista del selector refleja cada sistema. No hace falta renombrar boxes.
+
+El conversor produce .lnra. En esta versión también se admite .lnrs
+si el archivo ya contiene datos nativos LNR1 o LNR2. Para un PNG o un
+JPEG usa el conversor de Tools/LNR-Cover-Converter. Cambiar solo el
+nombre del archivo conserva el formato original.
+
+PRUEBA OPCIONAL CON UNA COLECCIÓN
+
+Usa una carpeta con al menos 20 ROM propias y sus carátulas CI8. Con
+8 MB y música activa, detente en la primera, deja tiempo para leer y
+avanza cuatro títulos. Continúa por la lista con pequeñas pausas.
+Retrocede varios títulos seguidos. Anota cuáles se muestran de inmediato.
+Prueba también el salto A/Z. Repite con 4 MB y la misma tarjeta.
+Las dos imágenes sueltas de esta carpeta solo comprueban el visor.
+
+PRUEBA DE LA BETA.26   /   Con tus ROM y gamelist.xml
+
+1. En NES abre con A la ficha de una ROM. Mide hasta ver la sinopsis.
+   Mira otra ficha. Entra en SNES, abre una ficha y vuelve a NES. Elige
+   una ROM de NES distinta de la primera. Compara los tiempos.
+2. Espera la carátula de la primera ROM. Señala la carpeta saves sin
+   entrar. Vuelve al juego. Su portada debe aparecer sin la espera.
+3. Recorre varias pestañas con L y R. La barra vuelve a empezar. Prueba
+   B para cancelar, A para abrir antes y 0,5 s para abrir al detenerte.
+4. Anota el Pak, el formato de la tarjeta y si hubo cortes de música.
+   Apaga la consola antes de cambiar de Pak.
+
+PRUEBA TRAS APAGAR   /   Índice y carátulas
+
+5. Espera al final de la actividad de la tarjeta. Apaga, enciende y abre
+   otra ficha de NES. El menú recupera el índice de /menu/cache/gamelists/
+   si pudo guardarlo y sigue siendo válido.
+6. Con la música activa, espera a ver una portada CI8, deja que carguen
+   las vecinas y avanza unas 16 ROM, una pulsación cada vez. Vuelve en
+   sentido contrario. Después mantén la dirección para desplazarte rápido.
+7. Abre con A una ficha desde una portada CI8 visible. Pulsa B. Comprueba
+   si reaparece la portada inmediatamente y cómo responden las vecinas.

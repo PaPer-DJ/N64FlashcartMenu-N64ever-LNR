@@ -1,0 +1,13 @@
+﻿N64ever-LNR v2.0.0-beta.26 · 30 de diciembre de 2026
+
+Direcciones y parámetros de vídeo seleccionados y adaptados de los colaboradores
+de ConsoleMods Wiki y de los aportes de ASSEMblergames que recopilan.
+
+N64: Removing Blur, revisión 97433
+https://consolemods.org/wiki/index.php?title=N64:Removing_Blur&oldid=97433
+Creative Commons Reconocimiento 4.0, salvo indicación distinta en origen.
+https://creativecommons.org/licenses/by/4.0/
+
+LNR seleccionó pares de descriptores, los asoció a ediciones identificadas,
+separó los efectos e incorporó escrituras condicionales. Véase Docs/Nitidez.md
+para consultar todos los créditos y la procedencia de los identificadores.

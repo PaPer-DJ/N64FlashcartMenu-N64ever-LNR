@@ -53,3 +53,10 @@ head -c 73600 /dev/zero >>sim/media/Max.lnra
 cmp fallback.raw tiny.raw
 ./checked max.raw "${args[@]}" Max.nes >/dev/null
 echo 'Both preview lanes and launch cards match the reference PNG pixel for pixel. Fallback, precedence, indexed PNG and 200x184 bounds OK.'
+# .20 uses one index per source pixel. Compare with independent RGBA data.
+node "$OLDPWD/tests/png8_20.cjs"
+./checked png8.raw Opaque.nes Alpha.nes > /dev/null
+cp refpng/*.png sim/media/
+./checked rgba.raw Opaque.nes Alpha.nes > /dev/null
+cmp png8.raw rgba.raw
+echo '400x400 indexed 8-bit PNG vs RGBA, opaque and tRNS (0/95/96/255), both preview lanes and launch cards byte-identical.'

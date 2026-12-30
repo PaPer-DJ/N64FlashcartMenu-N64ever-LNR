@@ -4,6 +4,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "settings.h"
+static unsigned es_sibling(const char *name){return !strcasecmp(name,"Named_Snaps");}
+static void es_reset_sources(int flags){(void)flags;}
 #include "path.h"
 #include "fs_filter.h"
 
@@ -39,6 +41,7 @@ static int dir_findfirst(char *name,dir_t *entry) {
 }
 #define sound_checkpoint() ((void)0)
 static void preview_reset(void) {}
+static void es_catalog_bind(entry_t *p,int n){ assert((p!=NULL)==(n>0)); }
 static const char *const zin[]={".BAK/a.nes","Folder/.test","Main.nes","game.v2.nes","Folder/.BAK/b"};
 #define mz_zip_reader_end(z) (*(z)=0)
 #define mz_zip_zero_struct(z) (*(z)=0)
@@ -53,8 +56,8 @@ static bool root_b_primed,sd_open,b_skip_release,fail;
 static int libs,grid_dest;
 static struct {char error[80];} sd_hub;
 enum { HC_ADD_TAB=1,HC_FAVORITES,MENU_MODE_GAMES_GRID };
-#define view_grid_from_browser(cmd) (grid_dest=(cmd))
-#define library_count() libs
+#define view_grid_from_tab(tab) (grid_dest=((tab)?HC_ADD_TAB:HC_FAVORITES))
+static int library_count(void) {return libs;}
 #define sound_play_effect(s) ((void)0)
 #define menu_show_error(m,s) assert(!s)
 #define hub_literal(dst,n,src) snprintf(dst,n,"%s",src)
@@ -62,6 +65,11 @@ enum { HC_ADD_TAB=1,HC_FAVORITES,MENU_MODE_GAMES_GRID };
 void settings_save(settings_t *s) { (void)s; }
 bool settings_write_failed(void) {return fail;}
 #include "views/folder_navigation.inc"
+static void browse_adjacent_tab(menu_t *m,int dir) {
+    folder_tabs_t *tabs=&m->settings.folders;
+    int pos=folder_tab_index(tabs,libs,m->browser.folder_slot);
+    browse_to_tab(m,tab_destination(pos,dir,libs,tabs));
+}
 static void touch(const char *p) { FILE *f=fopen(p,"wb"); assert(f && !fclose(f)); }
 static int find(menu_t *m,const char *s) {
     for(int i=0;i<m->browser.entries;i++) if(!strcmp(m->browser.list[i].name,s)) return i;
@@ -101,6 +109,10 @@ int main(void) {
         "sd:/ROMS/nes/media","sd:/.BAK","sd:/SEGA","sd:/menu","sd:/Tools"};
     for(unsigned i=0;i<sizeof(dirs)/sizeof(*dirs);i++) assert(!mkdir(dirs[i],0700));
     touch("sd:/.test"); touch("sd:/ROMS/nes/.game.nes"); touch("sd:/ROMS/nes/Demo.v2.nes");
+    touch("sd:/ROMS/nes/media/Demo.v2.LNRA");
+    touch("sd:/ROMS/nes/media/Legacy.lnrs");
+    touch("sd:/ROMS/nes/media/Demo.png");
+    touch("sd:/ROMS/nes/media/Demo.lnra.bak");
     touch("sd:/ROMS/nes/Thumbs.db"); touch("sd:/Pack.zip");
     menu_t m={.storage_prefix="sd:/"};m.browser.directory=path_init(m.storage_prefix,"");
     folder_tabs_t *t=&m.settings.folders;
@@ -108,9 +120,16 @@ int main(void) {
     assert(!folder && find(&m,".BAK")<0 && find(&m,".test")<0 && find(&m,"menu")<0);
     assert(!push_directory(&m,"ROMS",false) && !push_directory(&m,"nes",false));
     assert(media_dir && find(&m,".BAK")<0 && find(&m,".game.nes")<0 && find(&m,"Thumbs.db")<0);
-    assert(find(&m,"Demo.v2.nes")>=0);
+    assert(find(&m,"Demo.v2.nes")>=0 && find(&m,"media")<0);
     m.settings.show_protected_entries=true;
     assert(!reload_directory(&m) && find(&m,".BAK")>=0 && find(&m,".game.nes")>=0);
+    assert(find(&m,"media")>=0 && !push_directory(&m,"media",false));
+    select_entry(&m,"Demo.v2.LNRA"); assert(m.browser.entry->type==ENTRY_TYPE_LNRA);
+    select_entry(&m,"Legacy.lnrs"); assert(m.browser.entry->type==ENTRY_TYPE_LNRA);
+    select_entry(&m,"Demo.png"); assert(m.browser.entry->type==ENTRY_TYPE_IMAGE);
+    select_entry(&m,"Demo.lnra.bak"); assert(m.browser.entry->type!=ENTRY_TYPE_LNRA);
+    assert(!pop_directory(&m));
+    puts("Files type dispatch: .LNRA/.lnrs, .png and unrelated double extension OK. Hidden media discovery OK.");
     assert(!pop_directory(&m) && !pop_directory(&m) && find(&m,".test")>=0);
     assert(find(&m,".")<0 && find(&m,"..")<0);
     select_entry(&m,"ROMS"); int reads=visits;

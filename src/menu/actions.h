@@ -21,4 +21,7 @@ void actions_init (void);
  */
 void actions_update (menu_t *menu);
 
+/* Includes gaps between repeat events, without polling any pad again. */
+bool actions_direction_held(void);
+
 #endif /* ACTIONS_H__ */

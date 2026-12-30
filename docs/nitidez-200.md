@@ -1,6 +1,6 @@
 # Nitidez en juegos de N64
 
-**N64ever-LNR · v2.0.0-beta.2 para SummerCart64 · Prueba pública**
+**N64ever-LNR · v2.0.0-beta.1 para SummerCart64 · Prueba privada**
 
 Si quieres probar la diferencia sin cambiar toda la colección, deja el ajuste general en **Original**. En la galería selecciona un juego, pulsa **Z → Opciones del juego → Nitidez del juego** y elige **Mejorada**. Arranca el juego de nuevo después de cambiar el ajuste. Compara los contornos de las letras, los bordes diagonales y el ruido en los degradados de una misma escena.
 

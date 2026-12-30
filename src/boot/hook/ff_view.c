@@ -16,39 +16,6 @@
 #define FF_TURN       1966                  /* radians a frame at full stick: 0.03 */
 #define FF_PITCH_MAX  (3 * FX_ONE / 2)      /* 1.5 rad */
 #define FF_TENTH_DEG  114                   /* 16.16 radians per tenth of a degree (the PC's unit) */
-#define FF_MAX_REC    12u                   /* task records of the game's kept from the RAM scan */
-
-struct ff_view {
-    struct ff_map map;
-    uint32_t task[16];
-    fx yaw, pitch, pos[3];
-    fx delta[4][4], out[4][4];
-    uint8_t raw[64];
-    uint32_t buf[2], cur, frames, cmd_seq, far_x, prev, line_off;
-    fx zoom;                                /* the field of view: 1.0 = the game's */
-    fx roll;                                /* the tilt about the view axis */
-    uint32_t r_stick;                       /* the stick moved during the R hold (then R was not a tap) */
-    uint32_t msg_frames;                    /* frames the screenshot's message still shows for */
-    const char *msg;
-    uint32_t spare;                         /* a colour buffer of our own in memory the frame never touches (0: none) */
-    uint32_t cfg_base;                      /* the staged cfg on the cart, KSEG1: the PC's words live there */
-    uint32_t data_src, data_len;            /* the microcode's data segment in RAM (the original, not a yield buffer) */
-    uint32_t segtab_off;                    /* the family's segment table in DMEM */
-    uint32_t segtab[16];                    /* as the state left it: put back after the data goes in */
-    uint32_t seed_ok;                       /* DMEM is this task's (the RSP ran it last): the table above applies */
-    uint32_t src_ram;                       /* the record came from RAM (its 16 words go to DMEM 0xFC0 for the boot) */
-    uint32_t n_rec, rec[FF_MAX_REC];        /* the game's task records in RAM (type 1, plausible) */
-    uint32_t rec_cimg[FF_MAX_REC];          /* the main colour image of each record's list (0: no clean walk) */
-    uint32_t hud_off, fog_off;              /* the layers: the 2D rectangles and ortho passes hidden; the fog words zeroed */
-    uint32_t zc[16] __attribute__((aligned(16)));   /* the depth clear: six RDP commands of our own (whole cache lines) */
-    uint32_t width, height;                 /* the frame's colour image, pixels */
-    uint32_t rect_w0[FF_MAX_RECT];          /* the originals, to put back */
-    uint32_t fog_w1[FF_MAX_FOG];
-    uint32_t ortho_save[FF_MAX_ORTHO][16];
-};
-#define ffv (*(struct ff_view *)(void *)thumb_buf)              /* thumb_buf (9.6 KiB) is idle during a view */
-typedef char ff_view_fits_thumb[(sizeof(struct ff_view) <= THUMB_BYTES) ? 1 : -1];
-
 /* progress for the PC in the staged cfg (+0x94: over in bit 31, stage in bits 24..30, the RSP's
  * PC in bits 12..23, frames in bits 0..11) */
 static void view_pc_report(uint32_t done, uint32_t stage, uint32_t pc) {
@@ -234,7 +201,7 @@ static void view_abort_diag(uint32_t sps, uint32_t pc) {
     pio_write(BRAM_BASE + 0xC14u, (v->src_ram ? 0x80000000u : 0u) | (MI_INTERRUPT & 0x3Fu));
     pio_write(BRAM_BASE + 0xC18u, *(vu32 *)0xA4001000u);
     pio_write(BRAM_BASE + 0xC1Cu, *(vu32 *)0xA4001004u);
-    pio_write(BRAM_BASE + 0xC20u, st_hdr.reraise_sp);
+    pio_write(BRAM_BASE + 0xC20u, v->saved_sp);
     pio_write(BRAM_BASE + 0xC24u, DPC_START);
     pio_write(BRAM_BASE + 0xC28u, DPC_END);
     pio_write(BRAM_BASE + 0xC2Cu, DPC_CURRENT);
@@ -449,7 +416,13 @@ static uint32_t view_run(void) {
     struct ff_view *v = &ffv;
     struct ff_mem mem;
     uint32_t i, clean = 0;
+    /* Save just the five words the camera reads. The machine header is
+       fetched and verified afresh on every exit, even a declined view. */
+    uint32_t control=st_hdr.vi[0],origin=st_hdr.vi[1],width=st_hdr.vi[2],
+             scale=st_hdr.vi[12],sp=st_hdr.reraise_sp;
     zero(v, sizeof *v);
+    v->vi_control=control;v->vi_origin=origin;v->vi_width=width;
+    v->vi_scale=scale;v->saved_sp=sp;
 #if SC64SS_CARD_DIRECT
     v->cfg_base = CD_CFG_MIRROR;                /* the staged copy is flash: the PC's words live in the data buffer */
 #else
@@ -501,7 +474,7 @@ static uint32_t view_run(void) {
     }
     if (!clean) {
         uint32_t best = FF_MAX_REC, r;
-        uint32_t shown_lo = st_hdr.vi[1] & 0x00FFFFFFu;
+        uint32_t shown_lo = v->vi_origin & 0x00FFFFFFu;
         for (r = 0; r < v->n_rec; r++) {
             uint32_t c = v->rec_cimg[r];
             if (!c) continue;
@@ -542,11 +515,11 @@ static uint32_t view_run(void) {
      * buffers from some way in (Mario Kart: one line): the offset is where the VI origin
      * (O) lies inside A, whole lines only, a few at most, the same for both. */
     {
-        uint32_t w0 = 0, line, size, a = v->map.main_cimg, o = st_hdr.vi[1] & 0x00FFFFFFu, b = a, off = 0;
+        uint32_t w0 = 0, line, size, a = v->map.main_cimg, o = v->vi_origin & 0x00FFFFFFu, b = a, off = 0;
         const uint32_t *t = v->task;
         for (i = 0; i < v->map.n_cimg; i++) if (v->map.cimg[i].addr == a) w0 = v->map.cimg[i].w0;
         v->width = (w0 & 0xFFFu) + 1u;
-        if (v->width != (st_hdr.vi[2] & 0xFFFu)) VIEW_DECLINE(4u);   /* not the frame on screen (Episode I Racer: a 320-wide list under a 640-wide VI) */
+        if (v->width != (v->vi_width & 0xFFFu)) VIEW_DECLINE(4u);   /* not the frame on screen (Episode I Racer: a 320-wide list under a 640-wide VI) */
         v->height = v->map.scissor_h ? v->map.scissor_h : ((v->width >= 400u) ? 480u : 240u);
         line = v->width * ((((w0 >> 19) & 3u) == 3u) ? 4u : 2u);
         size = line * v->height;
@@ -587,9 +560,9 @@ static uint32_t view_run(void) {
         v->buf[1] = b;
     }
     /* the loaded state's video mode (the loader's own four registers), the origin per frame */
-    *(vu32 *)(VI_BASE + 0x00u) = st_hdr.vi[0];
-    *(vu32 *)(VI_BASE + 0x08u) = st_hdr.vi[2];
-    *(vu32 *)(VI_BASE + 0x30u) = st_hdr.vi[12];
+    *(vu32 *)(VI_BASE + 0x00u) = v->vi_control;
+    *(vu32 *)(VI_BASE + 0x08u) = v->vi_width;
+    *(vu32 *)(VI_BASE + 0x30u) = v->vi_scale;
     DPC_STATUS = (1u << 2);                     /* the RDP unfrozen, whatever the moment left */
     rom_write_set(1u);                          /* the progress word goes to the staged cfg on the cart */
     for (i = 0; i < v->map.n_rect; i++) {
@@ -716,6 +689,6 @@ static uint32_t view_run(void) {
         if ((v->frames & 7u) == 0) view_pc_report(0, 2u, 0);
     }
     view_pc_report(1u, 3u, 0);
-    thumb_ready = 0;                            /* the panel's thumbnail buffer was ours */
+    thumb_ready = 0;                            /* the game will be reloaded before the next panel */
     return ST_OK;
 }

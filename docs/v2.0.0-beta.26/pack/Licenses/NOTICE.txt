@@ -1,0 +1,78 @@
+N64ever
+=======
+
+N64ever is a MODIFIED FORK of N64FlashcartMenu.
+
+Original work
+-------------
+  N64FlashcartMenu
+  Copyright (C) Robin Jones (NetworkFusion), Mateusz Faderewski (Polprzewodnikowy),
+  and the N64FlashcartMenu contributors.
+  https://github.com/Polprzewodnikowy/N64FlashcartMenu
+  This fork is based on N64FlashcartMenu V0.3.2.
+
+Modifications
+-------------
+  Modified in 2026 by Bjerreman and contributors.
+  (No separate copyright is claimed over these modifications.)
+
+  This is a modified version of N64FlashcartMenu. It adds, among other changes:
+  a cover-art Favorites Grid front-end, a unified popup-based UI, a baked-in
+  box-art and text-metadata library, a 64DD disc-linking workflow, an idle
+  screensaver, and file-management tools. See README.md (its changelog
+  section) and CHANGELOG.md for the full list of changes.
+
+  First public pre-release: 2026.
+
+License
+-------
+  This program is free software: you can redistribute it and/or modify it under
+  the terms of the GNU Affero General Public License v3.0 as published by the
+  Free Software Foundation. See LICENSE.md for the full text.
+
+  This program is distributed WITHOUT ANY WARRANTY; without even the implied
+  warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+  The complete corresponding source code is provided with this distribution.
+  Bundled third-party components retain their own licenses; see README.md and
+  LICENSE-COMPLIANCE.md.
+
+LaNaveRETRO fork modifications
+-----------------------------
+  N64ever-LNR, modified in December 2026 by PaPer-DJ / LaNaveRETRO.
+  Based on Kunstbanause's N64ever fork, with artwork inputs imported
+  from the pinned jsteez47/N64Ever-v2 repository.
+  Changes: checked sprite allocation, bounded viewport-based cover scheduling,
+  cached per-game presentation lookups, distance/recency-aware eviction,
+  retained Favorites cache and cursor on the empty Library tab, and reproducible
+  versioned CI/release packaging. See CHANGELOG.md and ARTWORK.md.
+  Beta.3 adds the 4 MiB gallery and startup fixes, two-way cover prefetch,
+  streamed favorites and history, on-demand descriptions and screensaver fixes.
+  Version 1.0.0 ships the tested beta.4-r1 menu with PaPer-DJ / LaNaveRETRO
+  credits, the matching boot logo and three rows of 3D boxes and cartridges.
+  These modifications are distributed under GNU AGPL-3.0, with upstream and
+  third-party notices preserved. No ownership of third-party game artwork is claimed.
+  Complete corresponding source is available in the release source archive.
+  https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR
+
+N64ever-LNR v1.1.1 fonts
+-------------------------------
+Classic uses Firple Bold by negset. The optional Classic-JP.font64 is the
+original Classic asset from N64ever-LNR v1.1.0.
+The Atkinson menu choice uses the LNR Access Bold adaptation of Atkinson
+Hyperlegible Bold (Copyright 2020 Braille Institute of America, Inc.) with
+59 additional glyphs from Firple. Original Atkinson Hyperlegible Bold TTF
+from https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible
+Git blob ca3f613847de62b8da83d2dab500ec391c8fe477.
+See assets/fonts/Atkinson-LICENSE.txt and assets/fonts/Firple-LICENSE.txt
+for copyright notices and SIL Open Font License 1.1 terms. Both files are
+also at the root of the SC64 release ZIP.
+
+N64ever-LNR v1.2.0 stable (2026-12-18)
+This version changes background playback, music settings, navigation,
+library scanning and the gallery. The original synthesized tracks Órbita 64
+and Andén de neón replace the previous background theme. PCM masters are
+under assets/sounds and tools/lnr-music/demo. Previous credits are preserved.
+The Windows LNR Music converter uses libdragon host tools, dr_mp3, dr_wav,
+libsamplerate and VADPCM. See tools/lnr-music/Licencias and the accompanying
+source and license files. See GUIA-1.2.0.md, BUILD-VERSIONS.md and ARTWORK.md.

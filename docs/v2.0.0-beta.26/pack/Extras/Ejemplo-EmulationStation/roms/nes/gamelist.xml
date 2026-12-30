@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./Demo.nes</path>
+    <name>Demo &amp; LNR</name>
+    <desc>Una aventura de ejemplo para probar Portada, Mix2 y Wheel. El nombre del archivo se conserva en el pie.</desc>
+    <developer>LaNaveRETRO</developer>
+    <releasedate>19900503T000000</releasedate>
+    <genre>Aventura</genre>
+    <players>1-2</players>
+    <image>./media/box2dfront/Demo.png</image>
+    <marquee>./media/wheel/Demo.png</marquee>
+  </game>
+</gameList>

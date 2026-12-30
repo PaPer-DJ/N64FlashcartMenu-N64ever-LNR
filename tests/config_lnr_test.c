@@ -40,6 +40,15 @@ int main(void) {
     settings_save(&s);settings_load(&s);
     assert(s.emu_art==2 && s.video_presets[2]==233346612 && !strcmp(s.shortcuts[5],"/roms/NES & homebrew"));
     s.emu_art=3;settings_save(&s);settings_load(&s);assert(s.emu_art==EMU_ART_WHEEL);
+    /* Preserve every saved choice, including the two separate beta.22 IDs. */
+    const int migrated[]={0,1,2,3,4,5,6,7,8,9,EMU_ART_MARQUEE,EMU_ART_WHEEL};
+    for(int id=0;id<12;id++){
+        s.emu_art=id;settings_save(&s);settings_load(&s);
+        assert(s.emu_art==migrated[id]);
+        settings_save(&s);settings_load(&s);
+        assert(s.emu_art==migrated[id]);
+    }
+    puts("emu_art: 0..9 unchanged, 10 -> Marquee, 11 -> Wheel, stable after re-save OK.");
     s.emu_art=99;settings_save(&s);settings_load(&s);assert(s.emu_art==EMU_ART_FRONT);
     free(s.shortcuts[5]);s.shortcuts[5]=NULL;s.emu_art=0;
     assert(!s.folders.count && !s.folders.visible);

@@ -10,8 +10,14 @@ typedef struct { struct { unsigned session; } settings; } rom_info_t;
 typedef struct { bool back,options,enter,go_up,go_down,go_left,go_right; } buttons_t;
 typedef struct {
     buttons_t actions;
+    struct {unsigned shot_mib;} settings;
     struct { rom_info_t rom_info; void *rom_path; } load;
 } menu_t;
+enum { JOYPAD_ACCESSORY_TYPE_NONE, JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK, JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK };
+#define JOYPAD_STYLE_N64 1
+#define joypad_get_style(i) 1
+#define joypad_is_connected(i) ((i)<3)
+#define joypad_get_accessory_type(i) (i)
 static bool expanded,fail,testing_card;
 static int cart_type,exits,writes,sound,fields;
 static char hint[200],info[200],mode[32];
@@ -61,7 +67,7 @@ static void shelf_label(int x,int y,int w,int align,int style,const char *label)
 #define ui_components_box_draw panel_box
 #include "sx_panel.inc"
 #include "resume.h"
-static struct {unsigned row,count,total,queued;bool preview,error,activate,scanning,incomplete;uint16_t *thumb;resume_request_t slots[256];} mock_cards,*cards=&mock_cards;
+static struct {unsigned row,count,total,queued,thumb_w;bool preview,error,activate,scanning,incomplete,zooming,confirm;uint16_t *thumb;resume_request_t slots[256];} mock_cards,*cards=&mock_cards;
 #define surface_make_linear(...) 0
 #define rdpq_mode_push() ((void)0)
 #define rdpq_mode_pop() ((void)0)
@@ -109,7 +115,12 @@ static void check_panel(void){
     assert(strstr(info,"IGR") && !strstr(info,"START"));
     PUSH(enter);assert((*opt&SX_STATES) && strstr(info,"R + Z + START"));
     PUSH(go_down);PUSH(go_left);assert(sx_port(*opt)==4);PUSH(go_right);assert(!sx_port(*opt));
-    PUSH(go_down);PUSH(enter);assert(*opt&SX_SHOT);
+    for(int i=1;i<=5;i++){
+        PUSH(go_right);assert(sx_port(*opt)==i%5);
+        if(i==3)assert(strstr(info,"Pak"));
+        if(i==4)assert(strstr(info,UI("No controller","Sin mando")));
+    }
+    PUSH(go_down);PUSH(enter);assert((*opt&SX_SHOT) && strstr(info,"8 MB"));
     PUSH(go_down);PUSH(enter);assert(*opt&SX_SLOW);
     PUSH(go_down);PUSH(enter);assert((*opt&SX_KEYS) && strstr(info,"L + Z + START"));
     PUSH(go_down);PUSH(go_left);assert(sx_spare(*opt)==8);PUSH(go_right);assert(sx_spare(*opt)==2);
@@ -125,10 +136,14 @@ static void check_panel(void){
     cards->count=cards->total=256;
     for(unsigned i=0;i<256;i++)cards->slots[i]=(resume_request_t){.slot=i+1,.len=0x800000,.day=i?0x261231:0,.time=0x235900};
     for(unsigned i=0;i<256;i++) {
+        cards->thumb_w=(int[]){80,120,128}[i%3];cards->zooming=(i&2)!=0;
         cards->row=i;cards->error=i%3==0;cards->preview=i%2;cards->scanning=i!=255;
         card_draw();
     }
-    cards->total=2; cards->scanning=cards->error=false;
+    cards->zooming=cards->error=cards->scanning=false;
+    cards->confirm=true;
+    for(unsigned i=0;i<256;i++){cards->row=i;cards->preview=i%2;card_draw();}
+    cards->confirm=false;cards->total=2; cards->scanning=cards->error=false;
     for(unsigned state=0;state<4;state++) {
         cards->count=state?2:1;
         cards->slots[1].len=state?0x800000:0;

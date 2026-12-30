@@ -85,21 +85,19 @@ typedef enum {
     FEAT_64DD_ENHANCED = (1 << 10) /**< Combo ROM + Disk games */
 } feat_t;
 
-/** @brief ROM Match Structure. */
-typedef struct {
-    match_type_t type; /**< Match type */
+/* A lookup compares exactly 2, 3 or 4 ID bytes, never a C string.
+ * Inline them in the checksum union and use fixed widths for the three
+ * small fields. Keep checksum accesses safe on strict-alignment MIPS. */
+typedef struct __attribute__((packed,aligned(4))) {
     union {
-        struct {
-            const char *id; /**< Game code or unique ID */
-            uint8_t version; /**< Game version */
-        };
-        uint64_t check_code; /**< Game check code */
+        struct { char id[4]; uint8_t version; };
+        uint64_t check_code;
     } fields;
-    struct {
-        rom_save_type_t save; /**< Save type */
-        feat_t feat; /**< Supported features */
-    } data;
+    uint8_t type;
+    struct __attribute__((packed)) { int8_t save; uint16_t feat; } data;
 } match_t;
+_Static_assert(sizeof(match_t)==12 && FEAT_64DD_ENHANCED<=UINT16_MAX &&
+               SAVE_TYPE_FLASHRAM_PKST2<=INT8_MAX,"ROM database widths");
 
 #define MATCH_ID(i, s, f)                       { .type = MATCH_TYPE_ID, .fields = { .id = i }, .data = { .save = s, .feat = f } }
 #define MATCH_ID_REGION(i, s, f)                { .type = MATCH_TYPE_ID_REGION, .fields = { .id = i }, .data = { .save = s, .feat = f } }

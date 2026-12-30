@@ -1,0 +1,47 @@
+N64ever-LNR v2.0.0-beta.26   /   SummerCart64   /   30 de diciembre de 2026
+PaPer-DJ   ·   LaNaveRETRO
+
+PRUEBA EN CONSOLA
+En la prueba de esta beta en consola se han percibido carátulas inmediatas
+y navegación fluida al recorrer las ROM en Archivos. Es una apreciación
+de uso. No se han cronometrado todas las tarjetas, formatos y Paks.
+
+VERIFICACIONES EN PC
+- Compilación limpia con el SDK indicado en BUILD-SOURCE.txt. Comparación
+  byte a byte con la ROM de referencia de esta beta y con la del ZIP.
+  sc64menu.n64   46.497.792 bytes   SHA-256
+  57984099ec8c76d391ef029f15696d330b1bf54df08d1b8818fdcd25161657c4
+- FAT32 y exFAT en memoria con perfiles de 4 y 8 MB. Ensayo de 500 ROM
+  con índice de 2.024 bytes. Reinicio con índice válido sin volver a
+  recorrer el XML. Relectura al cambiar la colección, la fecha o el tamaño
+  y recuperación ante índice truncado o corrupto. Ensayos de tarjeta sin
+  espacio libre o sin permiso de escritura. El XML permanece intacto.
+- Cambio entre sistemas, hasta 6 y 12 índices según memoria. Recuperación
+  del índice de la tarjeta al salir de la caché en RAM.
+- Imágenes CI8 de prueba en 16 desplazamientos de ocho fotogramas por
+  paso. Las 16 se mostraron en el primer fotograma de cada paso en el
+  ensayo. En una vuelta con caché preparada se recuperaron 11 de 11 sin
+  volver a abrir archivos. Son resultados del simulador de lectura en PC.
+- Pruebas de carátulas nativas, cabeceras inválidas, carpetas de media
+  ocultas y nombres de Libretro, prioridad del audio, cancelación, cambio
+  de sentido, ficha y vuelta al listado. Regresión de pestañas, refresco
+  de bibliotecas, IGR, slots, arranque desde estados y cruceta.
+- Manual de 112 páginas y guía de 14, enlaces internos, galería de 58
+  vistas y manifiesto de los 107 archivos que acompañan al propio índice
+  de integridad en Docs/SHA256SUMS.txt.
+
+PARA PROBAR EN TU NINTENDO 64
+1. Guarda una copia de la microSD en el PC. Prueba primero con tu ajuste
+   de música habitual. Cambia de Pak solo con la consola apagada.
+2. En Archivos, recorre varias ROM de tu sistema. Distingue la primera
+   portada de las que ya se han visto. Vuelve unas posiciones, señala
+   una carpeta sin abrirla y regresa a la última ROM. Entra con A y vuelve
+   con B. Comprueba también el sonido durante el recorrido.
+3. Con gamelist.xml junto a los juegos, abre una ficha de NES, otra de
+   SNES y regresa a NES. Apaga la consola desde el menú cuando haya
+   terminado la actividad de la tarjeta. Prueba de nuevo al encenderla.
+4. Si informas de un problema, indica versión, memoria, formato de tarjeta,
+   resolución y tipo de imagen, música y pasos para repetirlo. Distingue
+   la primera visita de la siguiente. No adjuntes juegos ni partidas.
+
+Seguimiento   https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues

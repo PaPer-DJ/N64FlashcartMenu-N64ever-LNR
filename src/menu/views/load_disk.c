@@ -382,7 +382,8 @@ void view_load_disk_init (menu_t *menu) {
     menu->load_pending.disk_file = false;
     menu->load.combined_disk_rom = false;   /* set true below only for a disk+cart favorite */
 
-    if(menu->load.load_history_id != -1 || menu->load.load_favorite_id != -1) {
+    bool from_list=menu->load.load_history_id != -1 || menu->load.load_favorite_id != -1;
+    if(from_list) {
         bookkeeping_item_t* items;
         int16_t item_id = -1;
         uint16_t max_count = 0;
@@ -474,7 +475,10 @@ void view_load_disk_init (menu_t *menu) {
     disk_filename = path_last_get(menu->load.disk_slots.primary.disk_path);
     disk_err_t err = disk_info_load(menu->load.disk_slots.primary.disk_path, &menu->load.disk_slots.primary.disk_info);
     if (err != DISK_OK) {
-        menu_show_error(menu, convert_disk_error_message(err));
+        path_t *p=menu->load.disk_slots.primary.disk_path;
+        bool missing=path_has_value(p) && file_presence(path_get(p))==FILE_PRESENCE_ABSENT;
+        if(missing && (menu->load.from_grid || from_list)) menu->error_return_mode=MENU_MODE_GAMES_GRID;
+        menu_show_error(menu, missing ? GAME_ABSENT_HINT : convert_disk_error_message(err));
         return;
     }
 

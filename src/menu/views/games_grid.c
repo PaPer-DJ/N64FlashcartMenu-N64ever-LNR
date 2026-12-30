@@ -166,6 +166,8 @@ _Static_assert(sizeof(grid_work.draw) <= sizeof(grid_work.sort), "unexpected dec
    focus texture can still be on screen under the browser popup. */
 void *view_grid_idle_scratch(void) {
     _Static_assert(sizeof(grid_work.draw.next) >= BROWSER_COPY_CHUNK, "copy scratch");
+    _Static_assert(sizeof(grid_work.draw.next) >= 8192 &&
+                   __alignof__(grid_work.draw.next.bytes) >= 16, "SC64 build load scratch");
     return grid_work.draw.next.bytes;
 }
 
@@ -234,14 +236,13 @@ static int  fav_count = 0;
 
 /* ---- Flow layout, recomputed each frame from the favorites order ---- */
 static int16_t row_of[FAVORITES_COUNT];        /* flow row of each favorite */
-static int16_t xof[FAVORITES_COUNT];           /* tile x position */
+#include "../grid_cells.h"
+_Static_assert(DISPLAY_WIDTH<16384,"coordinate budget");
 _Static_assert(LAND_W >= PORT_W && LAND_W * 13 / 10 <= 255, "tile width range");
 /* Even with large tiles every complete row has at least this many cells. */
 #define MIN_FULL_ROW ((DISPLAY_WIDTH - 2*CRT_X_MAX - 2*G_PADX + 5) / (LAND_W * 13 / 10 + 5))
 #define MAX_GRID_ROWS ((FAVORITES_COUNT + MIN_FULL_ROW - 1) / MIN_FULL_ROW)
 _Static_assert(MIN_FULL_ROW > 0 && LIBRARY_ITEMS_MAX <= FAVORITES_COUNT, "grid bounds");
-static uint8_t wof[FAVORITES_COUNT];           /* tile width  */
-static uint8_t hof[FAVORITES_COUNT];           /* tile height */
 static int16_t row_h[MAX_GRID_ROWS];     /* height of each flow row */
 static int16_t row_first[MAX_GRID_ROWS]; /* first favorite index of each row */
 static int  total_rows = 0;
@@ -375,6 +376,7 @@ static bool    show_metadata         = false;  /* "Game Metadata" art-register p
 
 static hub_t grid_hub;
 static int requested_grid_action;
+static int requested_tab=TAB_KEEP;
 
 /* Return-from-Game-settings: reopen the More menu instead of dumping to the grid. */
 static bool    gm_reopen_pending     = false;
@@ -629,16 +631,19 @@ static void compute_flow(void) {
     /* Measure titles once before assigning cells. */
     int cap = grid_captions_on() ? caption_strip_h() : 0;
 
+    for (int port=0;port<2;port++) {
+        int w = grid_large && !grid_sq && port ? PORT_W : LAND_W;
+        int h = grid_sq ? LAND_W : (port ? PORT_H : LAND_H);
+        if (grid_large) { w = w * 13 / 10; h = h * 13 / 10; }
+        grid_sizes[port]=(grid_size_t){w,grid_cell_h(h,cap)};
+    }
     /* Pass 1: assign tiles to rows, left-aligned */
     for (int gi = 0; gi < fav_count; gi++) {
         bool port = fav_is_portrait(gi);
-        int w = grid_large && !grid_sq && port ? PORT_W : LAND_W;
-        int h = grid_sq ? LAND_W : (port ? PORT_H : LAND_H);
-        if (grid_large) { w = w * 13 / 10; h = h * 13 / 10; }   /* Large tiles: ~30% bigger -> ~one less row */
-        h = grid_cell_h(h,cap);
+        int w=grid_sizes[port].w, h=grid_sizes[port].h;
         if (x > left && (grid_large ? x+w>right : gi%5==0)) { row++; x = left; rh = 0; }
         if (x == left) row_first[row] = gi;
-        row_of[gi] = row; xof[gi] = x; wof[gi] = w; hof[gi] = h;
+        row_of[gi]=row; grid_pos[gi]=(grid_cell_t){x,port};
         x += grid_large ? w+G_GAP : w+(avail-5*LAND_W)/4;
         if (h > rh) rh = h;
         row_h[row] = grid_large ? rh : (GRID_Y1-G_PADY-TILE_AREA_Y0-2*G_GAP)/3;
@@ -650,11 +655,11 @@ static void compute_flow(void) {
     for (int r = 0; r < total_rows; r++) {
         int last = row_first[r];
         for (int gi = row_first[r]; gi < fav_count && row_of[gi] == r; gi++) last = gi;
-        int row_used = xof[last] + wof[last] - left;
+        int row_used = grid_pos[last].x + cell_w(last) - left;
         int offset   = (avail - row_used) / 2;
         if (offset > 0) {
             for (int gi = row_first[r]; gi < fav_count && row_of[gi] == r; gi++) {
-                xof[gi] += offset;
+                grid_pos[gi].x += offset;
             }
         }
     }
@@ -692,7 +697,7 @@ static int nearest_in_row(int target_row, int center_x) {
     if (target_row < 0 || target_row >= total_rows) return -1;
     int best = -1, bestd = 1 << 30;
     for (int gi = row_first[target_row]; gi < fav_count && row_of[gi] == target_row; gi++) {
-        int c = xof[gi] + wof[gi] / 2;
+        int c = grid_pos[gi].x + cell_w(gi) / 2;
         int d = c > center_x ? c - center_x : center_x - c;
         if (d < bestd) { bestd = d; best = gi; }
     }
@@ -1047,8 +1052,8 @@ static void gm_load_boxart(menu_t *menu, int gi, cover_reuse_t *reuse, bool opti
     cover_request_t request = {
         .scratch = !work ? NULL : gi == sel_fav ? &work->focus : &work->next,
         .selected = work && gi == sel_fav,
-        .cell_w = wof[gi],
-        .cell_h = hof[gi] - (grid_captions_on() ? caption_strip_h() : 0),
+        .cell_w = cell_w(gi),
+        .cell_h = cell_h(gi) - (grid_captions_on() ? caption_strip_h() : 0),
         .reuse = reuse,
         .prefetch = optional,
         .allow_png = !optional && (!work || art_can_fit())
@@ -1905,6 +1910,10 @@ static void gm_load_inspect_boxart(menu_t *menu, int fav_i) {
     free(guard);
 }
 
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 /* Build literal, single-line spans in the idle lane. A title/field
    containing '$' or '^' must never be treated as font/style markup. */
 static int inspect_line(const char *text, int x, int y, int w, int h,
@@ -2090,10 +2099,6 @@ static int draw_inspect_description(const char *desc, int x, int y, int w, int h
 #include "../inspect_paks.h"
 static inspect_paks_t inspect_paks;
 static unsigned char inspect_players;
-#if defined(__mips__)
-#pragma GCC push_options
-#pragma GCC optimize ("Os")
-#endif
 #include "inspect_states.inc"
 #include "save_badges.inc"
 #if defined(__mips__)
@@ -2357,6 +2362,10 @@ static void draw_inspect(menu_t *menu) {
 
 /* Destructive-action confirmation drawn on top of the inspect dialog.
    START confirms the removal, B cancels (see process()). */
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static void draw_confirm_remove(menu_t *menu) {
     (void)menu;
     char name_buf[128];
@@ -2415,10 +2424,6 @@ static void draw_confirm_remove(menu_t *menu) {
     );
 }
 
-#if defined(__mips__)
-#pragma GCC push_options
-#pragma GCC optimize ("Os")
-#endif
 static void launch_favorite(menu_t *menu, int fav_i, bool direct) {
     /* On a library tab, fav_i indexes the library's item array, not favorites -- load_rom.c
        and load_disk.c both resolve load_favorite_id against menu->bookkeeping.favorite_items,
@@ -2703,9 +2708,14 @@ void view_grid_pin_change(int index,bool removed) {
     } /* The first real folder takes the guide’s slot. */
 }
 void view_grid_from_browser(int destination) {
+    requested_tab=TAB_KEEP;
     requested_grid_action=destination;
     gm_reopen_pending=false;
     if(gm_reopen_path) { path_free(gm_reopen_path); gm_reopen_path=NULL; }
+}
+void view_grid_from_tab(int id) {
+    view_grid_from_browser(HC_NONE);
+    requested_tab=id;
 }
 cover_work_t *view_grid_preview_work(void) {
     return &grid_work.draw;
@@ -2786,6 +2796,10 @@ static void gm_reset_all_caches(menu_t *menu) {
 
 /* ---- Favorites submenu: Sort A-Z + Clear all ---- */
 
+#if defined(__mips__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
 static char gm_lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 static int gm_name_casecmp(const char *a, const char *b) {
     while (*a && *b) {
@@ -2919,10 +2933,6 @@ static void gm_run_sort_az(menu_t *menu) {
     bookkeeping_save_favorites(bk);
 }
 
-#if defined(__mips__)
-#pragma GCC push_options
-#pragma GCC optimize ("Os")
-#endif
 static void gm_rescan_library(menu_t *menu, void *arg) {
     (void)arg;
     if (grid_tab == 0 || grid_is_placeholder()) return;
@@ -3522,7 +3532,7 @@ static int page_above(int top) {
 static void page_jump(int dir) {
     if(page_slot!=sel_fav || page_top!=scroll_row) {
         page_offset=row_of[sel_fav]-scroll_row;
-        page_center=xof[sel_fav]+wof[sel_fav]/2;
+        page_center=grid_pos[sel_fav].x+cell_w(sel_fav)/2;
     }
     int last=visible_last_row(),target;
     if(dir>0 && last+1<total_rows) {
@@ -3652,7 +3662,9 @@ static void process_empty_grid(menu_t *menu) {
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
+#include "refresh.inc"
 static void grid_collection_action(menu_t *menu,int cmd) {
+    if(cmd==HC_REFRESH) { refresh_begin(menu); return; }
     if(cmd==HC_HISTORY) { history_from_sd=true; gm_open_history(menu,NULL); return; }
     bool lib=cmd==HC_LIBRARY || cmd==HC_SCAN;
     int to=lib ? (grid_tab>0 && !grid_is_placeholder()?grid_tab:1) : 0;
@@ -3809,6 +3821,11 @@ static void grid_panel_input(menu_t *menu) {
     case HC_EXTERNAL:
         gm_remember(); menu->load.load_return_mode=MENU_MODE_GAMES_GRID;
         menu->next_mode=grid_hub.mode; sound_play_effect(SFX_SETTING); break;
+    case HC_REFRESH:
+        hub_leave(&grid_hub,menu);
+        grid_collection_action(menu,command);
+        sound_play_effect(SFX_ENTER);
+        break;
     case HC_LIBRARY: case HC_FAVORITES: case HC_SCAN: case HC_AUTO: case HC_SORT:
         gm_close(); show_inspect=false;
         grid_collection_action(menu,command);
@@ -3820,6 +3837,15 @@ static void grid_panel_input(menu_t *menu) {
 #if defined(__mips__)
 #pragma GCC pop_options
 #endif
+static bool grid_game_exists(menu_t *menu,path_t *path) {
+    file_presence_t state=path_has_value(path)?file_presence(path_get(path)):FILE_PRESENCE_UNKNOWN;
+    if(state==FILE_PRESENCE_PRESENT) return true;
+    menu->error_return_mode=MENU_MODE_GAMES_GRID;
+    menu_show_error(menu,state==FILE_PRESENCE_ABSENT?GAME_ABSENT_HINT:
+        UI("Cannot read game. Check SD card.","No se puede leer el juego. Revisa la SD."));
+    return false;
+}
+
 static void process(menu_t *menu) {
     if(view_library_editor_active()) {
         view_library_editor_input(menu);
@@ -3830,6 +3856,42 @@ static void process(menu_t *menu) {
     if(picker) { picker_process(menu); ss_timer_reset(&ss_timer); return; }
     if(show_inspect && cards && cards->open) {
         ss_timer_reset(&ss_timer);
+        bool held=false,a=false,start=false,cancel=false;
+        JOYPAD_PORT_FOREACH(port) {
+            joypad_buttons_t b=joypad_get_buttons(port);
+            held|=b.c_left;a|=b.a;start|=b.start;cancel|=b.b || b.z;
+        }
+        /* Release both buttons on every controller before accepting a new
+           press. Cancellation wins even if A masked B in actions_update. */
+        if(cards->confirm) {
+            if(cancel || menu->actions.back || menu->actions.options) {
+                cards->confirm=false;
+                sound_play_effect(SFX_GRID_BACK);
+            } else if(!a && !start && !held && !menu->actions.enter && !menu->actions.settings) {
+                cards->armed=true;
+            } else if(cards->armed && !held && !(a && start) && (menu->actions.enter!=menu->actions.settings)) {
+                cards->confirm=false;
+                if(sel_fav<0 || sel_fav>=fav_count || inspect_fav_i_cached!=fav_indices[sel_fav] ||
+                   !card_delete_selected()) {
+                    cards->error=true;
+                    sound_play_effect(SFX_ERROR);
+                } else {
+                    if(!cards->count) {
+                        badge_selected(grid_items+inspect_fav_i_cached);
+                        card_clear();
+                    }
+                    sound_play_effect(SFX_SETTING);
+                }
+            }
+            return;
+        }
+        /* Swallow the release too. A/START must never act from zoom. */
+        bool zoom=held && cards->preview && !cards->error;
+        if(zoom || cards->zooming) {
+            cards->zooming=zoom;
+            return;
+        }
+        if((a && start) || (cancel && (menu->actions.enter || menu->actions.settings)))return;
         if(menu->actions.back || menu->actions.options) {
             cards->open=cards->activate=false;
             /* Always reopen on a loadable row, even after viewing help. */
@@ -3838,12 +3900,17 @@ static void process(menu_t *menu) {
                 while(cards->row+1<cards->total && !cards->slots[cards->row].len) ++cards->row;
             }
             sound_play_effect(SFX_GRID_BACK);
-        } else if(menu->actions.enter || menu->actions.settings) {
+        } else if(menu->actions.settings) {
+            if(!cards->scanning && !cards->error && cards->row<cards->total &&
+               cards->slots[cards->row].len && !menu->actions.enter) {
+                cards->armed=false;
+                cards->confirm=true;
+                sound_play_effect(SFX_SETTING);
+            }
+        } else if(menu->actions.enter && !cards->error) {
             if(cards->row>=cards->total) {
-                /* No read, launch or allocation from a grey row. A only
-                 * focuses a real row. START remains a load-only shortcut. */
-                if(!menu->actions.enter || menu->actions.settings ||
-                   cards->row>=cards->total+2 || cards->scanning || cards->incomplete)return;
+                /* No read, launch or allocation from a grey row. */
+                if(cards->row>=cards->total+2 || cards->scanning || cards->incomplete)return;
                 if(cards->count==cards->total) {
                     cards->activate=cards->queued!=cards->total;
                     cards->row=0;
@@ -3857,8 +3924,13 @@ static void process(menu_t *menu) {
             }
             resume_request_t r=cards->slots[cards->row];
             if(!r.len)return;
-            if(sel_fav<0 || sel_fav>=fav_count || inspect_fav_i_cached!=fav_indices[sel_fav] ||
-               !file_exists(path_get(grid_items[inspect_fav_i_cached].primary_path)) || !card_read(r.slot,&r,false)) {
+            if(sel_fav<0 || sel_fav>=fav_count || inspect_fav_i_cached!=fav_indices[sel_fav]) {
+                cards->error=true;
+                sound_play_effect(SFX_ERROR);
+                return;
+            }
+            if(!grid_game_exists(menu,grid_items[inspect_fav_i_cached].primary_path)) return;
+            if(!card_read(r.slot,&r,false)) {
                 cards->error=true;
                 sound_play_effect(SFX_ERROR);
                 return;
@@ -4046,6 +4118,7 @@ static void process(menu_t *menu) {
     /* The old cache was drained once when leaving the previous owner.
        Yield every slice to the mixer and the display. */
     if (lib_scan_working) {
+        if(rf.phase) { refresh_step(menu); return; }
         library_t *lib = library_get(lib_scan_tab - 1);
         if (lib && !library_scan_step(lib)) return;
         lib_scan_working = false;
@@ -4072,9 +4145,7 @@ static void process(menu_t *menu) {
        gated behind show_inspect or move_mode below), and while the More menu or any
        modal above is open (already returned by this point). */
     if (!show_inspect && !move_mode && (menu->actions.tab_next || menu->actions.tab_prev)) {
-        grid_switch_to(menu,tab_destination(grid_tab,menu->actions.tab_next?1:-1,
-                library_count(),&menu->settings.folders));
-        sound_play_effect(SFX_CURSOR);
+        view_tab_begin(grid_tab);
         return;
     }
 
@@ -4094,9 +4165,7 @@ static void process(menu_t *menu) {
         if (menu->actions.enter || menu->actions.settings) {
             int fav_i = fav_indices[sel_fav];
             path_t *rom_p = grid_items[fav_i].primary_path;
-            if (!rom_p || !file_exists(path_get(rom_p))) {
-                menu_show_error(menu, UI("ROM file not found on SD card.", "No se encontró la ROM en la tarjeta SD."));
-            } else {
+            if (grid_game_exists(menu,rom_p)) {
                 show_inspect = false;
                 sound_play_effect(SFX_LAUNCH);
                 launch_favorite(menu, fav_i, true);
@@ -4128,7 +4197,7 @@ static void process(menu_t *menu) {
             }
         } else {
             int before = sel_fav;
-            int cx = xof[sel_fav] + wof[sel_fav] / 2;
+            int cx = grid_pos[sel_fav].x + cell_w(sel_fav) / 2;
             if (menu->actions.go_up)         { int r = row_of[sel_fav] - 1; if (r < 0) r = total_rows - 1; int t = nearest_in_row(r, cx); if (t >= 0) sel_fav = t; }
             else if (menu->actions.go_down)  { int r = row_of[sel_fav] + 1; if (r >= total_rows) r = 0; int t = nearest_in_row(r, cx); if (t >= 0) sel_fav = t; }
             else if (menu->actions.go_left)  { if (sel_fav > 0 && row_of[sel_fav - 1] == row_of[sel_fav]) sel_fav--; }
@@ -4188,7 +4257,7 @@ static void process(menu_t *menu) {
             move_r_held = 0;
         }
 
-        int cx = xof[sel_fav] + wof[sel_fav] / 2;
+        int cx = grid_pos[sel_fav].x + cell_w(sel_fav) / 2;
         if (menu->actions.enter || menu->actions.settings) {
             if (!place_move(menu)) {
                 sound_play_effect(SFX_ERROR);
@@ -4265,11 +4334,11 @@ static void process(menu_t *menu) {
         if(before!=sel_fav) sound_play_effect(SFX_GRID_MOVE);
     } else if (menu->actions.go_up) {
         int r = row_of[sel_fav] - 1; if (r < 0) r = total_rows - 1;   /* wrap to bottom */
-        int t = nearest_in_row(r, xof[sel_fav] + wof[sel_fav] / 2);
+        int t = nearest_in_row(r, grid_pos[sel_fav].x + cell_w(sel_fav) / 2);
         if (t >= 0) { sel_fav = t; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
     } else if (menu->actions.go_down) {
         int r = row_of[sel_fav] + 1; if (r >= total_rows) r = 0;      /* wrap to top */
-        int t = nearest_in_row(r, xof[sel_fav] + wof[sel_fav] / 2);
+        int t = nearest_in_row(r, grid_pos[sel_fav].x + cell_w(sel_fav) / 2);
         if (t >= 0) { sel_fav = t; ensure_visible(); sound_play_effect(SFX_GRID_MOVE); }
     } else if (menu->actions.go_left) {
         /* Past the leftmost tile -> last tile of the row above (wraps first<->last overall). */
@@ -4343,7 +4412,8 @@ void view_grid_screensaver_end   (menu_t *menu) {
 static void draw_shelves(menu_t *menu) {
     shelf_header(menu,grid_tab);
     if (lib_scan_working) {
-        ui_components_messagebox_draw(UI("Loading library...", "Cargando biblioteca..."));
+        if(rf.phase) refresh_draw();
+        else ui_components_messagebox_draw(UI("Loading library...", "Cargando biblioteca..."));
         return;
     }
 
@@ -4419,8 +4489,8 @@ static void draw_shelves(menu_t *menu) {
             for (int gi = row_first[r]; gi < fav_count && row_of[gi] == r; gi++) {
                 if(grid_tab) library_star(menu,fav_indices[gi]);
                 if (gi == sel_fav) continue;
-                draw_tile(gi, xof[gi], yy + (row_h[r] - hof[gi]) / 2,
-                          wof[gi], hof[gi], GRID_ZOOM_NORMAL, 0.0f, false);
+                draw_tile(gi, grid_pos[gi].x, yy + (row_h[r] - cell_h(gi)) / 2,
+                          cell_w(gi), cell_h(gi), GRID_ZOOM_NORMAL, 0.0f, false);
             }
             yy += row_h[r] + G_GAP;
         }
@@ -4431,8 +4501,8 @@ static void draw_shelves(menu_t *menu) {
             int r  = row_of[sel_fav];
             int ry = yy_start;
             for (int rr = scroll_row; rr < r; rr++) ry += row_h[rr] + G_GAP;
-            draw_tile(sel_fav, xof[sel_fav], ry + (row_h[r] - hof[sel_fav]) / 2,
-                      wof[sel_fav], hof[sel_fav], menu->settings.grid_selection_zoom, sel_enter_t, move_mode);
+            draw_tile(sel_fav, grid_pos[sel_fav].x, ry + (row_h[r] - cell_h(sel_fav)) / 2,
+                      cell_w(sel_fav), cell_h(sel_fav), menu->settings.grid_selection_zoom, sel_enter_t, move_mode);
         }
         rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     }
@@ -4601,7 +4671,7 @@ void view_games_grid_draw_background(menu_t *menu, surface_t *display) {
         for (int r = scroll_row; r <= lastr; r++) {
             for (int gi = row_first[r]; gi < fav_count && row_of[gi] == r; gi++) {
                 if (gi == sel_fav) continue;
-                draw_tile(gi, xof[gi], yy + (row_h[r] - hof[gi]) / 2, wof[gi], hof[gi], GRID_ZOOM_NORMAL, 0.0f, false);
+                draw_tile(gi, grid_pos[gi].x, yy + (row_h[r] - cell_h(gi)) / 2, cell_w(gi), cell_h(gi), GRID_ZOOM_NORMAL, 0.0f, false);
             }
             yy += row_h[r] + G_GAP;
         }
@@ -4610,8 +4680,8 @@ void view_games_grid_draw_background(menu_t *menu, surface_t *display) {
             int r  = row_of[sel_fav];
             int ry = yy_start;
             for (int rr = scroll_row; rr < r; rr++) ry += row_h[rr] + G_GAP;
-            draw_tile(sel_fav, xof[sel_fav], ry + (row_h[r] - hof[sel_fav]) / 2,
-                      wof[sel_fav], hof[sel_fav], menu->settings.grid_selection_zoom, sel_enter_t, false);
+            draw_tile(sel_fav, grid_pos[sel_fav].x, ry + (row_h[r] - cell_h(sel_fav)) / 2,
+                      cell_w(sel_fav), cell_h(sel_fav), menu->settings.grid_selection_zoom, sel_enter_t, false);
         }
         rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     }
@@ -4846,6 +4916,10 @@ void view_games_grid_init(menu_t *menu) {
         }
         if(!grid_more_active) gm_close();
     }
+    if(requested_tab!=TAB_KEEP) {
+        int id=requested_tab; requested_tab=TAB_KEEP;
+        if(grid_tab!=id)grid_switch_to(menu,id);
+    }
     if(requested_grid_action) {
         int cmd=requested_grid_action;
         requested_grid_action=0;
@@ -4871,8 +4945,21 @@ void view_games_grid_init(menu_t *menu) {
 #if defined(__mips__)
 #pragma GCC pop_options
 #endif
+#ifdef __mips__
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
+#include "tab_walk.inc"
+#ifdef __mips__
+#pragma GCC pop_options
+#endif
 void view_games_grid_display(menu_t *menu, surface_t *display) {
-    process(menu);
+    if(!view_tab_pending())process(menu);
+    if(view_tab_pending()) {
+        int tab=view_tab_tick(menu,display);
+        if(tab==TAB_WAIT)return;
+        if(tab!=TAB_KEEP)grid_switch_to(menu,tab);
+    }
     if(!show_inspect || menu->mode!=menu->next_mode || grid_more_active) {
         if(cards || card_wait) card_clear();
         inspect_fav_i_cached=-1;
@@ -4951,9 +5038,8 @@ void view_games_grid_display(menu_t *menu, surface_t *display) {
     if(show_inspect && !grid_more_active && sel_fav>=0 && sel_fav<fav_count &&
        inspect_fav_i_cached==fav_indices[sel_fav]) {
         bool work=card_step(grid_items[inspect_fav_i_cached].primary_path);
-        if(cards && cards->count) {
-            grid_items[inspect_fav_i_cached].save_mark=BADGE_VALID;
-        }
+        if(cards && cards->count && !badge_saved(grid_items[inspect_fav_i_cached].save_mark))
+            badge_selected(grid_items+inspect_fav_i_cached);
         if(work || (cards && cards->open))return;
     }
     /* Borrow only a short frame after art has had its normal turn. The

@@ -436,7 +436,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
             approved |= grant;
             if(grant) pending_at=i;
             last_used = i;
-            index[32 + 3 * i] = (head[2] & 7) | ((head[3] < SC64SS_STATE_IMAGE_LEN_B) ? 0x10000UL : 0);   // the header's flags; bit 16: saved with Slow motion on (a 7.75 MiB image)
+            index[32 + 3 * i] = (head[2] & 7) | thumb_index(head[27]) | ((head[3] < SC64SS_STATE_IMAGE_LEN_B) ? 0x10000UL : 0);   // the header's flags; bit 16: saved with Slow motion on (a 7.75 MiB image)
             index[33 + 3 * i] = head[7];           // stamp (date)
             index[34 + 3 * i] = head[17];          // stamp_time
             if (menu->load.resume.slot) {
@@ -660,12 +660,13 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
 #define SC64SS_SHOT_TABLE_PI    (0x13F80000UL)
 #define SC64SS_SHOT_HDR_PI      (0x13F81000UL)
 #define SC64SS_SHOT_HDR_SECTORS (8UL)
-#define SC64SS_SHOT_ENTRIES_MAX (508UL)
+#define SC64SS_SHOT_ENTRIES_MAX (252UL)
 #define SC64SS_SD_MAGIC_SHOT    (0x53484354UL)
 #endif
 #define SC64SS_SHOTS_SIZE_MAX  (64UL * 1024 * 1024)
 #define SC64SS_SHOTS_SIZE_MIN  (4UL * 1024 * 1024)
 #define SC64SS_SHOTS_OWNER_OFF (2048)
+_Static_assert(32+8*SC64SS_SHOT_ENTRIES_MAX<=SC64SS_SHOTS_OWNER_OFF,"shot owner overlap");
 
 // a file's cluster runs as a run table for the hook (SDR1, n, total, n x {sector, file
 // sector, count}) from an open file, without a list of every sector: a seek to the second
@@ -745,6 +746,21 @@ static void sc64ss_shot_header_init (uint32_t *hdr, uint32_t crc1, uint32_t crc2
     snprintf((char *) hdr + SC64SS_SHOTS_OWNER_OFF, 256, "%s", owner);
 }
 
+/* The nominal size is a ceiling. Budget the spool AND the exported files
+ * (which coexist with the spool) plus the normal SD safety margin. Reuse an
+ * already suitable file even after automatic fallback on a small card. */
+static uint32_t lnr_spool_capacity(char *path,uint32_t have,unsigned mb) {
+    DWORD free_clusters=0;
+    FATFS *fs=NULL;
+    if(f_getfree(strip_fs_prefix(path),&free_clusters,&fs)!=FR_OK || !fs || !fs->csize)return 0;
+    uint64_t unit=(uint64_t)fs->csize*512;
+    uint64_t avail=free_clusters*unit+have;
+    uint64_t overhead=(16u<<20)+(SC64SS_SHOT_ENTRIES_MAX+2)*unit;
+    for(uint32_t size=lnr_shot_mib(mb)<<20;size>=SC64SS_SHOTS_SIZE_MIN;size>>=1)
+        if(avail>=2u*size+overhead)return size;
+    return 0;
+}
+
 // the screenshot file ready for the routine (allocated when missing, its run table and
 // header block on the cart, hook_cfg's fill point and count at their starts); returns
 // its size in sectors, 0 when there is none
@@ -776,23 +792,35 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
         hdr[0]!=SC64SS_SD_MAGIC_SHOT || hdr[3])) {
         path_free(file); path_free(dir); return 0;
     }
+    /* Resize only an authenticated empty spool. If export or media access
+       failed the previous game still owns its file. Protect room for the
+       exported PNGs in addition to the normal card safety margin. */
+    if(have && (have<(int64_t)SC64SS_SHOTS_SIZE_MIN || have>(int64_t)SC64SS_SHOTS_SIZE_MAX ||
+                (have&511) || hdr[4]!=have/512 || hdr[5]!=SC64SS_SHOT_HDR_SECTORS)){
+        path_free(file); path_free(dir); return 0;
+    }
+    uint32_t want=lnr_spool_capacity(fp,(uint32_t)have,menu->settings.shot_mib);
+    if(!want){path_free(file);path_free(dir);return 0;}
+    if(have && have!=want){
+        if(remove(fp)!=0){path_free(file);path_free(dir);return 0;}
+        have=0;
+    }
     if (have >= (int64_t) SC64SS_SHOTS_SIZE_MIN) {
         memset(table, 0, sizeof(table));
-        if (sc64ss_file_runs(fp, table, &total, (uint32_t) (have / 512))) {
+        if (sc64ss_file_runs(fp, table, &total, (uint32_t) (have / 512)) && total==have/512) {
             sectors = total;
         } else {
             remove(fp);
         }
-    } else if (have > 0) {
-        remove(fp);
     }
-    for (uint32_t size = SC64SS_SHOTS_SIZE_MAX; !sectors && (size >= SC64SS_SHOTS_SIZE_MIN); size /= 2) {
+    for (uint32_t size = want; !sectors && (size >= SC64SS_SHOTS_SIZE_MIN); size /= 2) {
+        if(file_presence(fp)!=FILE_PRESENCE_ABSENT)break;
         if (file_allocate(fp, size)) {            // no room for one this big
             remove(fp);
             continue;
         }
         memset(table, 0, sizeof(table));
-        if (sc64ss_file_runs(fp, table, &total, size / 512)) {
+        if (sc64ss_file_runs(fp, table, &total, size / 512) && total==size/512) {
             sectors = total;
         } else {
             remove(fp);                           // in too many pieces for the run table: smaller
@@ -805,7 +833,7 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
             if (fwrite(hdr, 1, sizeof(hdr), f) != sizeof(hdr)) {
                 sectors = 0;
             }
-            fclose(f);
+            if(fclose(f))sectors=0;
         } else {
             sectors = 0;
         }
@@ -855,14 +883,18 @@ static void lnr_unpack_shots(const char *storage_prefix,const char *root) {
     }
     setbuf(f, NULL);
     if ((fread(hdr, 1, sizeof(hdr), f) != sizeof(hdr)) || (hdr[0] != SC64SS_SD_MAGIC_SHOT) ||
-        (hdr[3] == 0) || (hdr[3] > SC64SS_SHOT_ENTRIES_MAX)) {
+        (hdr[3] == 0) || (hdr[3] > (4096u-32u)/8u)) {
         fclose(f);
         path_free(file);
         return;
     }
     uint32_t count = hdr[3];
     int64_t size = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : 0;
-    snprintf(owner, sizeof(owner), "%.79s", (const char *) hdr + SC64SS_SHOTS_OWNER_OFF);
+    /* Beta 14 could overwrite its own name with entry 253. Its complete
+       list can still be recovered using the ROM ID as the folder. */
+    if(hdr[3]>SC64SS_SHOT_ENTRIES_MAX)
+        snprintf(owner,sizeof(owner),"%08lX%08lX",(unsigned long)hdr[1],(unsigned long)hdr[2]);
+    else snprintf(owner, sizeof(owner), "%.79s", (const char *) hdr + SC64SS_SHOTS_OWNER_OFF);
     for (char *p = owner; *p; p++) {
         if (strchr("\\/:*?\"<>|\r\n", *p)) {
             *p = '_';
@@ -879,18 +911,18 @@ static void lnr_unpack_shots(const char *storage_prefix,const char *root) {
     }
     bool failed=!buf;
     uint32_t seq = 0;
-    for (uint32_t i = 0; (buf != NULL) && (i < count); i++) {
+    for (uint32_t i = 0; !failed && (i < count); i++) {
         uint32_t sector = hdr[8 + 2 * i], len = hdr[9 + 2 * i];
         char stamp[32] = "", fname[160];
         uint8_t ch[8];
         uint32_t off = 8;
         bool ok = false;
-        if (!len || (sector < SC64SS_SHOT_HDR_SECTORS) || (((int64_t) sector * 512 + len) > size)) {
-            continue;
+        if (len<20 || (sector < SC64SS_SHOT_HDR_SECTORS) || (((int64_t) sector * 512 + len) > size)) {
+            failed=true; break;
         }
         if ((fseek(f, (long) sector * 512, SEEK_SET) != 0) || (fread(ch, 1, 8, f) != 8) ||
             (memcmp(ch, "\x89PNG\r\n\x1a\n", 8) != 0)) {
-            continue;
+            failed=true; break;
         }
         for (int k = 0; k < 64; k++) {    // the chunks up to IEND: the time stamp
             uint32_t clen;
@@ -911,16 +943,16 @@ static void lnr_unpack_shots(const char *storage_prefix,const char *root) {
                 if ((clen > 14) && (memcmp(t, "Creation Time", 14) == 0)) {
                     snprintf(stamp, sizeof(stamp), "%.31s", t + 14);
                 }
-                fseek(f, 4, SEEK_CUR);
+                if(fseek(f,4,SEEK_CUR))break;
             } else if (memcmp(ch + 4, "IEND", 4) == 0) {
-                ok = true;
+                ok = clen==0;
                 break;
             } else {
-                fseek(f, (long) (clen + 4), SEEK_CUR);
+                if(fseek(f,(long)(clen+4),SEEK_CUR))break;
             }
         }
-        if (!ok) {
-            continue;
+        if (!ok || off!=len) {
+            failed=true; break;
         }
         if (stamp[0]) {
             for (char *p = stamp; *p; p++) {
@@ -948,16 +980,16 @@ static void lnr_unpack_shots(const char *storage_prefix,const char *root) {
         if (o) {
             uint32_t left = len;
             if (fseek(f, (long) sector * 512, SEEK_SET) != 0) {
-                failed=true; left = 0;
+                failed=true;
             }
-            while (left) {
+            while (!failed && left) {
                 uint32_t n = (left > 32768) ? 32768 : left;
                 if ((fread(buf, 1, n, f) != n) || (fwrite(buf, 1, n, o) != n)) {
                     break;
                 }
                 left -= n;
             }
-            if(fclose(o) || left)failed=true;
+            if(fclose(o) || left){failed=true;remove(path_get(dst));}
             debugf("SC64SS: screenshot %lu -> %s (%s)\n", (unsigned long) i, path_get(dst), left ? "short" : "ok");
         }
         path_free(dst);
@@ -967,7 +999,7 @@ static void lnr_unpack_shots(const char *storage_prefix,const char *root) {
     if(failed){fclose(f); path_free(file); return;}
     hdr[3] = 0;                                   // the file empty again
     hdr[5] = SC64SS_SHOT_HDR_SECTORS;
-    memset(&hdr[8], 0, (SC64SS_SHOTS_OWNER_OFF / 4 - 8) * 4);
+    memset(&hdr[8], 0, sizeof(hdr)-32u);
     if (fseek(f, 0, SEEK_SET) == 0) {
         fwrite(hdr, 1, sizeof(hdr), f);
     }
@@ -1174,6 +1206,12 @@ static long sc64ss_pak_file_size (menu_t *menu, char *name, size_t name_len) {
     return size;
 }
 
+static bool vpak_allowed(int port) {
+    if(port<1 || port>4 || !joypad_is_connected(port-1) || joypad_get_style(port-1)!=JOYPAD_STYLE_N64)return false;
+    int a=joypad_get_accessory_type(port-1);
+    return a==JOYPAD_ACCESSORY_TYPE_NONE || a==JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
+}
+
 static bool vpak_port_holds_pak (int port) {
     joypad_port_t p = (joypad_port_t) (port - 1);
     return (port >= 1) && (port <= 4) && joypad_is_connected(p) && (joypad_get_accessory_type(p) == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK);
@@ -1306,6 +1344,9 @@ const char *lnr_ss_check(menu_t *menu, bool codes) {
         if(vpak_port_holds_pak(sx_port(opts)))
             return UI("Physical Controller Pak detected. Choose another port.",
                       "Controller Pak físico conectado. Elige otro puerto.");
+        if(!vpak_allowed(sx_port(opts)))
+            return UI("Choose a connected controller with a free port or Rumble.",
+                      "Elige un mando conectado sin accesorio o con Rumble.");
         char name[48];
         long size=sc64ss_pak_file_size(menu,name,sizeof(name));
         if(size>=0 && size !=(long)SC64SS_VPAK_LEN)
@@ -1490,7 +1531,7 @@ static const struct { char code[4]; bool watch_reads; bool resident; bool scratc
 #if SC64SS_HOOK_CFG_WORDS > 44
                             sc64ss_cfg[40] = ce_key_step;     // hook_cfg.combo_step
                             sc64ss_cfg[41] = ce_key_shot;     // hook_cfg.combo_shot
-                            sc64ss_cfg[42] = ce_shots ? sc64ss_prepare_shot_file(menu, sc64ss_cfg) : 0;   // hook_cfg.shot_sectors (+ shot_fill, shot_count)
+                            sc64ss_cfg[42] = 0;   // allow the state files and Pak to take priority
 #endif
                             // Always capture the full 8 MiB. The 4 MiB "half the
                             // freeze" shortcut trusted rom_info's Expansion Pak
@@ -1530,12 +1571,15 @@ static const struct { char code[4]; bool watch_reads; bool resident; bool scratc
                             }
                             if(ce_states && !sc64ss_cfg[45]) ce_ok=false;
                             if(menu->load.resume.slot && (!ce_states || sc64ss_cfg[46]!=menu->load.resume.slot)) ce_ok=false;
-                            if(ce_shots && !sc64ss_cfg[42]) ce_ok=false;
                             if (ce_vpak && !sc64ss_prepare_pak(menu)) ce_ok=false;
                             else if(ce_vpak) {
+                                /* Limit in-game choices to real, safe ports at launch. */
+                                for(int j=1;j<=4;j++) if(vpak_allowed(j))sc64ss_cfg[27]|=1u<<(26+j);
+                                if(!(sc64ss_cfg[27]&(1u<<(26+sx_port(opts)))))ce_ok=false;
                                 sc64ss_cfg[27] |= 4;       // hook_cfg.spare bit 2: the virtual pak is in
                                 sc64ss_cfg[27] |= (uint32_t) ((sx_port(opts) - 1) & 3) << 12;   // bits 12..13: its port at launch
                             }
+                            if(ce_shots && !(sc64ss_cfg[42]=sc64ss_prepare_shot_file(menu,sc64ss_cfg)))ce_ok=false;
                             if (ce_direct) {
 #if SC64SS_HOOK64_PRESENT
                                 memcpy(sc64ss_cd_stage + ce_cfg_off, sc64ss_cfg, sizeof(sc64ss_cfg));

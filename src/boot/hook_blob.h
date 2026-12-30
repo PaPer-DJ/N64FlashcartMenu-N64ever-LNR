@@ -6,7 +6,7 @@
 
 #define SC64SS_HOOK_ADDRESS (0x807D0000UL)
 #define SC64SS_HOOK_DEV (0)
-#define SC64SS_HOOK_CFG_OFFSET (0x1D490UL)   /* struct hook_cfg inside the blob */
+#define SC64SS_HOOK_CFG_OFFSET (0x1BA50UL)   /* struct hook_cfg inside the blob */
 #define SC64SS_HOOK_CFG_MAGIC (0x43464731UL)
 #define SC64SS_HOOK_CFG_WORDS (48)
 
@@ -39,7 +39,7 @@
 #define SC64SS_SHOT_TABLE_PI (0x13F80000UL)   /* the screenshot file's run table */
 #define SC64SS_SHOT_HDR_PI (0x13F81000UL)   /* the screenshot file's header block (4 KiB) */
 #define SC64SS_SHOT_HDR_SECTORS (0x8UL)   /* the header block's sectors */
-#define SC64SS_SHOT_ENTRIES_MAX (0x1FCUL)   /* screenshots the header block can name */
+#define SC64SS_SHOT_ENTRIES_MAX (0xFCUL)   /* screenshots the header block can name */
 #define SC64SS_SD_MAGIC_SHOT (0x53484354UL)   /* a fresh screenshot file's marker 'SHFR' */
 #define SC64SS_SLOT_MAPS_PI (0x13F82000UL)   /* the card slots' sector maps (the menu writes them at launch) */
 #define SC64SS_SLOT_MAPS_LEN (0xE000UL)   /* its size */
@@ -58,7 +58,7 @@
 #define SC64SS_CD_CTX_PI (0x1FFE0500UL)   /* card-borrowed: the load epilogue's context in the data buffer */
 #define SC64SS_CD_CFG_MIRROR_PI (0x1FFE0E00UL)   /* card-direct: the cfg mirror in the data buffer (192 bytes, the flags word after it) */
 #define SC64SS_HOOK_STAGING_LEN (0x20000UL)
-#define SC64SS_HOOK64_CFG_OFFSET (0x14FE0UL)   /* struct hook_cfg inside the card-direct blob */
+#define SC64SS_HOOK64_CFG_OFFSET (0x15A60UL)   /* struct hook_cfg inside the card-direct blob */
 #define SC64SS_HOOK64_PRESENT (1)   /* 1: the card-direct blob was built into this menu */
 
 extern const uint32_t sc64ss_hook64_blob[];

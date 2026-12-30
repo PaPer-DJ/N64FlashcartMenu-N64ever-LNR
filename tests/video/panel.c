@@ -126,6 +126,7 @@ void panels(bool is_classic) {
         video_finish(&h,&m,true);
         FRAME("pal60");
         h.page=H_SYSTEM;FRAME("sistema");
+        h.page=H_MAINT;h.row[H_MAINT]=0;FRAME("mantenimiento");
 
         m.settings=init;
         region=TV_NTSC;

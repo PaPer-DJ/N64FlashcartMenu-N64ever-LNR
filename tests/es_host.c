@@ -22,6 +22,8 @@ static unsigned decoded;
 static unsigned tick;
 #define get_ticks_ms() (tick++/16)
 void sound_checkpoint(void) {}
+typedef struct { char *name; int type,index; } entry_t;
+enum { ENTRY_TYPE_EMULATOR=5 };
 #include "reader.inc"
 #include "snapshots.h"
 static cover_work_t workspace;

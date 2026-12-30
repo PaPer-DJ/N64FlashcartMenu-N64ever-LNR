@@ -1,54 +1,57 @@
-# N64ever-LNR v2.0.0-beta.14 · SummerCart64
+# N64ever-LNR v2.0.0-beta.26 · SummerCart64
 
-**[Descargar FULL para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.14/N64ever-LNR-v2.0.0-beta.14-FULL-SC64.zip)** · [Guía de uso](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.14/LEEME.txt) · [Pruebas](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.14/PRUEBAS.txt) · [Versión estable 1.5.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2)
+**[Descargar FULL para SummerCart64](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/N64ever-LNR-v2.0.0-beta.26-FULL-SC64.zip)** · [Guía rápida](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/GUIA-RAPIDA.pdf) · [Manual completo](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/Manual-N64everLNR.pdf) · [Estable 1.5.2](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/tag/v1.5.2)
 
-Esta beta pública incorpora los cambios posteriores a la beta.7. Puedes usar la cruceta para dirigir el juego, reanudar una partida desde la ficha y organizar los estados por juego. Las funciones en partida requieren **SummerCart64, Expansion Pak de 8 MB y un juego compatible**. Con 4 MB los ajustes avanzados se pueden consultar.
+¿Os acordáis de recorrer una estantería de juegos mirando las cajas? Eso queríamos recuperar en **Archivos**. Avanzas, vuelves atrás, abres la ficha para leer de qué va el juego y ahí sigue la portada al regresar. ¡Todo desde la propia Nintendo 64!
+
+Esta **pre-release** reúne los cambios de las betas 15 a 26. La prueba en consola que nos ha animado a publicarla ha sido precisamente esa vuelta por la colección de ROM con las carátulas ya preparadas. La velocidad de la primera lectura sigue dependiendo de la tarjeta y del formato.
+
+## Instalación
+
+1. Apaga la consola y haz una copia de la microSD en el PC. Conserva el menú anterior, los ajustes y las partidas.
+2. Descarga el **FULL para SummerCart64**. Extrae y sustituye únicamente `sc64menu.n64` en la raíz de la tarjeta. Deja las carpetas donde están.
+3. Enciende la N64. Si ya tenías una colección, prueba a recorrerla desde **Archivos**. En el ZIP encontrarás también dos imágenes de ejemplo en `Extras/Prueba-LNRA`.
 
 > [!IMPORTANT]
-> Con la consola apagada, **haz una copia de la microSD en el PC**. Sustituye únicamente `sc64menu.n64` en la raíz y deja las carpetas donde están. El menú traslada los estados y los Paks al usar cada juego. Para volver a una beta anterior, conserva aparte el progreso nuevo y recupera las carpetas antiguas junto con el menú de tu copia.
+> Esta versión sigue en pruebas. Si vienes de una beta antigua, lee [las indicaciones de actualización](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/LEEME-README.txt) antes de usar los guardados. Para volver atrás conserva también el progreso nuevo y restaura la copia de la versión anterior.
 
-## Prueba la cruceta digital
+## Una vuelta por Archivos
 
-Selecciona la ROM y abre **Z → Juego → Savestates y menú IGR → Guardado instantáneo**. Inicia el juego, abre el IGR en el mando 1, cambia de pestaña con **L o R** y elige **Opciones → Activar Cruceta Digital**. Pulsa A para alternar ON y OFF. B te devuelve a la partida.
+- **Portadas preparadas al avanzar.** Si llegas a una imagen que ya se estaba leyendo, el menú continúa el trabajo. Una carátula en memoria puede aparecer al instante. El menú espera medio segundo antes de pedir a la tarjeta una nueva portada al desplazarte rápido. Pasar por una subcarpeta como `saves` conserva la caché del listado.
+- **Sinopsis de EmulationStation y Skraper.** Deja `gamelist.xml` junto a las ROM. Si el XML dice `Juego.zip` y en la tarjeta tienes `Juego.nes`, se reconoce la coincidencia por nombre cuando es inequívoca. Las extensiones nativas tienen prioridad. El primer acceso puede tardar mientras se crea el índice. La siguiente sesión lo recupera de `/menu/cache/gamelists/` si sigue siendo válido.
+- **Tus carpetas de siempre.** Se admiten `media/boxes`, `media/images`, `media/wheels`, mezclas, capturas, marquesinas y miniaturas de Libretro. `Named_Boxarts` corresponde a Portada, `Named_Snaps` a Captura, `Named_Logos` a Wheel y `Named_Titles` a Marquesina. Solo aparecen las categorías detectadas. Los directorios de vídeo se reconocen para uso futuro.
+- **Conversión local.** Abre `Tools/LNR-Cover-Converter/LNR-Caratulas.html` en el PC para preparar las portadas en `.lnra` CI8. Si eliges sustituir los PNG, activa también la copia en `media.png` para conservarlos. Ambas casillas vienen desactivadas.
 
-![Cruceta digital activada en el IGR](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v2.0.0-beta.14/docs/v2.0.0-beta.14/27-IGR-Cruceta-Digital.png)
+| Memoria total de la consola | Índices recientes en RAM | Presupuesto para índices | Portadas CI8 en caché |
+| --- | ---: | ---: | ---: |
+| Jumper Pak · 4 MB | Hasta 6 | 32 KiB | Hasta 4 |
+| Expansion Pak · 8 MB | Hasta 12 | 64 KiB | Hasta 16 |
 
-Con ON la cruceta simula el stick en ocho direcciones. Al soltarla recuperas el movimiento real del stick. El ajuste comienza en OFF al lanzar la ROM. Se ha comprobado el cambio durante la partida en Mario Kart 64 en consola real. Los juegos que leen el mando de otra forma pueden comportarse de manera distinta.
+Son máximos que dependen del espacio libre y del formato de la imagen. Se guardan en la microSD las posiciones del texto en el XML. Las carátulas recientes se mantienen en RAM.
 
-| Durante la partida | Atajos clásicos | Atajos alternativos |
-| --- | --- | --- |
-| Abrir el IGR | R + Z + START | L + Z + START |
-| Guardar | L + R + cruceta ↑ | L + R + C ↓ |
-| Cargar | L + R + cruceta ↓ | L + R + C ↑ |
-| Preguntar si quieres salir sin guardar | Z + START + C ↓ | Z + START + C ↓ |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v2.0.0-beta.26/docs/v2.0.0-beta.26/pack/Docs/Screenshots/archivos-4m.png" alt="Vista de Archivos con Jumper Pak" width="48%">
+  <img src="https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v2.0.0-beta.26/docs/v2.0.0-beta.26/pack/Docs/Screenshots/29-IGR-Ampliacion-C-izquierda.png" alt="Ampliación de una captura de guardado desde el IGR" width="48%">
+</p>
 
-Suelta los botones antes de confirmar la salida. **A o START** vuelve al menú y **B** abre el IGR para guardar primero. Si necesitas la cruceta mientras mantienes L y R, utiliza los atajos alternativos.
+*Vistas de referencia generadas en PC. La galería completa se abre desde `Docs/Galeria.html`.*
 
-## Encuentra y reanuda una partida
+## Galerías y partidas
 
-- El **disquete celeste** identifica estados válidos. En Favoritos queda al lado de la estrella. El índice se mantiene en RAM mientras navegas.
-- Abre la ficha con **A** y pulsa **C arriba** cuando aparezca **Saves**. Comprueba la captura y la fecha, elige una ranura y pulsa **A o START** para reanudar desde el cartucho.
-- En **Estados**, Z guarda, A carga y C derecha carga la escena para explorarla con la cámara libre. Se pide confirmación para sobrescribir o borrar.
-- **Opciones** empieza en **Volver al menú (EXIT)**. Le siguen Guardar y salir, Borrar estado y la cruceta digital. Velocidad y Sonido solo aparecen con la cámara lenta disponible y activa. El Pak virtual se ofrece cuando está habilitado.
+- **L y R** recorren las pestañas. Al parar medio segundo se abre la elegida. Pulsa **A** para entrar ya o **B** para cancelar. Si has borrado juegos desde el PC, usa **Refrescar juegos** en Ajustes → Sistema y créditos → Mantenimiento.
+- **Saves** permite ampliar la captura manteniendo **C izquierda**. En la ficha de un juego con estados guardados, pulsa **C arriba** para abrir el gestor. **A** carga y **START** solicita borrar. Confirma la eliminación con **A** o **START**.
+- **Dentro del juego**, en Estados del IGR, mantén **C izquierda** para ver la captura ampliada o pulsa **C derecha** para pedir el borrado. Las ranuras se gestionan por juego para controlar el espacio que ocupan. Cada una reserva unos 8,02 MiB.
 
-![Ranuras, fechas y captura en el selector de Saves](https://raw.githubusercontent.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/v2.0.0-beta.14/docs/v2.0.0-beta.14/16-Cargar-estado.png)
+El menú en partida y los estados requieren **Expansion Pak de 8 MB**, un título compatible y activación para ese juego. Conserva también tus partidas normales.
 
-Las imágenes se generaron en PC con el código de dibujo del menú y una escena de prueba.
+## Documentación y código
 
-## Espacio en la microSD y compatibilidad
+El FULL contiene el manual de 112 páginas, la guía rápida de 14, una galería sin conexión con 58 vistas, conversores, ejemplos y licencias. No incluye juegos ni emuladores.
 
-- Por defecto se preparan **dos ranuras de unos 8 MB cada una**. Las filas grises no reservan espacio. Al ocupar la última disponible, el siguiente inicio intenta habilitar otras dos si hay espacio. El selector permite solicitar la ampliación.
-- Las carpetas `lnr-savestates`, `lnr-paks` y `lnr-screenshots` agrupan los datos por título e identificador de ROM. Las partidas normales de `saves` se conservan aparte. Si aparecen dos conjuntos para la misma ROM, haz una copia de ambos antes de resolver el conflicto.
-- La memoria virtual de 32 KB por juego requiere un mando conectado al puerto elegido y un título que lo admita. Puede ocultar la vibración de ese mando. Evita cambiar de puerto durante una escritura.
-- **Capturas PNG** puede reservar hasta **64 MB** en un único `pending.bin` compartido. Vuelve al menú para exportar las imágenes. Las miniaturas de estados funcionan con Capturas PNG desactivado.
-- El modo para ROM de 64 MB escribe en la memoria flash del cartucho. Consulta la guía antes de activarlo. Ese modo no admite Pak virtual.
+[Pruebas y comprobaciones](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/PRUEBAS.txt) · [Sumas SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/SHA256SUMS.txt) · [Fuentes completas para compilar](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/N64ever-LNR-v2.0.0-beta.26-source.tar.gz) · [Historial](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v2.0.0-beta.26/docs/v2.0.0-beta.26/pack/Docs/CHANGELOG.txt)
 
-## Otros cambios
+Para reproducir el menú usa el archivo **-source.tar.gz** de esta publicación y sigue `BUILD-SOURCE.txt`. Los archivos automáticos de GitHub omiten recursos de compilación. Software bajo GNU AGPL v3. Créditos y procedencia de los recursos en `Licenses`.
 
-La ficha combina región y vídeo, destaca la disponibilidad de De-Blur y permite ajustarlo en las ediciones compatibles. Se han reorganizado los ajustes, los accesos del menú Z y el inicio directo. Se mantienen los saltos A/Z, la carga diferida de portadas, la fluidez recuperada del salvapantallas y la corrección de la cola prioritaria del RSP.
+Si algo se atasca, [cuéntanos cómo repetirlo](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues) indicando el Pak, el formato de la imagen, el sistema de archivos y si tenías música activada. ¡Gracias por seguir probando cada paso en la consola!
 
-**[Fuentes completas y dependencias](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.14/N64ever-LNR-v2.0.0-beta.14-source.tar.gz)** · [Huellas SHA-256](https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.14/SHA256SUMS.txt)
-
-La ROM probada ocupa 46.481.408 bytes. Su SHA-256 es `60da122ceb8ce777c3fca4c2d92c61f0b104862566941d01a698ed018d659c48`.
-
-Gracias a los autores de N64FlashcartMenu, N64ever, libdragon, SC64SS y a quienes prueban el menú en hardware real. Consulta los créditos y las licencias incluidos en la descarga.
+**PaPer-DJ · LaNaveRETRO**

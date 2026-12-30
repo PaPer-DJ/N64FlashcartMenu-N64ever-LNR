@@ -29,6 +29,25 @@ void lnr_finalize_shots(menu_t *menu){
     if(finish)finish(menu->storage_prefix);
     dlclose(mod);
 }
+#include <fatfs/ff.h>
+#include <miniz.h>
+#include "../state_id.h"
+#include "../slot_trim.h"
+unsigned lnr_trim_current(const char *title,uint64_t id) {
+    return trim_reserves(title,id);
+}
+/* The last launch is the only candidate. This never scans the ROM set,
+   legacy or staging folders and never runs on a frame or in-game. */
+void lnr_trim_last_game(menu_t *menu) {
+    if(cart_type!=CART_SC || !menu->storage_prefix || strcmp(menu->storage_prefix,"sd:/"))return;
+    bookkeeping_item_t *item=&menu->bookkeeping.history_items[0];
+    if(item->bookkeeping_type!=BOOKKEEPING_TYPE_ROM || !item->primary_path)return;
+    rom_info_t info={0};
+    if(rom_info_load_quick(item->primary_path,&info)!=ROM_OK)return;
+    uint64_t id=info.check_code;
+    if(!id)id=state_content_id(item->primary_path,view_grid_idle_scratch());
+    trim_reserves(info.title,id);
+}
 static bool sx_screen, sx_direct, sx_error, state_progress;
 static int sx_row;
 static int sharp_launch;
@@ -66,7 +85,7 @@ static void sx_draw(menu_t *menu){
     const bool ready=is_memory_expanded()&&cart_type==CART_SC;
     const char *names[]={
         UI("Save states","Guardado instantáneo"),
-        "Controller Pak virtual",
+        UI("Virtual memory (Controller Pak)","Memoria virtual (Controller Pak)"),
         UI("PNG screenshot","Capturas PNG"),
         UI("Slow motion / step","Cámara lenta y avance"),
         UI("Hotkeys","Atajos del mando"),
@@ -74,7 +93,7 @@ static void sx_draw(menu_t *menu){
         UI("64 MB ROMs / flash","ROM de 64 MB / flash")};
     const char *tips[]={
         UI("For this game. Each slot takes 8 MB.","Solo para este juego. Cada ranura ocupa 8 MB."),
-        UI("Remove the physical Pak on that port.","Retira el Controller Pak físico de ese puerto."),
+        UI("32 KB per game. Use the game save menu.","32 KB por juego. Guarda desde el propio juego."),
         UI("L + R + Z. Finish saving at next boot.","L + R + Z. Se procesa al volver al menú."),
         UI("Uses game RAM. Disable if unstable.","Usa RAM del juego. Desactiva si falla."),
         opt&SX_KEYS?UI("L+R+C ▼ Save   L+R+C ▲ Load","L+R+C ▼ Guardar   L+R+C ▲ Cargar"):
@@ -83,7 +102,7 @@ static void sx_draw(menu_t *menu){
         UI("Writes to cart flash. No virtual Pak.","Escribe en la flash. Sin Pak virtual.")};
     const char *on=UI("On","Sí"),*off=UI("Off","No");
     char port[24],spare[32];
-    snprintf(port,sizeof(port),UI("Port %d","Puerto %d"),sx_port(opt));
+    snprintf(port,sizeof(port),"P%d",sx_port(opt));
     snprintf(spare,sizeof(spare),"%d  /  ~%d MB",sx_spare(opt),8*sx_spare(opt));
     const char *values[]={opt&SX_STATES?on:off,sx_port(opt)?port:off,opt&SX_SHOT?on:off,
         opt&SX_SLOW?on:off,opt&SX_KEYS?UI("Alternate","Alternativos"):UI("Standard","Clásicos"),spare,opt&SX_DIRECT?on:off};
@@ -108,6 +127,32 @@ static void sx_draw(menu_t *menu){
         ui_components_actions_bar_buttons_draw(NULL,UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
         return;
     }
+    if(sx_row==1) {
+        const int n=sx_port(opt);
+        const char *status=UI("Off. Physical accessories stay active.","Desactivada. Se usan los accesorios físicos.");
+        unsigned color=STL_ORANGE;
+        if(!n)color=STL_GRAY;
+        else if(!joypad_is_connected(n-1)) status=UI("No controller. Choose another port.","Sin mando. Elige otro puerto.");
+        else if(joypad_get_style(n-1)!=JOYPAD_STYLE_N64)status=UI("Select an N64 controller.","Elige un mando de N64.");
+        else switch(joypad_get_accessory_type(n-1)){
+            case JOYPAD_ACCESSORY_TYPE_NONE:
+                status=UI("Free port. IGR can move or eject the Pak.","Puerto libre. Puedes cambiarlo en el IGR.");color=STL_GREEN;break;
+            case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK:
+                status=UI("Rumble disabled on this port while in use.","Sin vibración aquí mientras lo uses.");break;
+            case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK:
+                status=UI("Physical Pak. Choose another port.","Pak físico. Elige otro puerto.");break;
+            default:status=UI("Accessory in use. Choose another port.","Accesorio ocupado. Elige otro puerto.");break;
+        }
+        shelf_label(57+ui_offset_x,368+ui_offset_y,526,ALIGN_CENTER,color,status);
+        shelf_label(57+ui_offset_x,394+ui_offset_y,526,ALIGN_CENTER,STL_BLUE,
+            UI("The game must support the selected port.","El juego debe admitir ese puerto."));
+    } else if(sx_row==2) {
+        char msg[72];
+        snprintf(msg,sizeof(msg),UI("Shared SD buffer up to %u MB","Reserva común en la SD de hasta %u MB"),lnr_shot_mib(menu->settings.shot_mib));
+        shelf_label(57+ui_offset_x,368+ui_offset_y,526,ALIGN_CENTER,STL_GREEN,msg);
+        shelf_label(57+ui_offset_x,394+ui_offset_y,526,ALIGN_CENTER,STL_BLUE,
+            UI("Adjust under Settings / System.","Cámbiala en Ajustes / Sistema."));
+    } else {
     if(!(opt&SX_STATES))
         shelf_label(57+ui_offset_x,368+ui_offset_y,526,ALIGN_CENTER,STL_BLUE,
             UI("Enable Save states for the IGR menu.","Activa Guardado instantáneo para usar el menú IGR."));
@@ -116,5 +161,6 @@ static void sx_draw(menu_t *menu){
         UI("IGR menu    R + Z + START","Menú IGR    R + Z + START"));
     if(opt&SX_STATES) shelf_label(57+ui_offset_x,394+ui_offset_y,526,ALIGN_CENTER,STL_BLUE,
         UI("Exit prompt    Z+START+C down","Confirmar salida    Z+START+C abajo"));
+    }
     ui_components_actions_bar_buttons_draw(UI("A: Change","A: Cambiar"),UI("B: Back","B: Volver"),NULL,NULL,UI("Z: Close","Z: Cerrar"));
 }

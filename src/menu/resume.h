@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "../boot/hook/slot_request.h"
+#include "../boot/hook/thumb.h"
 /* Native N64 word order. Never cast untrusted image offsets to pointers. */
 enum { RESUME_BYTES=0x806000, RESUME_HEADER=4096, RESUME_PREVIEW=80*60*2, RESUME_LIMIT=256 };
 typedef struct {
@@ -29,7 +30,7 @@ static inline bool resume_shape(const uint32_t *h, unsigned slot, uint32_t hi, u
     return slot && slot<=RESUME_LIMIT && h[0]==0x53543634u && h[1]>=2 && (h[2]&1) &&
            (h[3]==0x7c0000 || h[3]==0x800000) && h[4]==0x80000000u &&
            h[5]==hi && h[6]==lo && (hi||lo) && h[24]==RESUME_HEADER && h[25]==0x4000 &&
-           (!(h[2]&2) || (h[26]==RESUME_HEADER && h[27]==RESUME_PREVIEW)) && (!h[31]||h[31]==slot);
+           (!(h[2]&2) || (h[26]==RESUME_HEADER && (h[27]==RESUME_PREVIEW || thumb_index(h[27])))) && (!h[31]||h[31]==slot);
 }
 static inline uint32_t resume_sum(const uint32_t *h) {
     uint32_t s=0x53543634u;

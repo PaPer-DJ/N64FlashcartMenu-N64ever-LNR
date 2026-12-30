@@ -68,7 +68,8 @@ typedef enum {
     ENTRY_TYPE_TEXT,
     ENTRY_TYPE_ARCHIVE,
     ENTRY_TYPE_ARCHIVED,
-    ENTRY_TYPE_ROM_META
+    ENTRY_TYPE_ROM_META,
+    ENTRY_TYPE_LNRA
 } entry_type_t;
 
 /** @brief File Entry Structure */
@@ -76,7 +77,7 @@ typedef struct {
     char *name;
     entry_type_t type;
     int64_t size;
-    int32_t index;
+    int32_t index; /* archive member or volatile XML reference for an emulator ROM */
     char presents_region; /* 0=no override, 'U'=NTSC, 'E'=PAL, 'J'=NTSC-J */
 } entry_t;
 

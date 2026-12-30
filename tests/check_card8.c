@@ -29,9 +29,21 @@ static bool sound_before_art(void){return ready;}
 static unsigned dir_reads,dir_probes,header_reads,fallback_reads;
 static bool no_dir,fail_dir;
 static uint64_t fallback;
+static unsigned edit_opens,marker_writes,write_fault;
 static FILE *counted_open(const char *n,const char *mode) {
-    assert(!strcmp(mode,"rb")); header_reads++;
+    if(!strcmp(mode,"r+b")) {
+        ++edit_opens;
+        if(write_fault==1)return NULL;
+    } else {assert(!strcmp(mode,"rb")); header_reads++;}
     return fopen(n,mode);
+}
+static size_t counted_write(const void *p,size_t size,size_t count,FILE *f) {
+    const uint32_t *h=p;
+    assert(size*count==512 && ftell(f)==0);
+    assert(resume_empty(h,0x01234567u,0x89abcdefu,h[3]));
+    if(write_fault==2)return 0;
+    ++marker_writes;
+    return fwrite(p,size,count,f);
 }
 typedef struct { char title[20]; uint64_t check_code; bool libdragon; struct {int sharpness;unsigned session;bool patches_enabled;} settings;
     struct {bool disk_conversion,combo_rom_disk_game;} features;} rom_info_t;
@@ -40,7 +52,7 @@ typedef struct { const char *storage_prefix; struct {int game_sharpness;} settin
     struct {resume_request_t resume;} load_pending;
     struct {bool back,options,enter,settings,go_fast,go_up,go_down,go_left,go_right;} actions;
 } menu_t;
-static uint32_t buf[1024],ms;
+static uint32_t buf[32768/4],ms;
 static int opened,closed,writes,launched,cart_type=CART_SC,mib=8,profile=5;
 static int get_memory_size(void){return mib<<20;}
 static int rom_inspect_options(path_t *p,rom_info_t *r){assert(p&&r);return profile;}
@@ -48,7 +60,7 @@ static uint32_t get_ticks_ms(void){return ms;}
 static void *view_grid_idle_scratch(void){return buf;}
 static uint64_t state_content_id(path_t *p,void *b){assert(p && b);fallback_reads++;return fallback;}
 static void rspq_wait(void){}
-static void data_cache_hit_writeback(void *p,unsigned n){assert(p && n==9600);}
+static void data_cache_hit_writeback(void *p,unsigned n){assert(p && (n==9600 || n==21600 || n==24576));}
 static bool nested;
 #define TEST_GAME "KART [0123456789ABCDEF]"
 #define TEST_SAVE LNR_STATES "/" TEST_GAME
@@ -66,8 +78,8 @@ static int f_opendir(DIR *d,const char *path){
     } else {assert(!nested);return FR_NO_PATH;}
     opened++;return FR_OK;
 }
-static void f_closedir(DIR *d){assert(d);closed++;}
-static unsigned normal_slots,reverse;
+static int f_closedir(DIR *d){assert(d);closed++;return FR_OK;}
+static unsigned normal_slots,reverse,nested_slots;
 static int f_readdir(DIR *d,FILINFO *f){
     dir_reads++;
     if(fail_dir)return 1;
@@ -77,6 +89,10 @@ static int f_readdir(DIR *d,FILINFO *f){
         f->fattrib=AM_DIR;
         if(!i)strcpy(f->fname,"~0123456789ABCDEF.tmp");
         if(i==1)strcpy(f->fname,TEST_GAME);
+        return 0;
+    }
+    if(d->level==2 && nested_slots) {
+        if((unsigned)i<nested_slots)snprintf(f->fname,64,"0123456789ABCDEF.st%u",(unsigned)i);
         return 0;
     }
     if(d->level==2){
@@ -95,8 +111,17 @@ static int f_readdir(DIR *d,FILINFO *f){
     if(i>4 && i<254)f->fname[0]='A';
     return 0;
 }
+#include "menu/slot_trim.h"
+unsigned lnr_trim_current(const char *title,uint64_t id){
+    unsigned freed=trim_reserves(title,id);
+    assert(freed<=nested_slots);
+    nested_slots-=freed;
+    return freed;
+}
 #define fopen counted_open
+#define fwrite counted_write
 #include "card.inc"
+#undef fwrite
 #undef fopen
 static void sound_play_effect(int code){(void)code;}
 static bool show_inspect,inspect_intro;
@@ -127,14 +152,17 @@ static bool file_exists(path_t *p){return !!p;}
 #define path_get(p) (p)
 #define ss_timer_reset(t) ((void)0)
 static void inspect_cancel(bool *i){*i=false;}
+#define grid_game_exists(m,p) file_exists(p)
 static void launch_favorite(menu_t *m,int fi,bool play){assert(m->load_pending.resume.slot && !fi && play);launched++;}
-static void card_input(menu_t *menu){
-#include "card_input.inc"
-}
-typedef struct {bool c_left,c_right,c_down,c_up;} joypad_buttons_t;
+typedef struct {bool c_left,c_right,c_down,c_up,a,b,z,start;} joypad_buttons_t;
 static joypad_buttons_t button;
 #define JOYPAD_PORT_FOREACH(port) for(int port=0;port<1;port++)
 #define joypad_get_buttons_pressed(port) button
+static joypad_buttons_t held_buttons;
+#define joypad_get_buttons(port) held_buttons
+static void card_input(menu_t *menu){
+#include "card_input.inc"
+}
 static bool fail;
 static int rom_sharp_save(path_t *p,int pr,int next){
     assert(p && pr==5 && (unsigned)next<3);writes++;return fail;
@@ -152,12 +180,16 @@ static void makefile(unsigned n,int type) {
     uint32_t h[1024]={[0]=0x53543634,[1]=2,[2]=type==5?1:3,[3]=type==5?0x7c0000:0x800000,
         [4]=0x80000000,[5]=0x01234567,[6]=0x89abcdef,[7]=0x261223,[17]=0x185400,
         [24]=4096,[25]=0x4000,[26]=4096,[27]=9600,[31]=n};
+    if(type==11)h[27]=THUMB_BYTES;
+    if(type==13)h[27]=THUMB_V15_BYTES;
+    if(type==12)h[27]=THUMB_BYTES+1;
     if(type==1)h[0]=0x53544652;
     if(type==2)h[6]++;
     if(type==6)h[7]++;
     if(type==7)h[26]=0xFFFFFF00;
     if(type==9)h[2]|=slot_pair_record(2);
     h[28]=resume_sum(h);
+    if(type==14 || type==15) {h[28]=0;h[100]=type;}
     if(type==8 || type==10) {
         memset(h,0,512);
         h[0]=0x53544652;h[1]=0x01234567;h[2]=0x89abcdef;h[3]=n-1;
@@ -166,7 +198,10 @@ static void makefile(unsigned n,int type) {
     if(type==3)h[400]++;
     assert(fwrite(h,1,sizeof(h),f)==4096);
     uint16_t thumb[4800]={0xabcd};
-    assert(fwrite(thumb,1,sizeof(thumb),f)==9600);
+    if(type==11 || type==13){
+        uint8_t ci[THUMB_BYTES]={0xe0};ci[h[27]-1]=3;
+        assert(fwrite(ci,1,h[27],f)==h[27]);
+    }else assert(fwrite(thumb,1,sizeof(thumb),f)==9600);
     assert(!fflush(f));
     if(type!=4)assert(!ftruncate(fileno(f),RESUME_BYTES));
     assert(!fclose(f));
@@ -201,13 +236,31 @@ int main(void){
     assert(cards && cards->dir.i==4 && cards->count==1 && cards->slots[0].slot==4 && !cards->thumb);
     inspect_desc_last=0;KEY(c_down);assert(!cards->open&&!desc_scroll);
     KEY(c_up);assert(cards->open && cards->preview && cards->thumb[0]==0xabcd);
+    unsigned before_zoom=header_reads;
+    assert(cards->thumb_w==80);
+    held_buttons.c_left=true;
+    HIT(enter);HIT(go_down);HIT(back);HIT(settings);
+    assert(cards->zooming && cards->open && !cards->row && !launched);
+    held_buttons.c_left=false;HIT(enter);
+    assert(!cards->zooming && !launched && before_zoom==header_reads);
+    resume_request_t check={0};
+    makefile(4,11);assert(card_read(4,&check,true) && cards->thumb_w==128 && cards->thumb[0]==0xf801 && cards->thumb[THUMB_BYTES-1]==0x003f);
+    check=(resume_request_t){0};
+    makefile(4,13);assert(card_read(4,&check,true) && cards->thumb_w==120 && cards->thumb[0]==0xf801 && cards->thumb[THUMB_V15_BYTES-1]==0x003f);
+    check=(resume_request_t){0};
+    cards->small=true;
+    makefile(4,11);assert(card_read(4,&check,true) && cards->thumb_w==80 && cards->thumb[0]==0xf801);
+    cards->small=false;
+    check=(resume_request_t){0};
+    makefile(4,12);assert(!card_read(4,&check,true));
+    makefile(4,0);
     for(int i=0;i<40;i++)card_step(p);
     assert(cards->count==2 && cards->slots[1].slot==256);
     HIT(go_down);assert(cards->row==1 && !cards->preview && !cards->error);
     HIT(back);assert(show_inspect && !cards->open && !launched);
     KEY(c_up);HIT(go_up);makefile(4,6);
     HIT(enter);assert(cards->error && !launched && !m.load_pending.resume.slot);
-    HIT(go_down);HIT(settings);
+    HIT(go_down);HIT(enter);
     assert(!show_inspect && launched==1 && m.load_pending.resume.slot==256 && m.load_pending.resume.len==0x7c0000);
     card_clear();assert(opened==closed && !cards && !card_id);
     card_setup(&m,p,&r,8<<20);ms+=120;card_step(p);
@@ -363,7 +416,7 @@ int main(void){
     card_step(p);assert(cards->total==2 && cards->count==2 && !cards->queued);
     HIT(go_down);HIT(enter);assert(cards->activate && !cards->row && launched==1);
     HIT(back);assert(!cards->activate);KEY(c_up);
-    HIT(go_down);HIT(go_down);HIT(enter);HIT(go_down);HIT(settings);
+    HIT(go_down);HIT(go_down);HIT(enter);HIT(go_down);HIT(enter);
     assert(launched==2 && m.load_pending.resume.expand_from==2 && m.load_pending.resume.slot==2);
     card_clear();show_inspect=true;
     makefile(2,9);reverse=0;
@@ -408,6 +461,77 @@ int main(void){
     KEY(c_up);assert(cards->preview);card_clear();
     view_grid_files_changed(&m);ready=false;badge_begin(&m);badge_scan();
     assert(badges.child);view_grid_files_changed(&m);assert(opened==closed);
+    /* Confirm and cancel on a stable preview. After a successful delete
+       the marker must be on the selected file alone. */
+    ready=true;show_inspect=true;nested=false;normal_slots=2;sel_fav=inspect_fav_i_cached=0;
+    m.load_pending.resume=(resume_request_t){0};
+    makefile(1,11);makefile(2,13);
+    card_setup(&m,p,&r,8<<20);ms+=120;card_step(p);card_step(p);KEY(c_up);
+    assert(cards && cards->open && cards->scanning);
+    HIT(settings);assert(!cards->confirm);
+    card_step(p);card_step(p);assert(!cards->scanning);
+    held_buttons.start=1;
+    HIT(settings);assert(cards->confirm && !cards->armed);
+    for(int k=0;k<60;k++)card_input(&m);
+    HIT(settings);HIT(enter);HIT(go_down);
+    assert(cards->confirm && !cards->armed && !edit_opens && !cards->row);
+    held_buttons.start=0;card_input(&m);assert(cards->armed);
+    held_buttons.b=1;HIT(enter);held_buttons.b=0;
+    assert(!cards->confirm && !edit_opens && cards->count==2);
+    HIT(settings);card_input(&m);HIT(back);
+    assert(!cards->confirm && cards->open && !edit_opens);
+    HIT(settings);card_input(&m);HIT(go_down);assert(cards->row==0);
+    makefile(1,6);HIT(enter);
+    assert(cards->error && cards->count==2 && !marker_writes && edit_opens==1);
+    makefile(1,11);card_preview();assert(!cards->error);
+    for(write_fault=1;write_fault<=2;write_fault++){
+        HIT(settings);card_input(&m);HIT(settings);
+        assert(cards->error && !marker_writes && cards->count==2);
+        card_preview();assert(!cards->error);
+    }
+    write_fault=0;
+    makefile(1,14);card_clear();
+    card_setup(&m,p,&r,8<<20);ms+=120;card_step(p);card_step(p);KEY(c_up);card_step(p);card_step(p);
+    HIT(settings);card_input(&m);makefile(1,15);HIT(settings);
+    assert(cards->error && cards->count==2 && !marker_writes);
+    makefile(1,14);card_preview();
+    HIT(settings);card_input(&m);HIT(enter);
+    assert(!cards->error && !cards->confirm && cards->count==1 && cards->total==2 &&
+           !cards->slots[0].len && !cards->preview && marker_writes==1 && !m.load_pending.resume.slot);
+    HIT(settings);assert(!cards->confirm);
+    HIT(go_down);assert(cards->thumb_w==120 && cards->preview);
+    HIT(settings);card_input(&m);HIT(settings);
+    assert(!cards && !badge_saved(test_games[0].save_mark) && marker_writes==2 && launched==3);
+    /* Real cleanup and the shared badge across aliases. Only the high
+       state remains after deleting the middle one. The last delete frees
+       the excess tail without touching either original low slot. */
+    view_grid_files_changed(&m);nested=true;nested_slots=6;
+    for(unsigned j=1;j<=6;j++){
+        makefile(j,j==3?11:j==6?5:8);
+        char src[100],dst[100];
+        snprintf(src,sizeof(src),"sd:" OLD_STATES "/0123456789ABCDEF.st%u",j-1);
+        snprintf(dst,sizeof(dst),"sd:" TEST_SAVE "/0123456789ABCDEF.st%u",j-1);
+        assert(!rename(src,dst));
+    }
+    badge_begin(&m);for(int i=0;i<32;i++)badge_step();
+    badge_capture(&test_games[0],r.check_code);badge_capture(&test_games[2],r.check_code);
+    assert(badge_saved(test_games[2].save_mark));
+    card_setup(&m,p,&r,8<<20);ms+=120;for(int i=0;i<6;i++)card_step(p);KEY(c_up);
+    for(int i=0;i<8;i++)card_step(p);
+    assert(cards && cards->preview && cards->row==2 && cards->count==2);
+    HIT(settings);card_input(&m);HIT(enter);
+    assert(cards->count==1 && cards->total==6 && badge_saved(test_games[2].save_mark));
+    HIT(go_down);HIT(go_down);HIT(go_down);
+    assert(cards->row==5 && !cards->preview && cards->slots[5].len);
+    HIT(settings);card_input(&m);HIT(settings);
+    assert(!cards && nested_slots==2 && marker_writes==4 && launched==3);
+    assert(!badge_saved(test_games[0].save_mark) && !badge_saved(test_games[2].save_mark));
+    assert(!access("sd:" TEST_SAVE "/0123456789ABCDEF.st0",F_OK) &&
+           !access("sd:" TEST_SAVE "/0123456789ABCDEF.st1",F_OK) &&
+            access("sd:" TEST_SAVE "/0123456789ABCDEF.st2",F_OK) &&
+            access("sd:" TEST_SAVE "/0123456789ABCDEF.st5",F_OK));
+    assert(opened==closed);view_grid_files_changed(&m);
+    puts("External Saves: START, release barrier, A/START confirm, B cancels, legacy change, SD errors, STFR, 6->2, aliases OK.");
     puts("Nested game folder, mixed layout, staging exclusion, preview, both handles and warm index OK.");
     puts("Rows: 2+4, STFR vs junk, stale request, partial scan, focus, manual activation and cancel, pending, page, non-loadable guard OK.");
     puts("Save badge: shared read, slot 256, exact version, duplicates, STFR, corrupt headers, directory closure and 2000 idle frames OK.");

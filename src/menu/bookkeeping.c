@@ -238,6 +238,10 @@ bool bookkeeping_favorites_unavailable(void) {
     return favorites_write_blocked;
 }
 
+bool bookkeeping_lists_available(void) {
+    return !favorites_write_blocked && !history_write_blocked;
+}
+
 void bookkeeping_load(bookkeeping_t *book) {
     bool migrate_hist, migrate_fav;
     history_write_blocked = !load_list(book->history_items, HISTORY_COUNT, history_path,
@@ -265,14 +269,21 @@ static bool write_string(FILE *f, int i, const char *key, const char *value) {
     return fputs("\"\n", f) >= 0;
 }
 
-static bool write_list(FILE *f, const bookkeeping_item_t *items, int count, const char *group) {
+static bool skip_item(const unsigned char *skip, int i) {
+    return skip && (skip[i >> 3] & (1u << (i & 7)));
+}
+
+static bool write_list(FILE *f, const bookkeeping_item_t *items, int count, const char *group,
+                       const unsigned char *skip) {
     if (fprintf(f, "[%s]\n", group) < 0) return false;
-    for (int i = 0; i < count; ++i) {
+    int next = 0;
+    for (int slot = 0; slot < count; ++slot) {
 #ifdef N64
-        if ((i & 15) == 0) sound_checkpoint();
+        if ((slot & 15) == 0) sound_checkpoint();
 #endif
-        const bookkeeping_item_t *it = &items[i];
-        if (it->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
+        const bookkeeping_item_t *it = &items[slot];
+        if (it->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || skip_item(skip, slot)) continue;
+        int i = skip ? next++ : slot;
         if (!path_has_value(it->primary_path)) return false;
         if (!write_string(f, i, "primary_path", path_get(it->primary_path)) ||
             !write_string(f, i, "secondary_path", it->secondary_path ? path_get(it->secondary_path) : "") ||
@@ -286,14 +297,15 @@ static bool write_list(FILE *f, const bookkeeping_item_t *items, int count, cons
     return !ferror(f);
 }
 
-static bool save_list(const bookkeeping_item_t *items, int count, char *path, const char *group) {
+static bool save_list(const bookkeeping_item_t *items, int count, char *path, const char *group,
+                      const unsigned char *skip) {
     char tmp[LIST_FILE_SIZE], backup[LIST_FILE_SIZE];
     if (!path || !side_path(tmp, path, ".lnr-tmp") || !side_path(backup, path, ".lnr-bak")) return false;
     file_presence_t present = list_presence(path);
     if (present == FILE_PRESENCE_UNKNOWN) return false;
     FILE *f = fopen(tmp, "wb");
     if (!f) return false;
-    bool ok = write_list(f, items, count, group);
+    bool ok = write_list(f, items, count, group, skip);
     if (fclose(f) != 0) ok = false;
     char *dest = strip_fs_prefix(path), *stage = strip_fs_prefix(tmp), *old = strip_fs_prefix(backup);
     if (!ok) { f_unlink(stage); return false; }
@@ -309,13 +321,32 @@ static bool save_list(const bookkeeping_item_t *items, int count, char *path, co
     return true;
 }
 
+/* Filter during staging. Do not copy the full Favorites array on a 4 MiB
+   machine, and never unlink game, disk, artwork, or save files. */
+bool bookkeeping_prune(bookkeeping_t *book, bool history, const unsigned char *skip) {
+    if (!skip || (history ? history_write_blocked : favorites_write_blocked)) return false;
+    bookkeeping_item_t *list = history ? book->history_items : book->favorite_items;
+    int count = history ? HISTORY_COUNT : FAVORITES_COUNT;
+    if (!save_list(list, count, history ? history_path : favorites_path,
+                   history ? "history" : "favorite", skip)) return false;
+    int next = 0;
+    for (int i = 0; i < count; ++i) {
+        if (skip_item(skip, i)) clear_item(&list[i]);
+        if (list[i].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
+        if (next != i) list[next] = list[i];
+        ++next;
+    }
+    memset(list + next, 0, (count - next) * sizeof(*list));
+    return true;
+}
+
 void bookkeeping_save_history(bookkeeping_t *book) {
-    if (history_write_blocked || !save_list(book->history_items, HISTORY_COUNT, history_path, "history"))
+    if (history_write_blocked || !save_list(book->history_items, HISTORY_COUNT, history_path, "history", NULL))
         debugf("[BOOKKEEPING] history not saved\n");
 }
 
 bool bookkeeping_save_favorites(bookkeeping_t *book) {
-    if (favorites_write_blocked || !save_list(book->favorite_items, FAVORITES_COUNT, favorites_path, "favorite")) {
+    if (favorites_write_blocked || !save_list(book->favorite_items, FAVORITES_COUNT, favorites_path, "favorite", NULL)) {
         debugf("[BOOKKEEPING] favorites not saved\n");
         return false;
     }

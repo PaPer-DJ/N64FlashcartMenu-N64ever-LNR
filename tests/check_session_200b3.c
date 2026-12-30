@@ -16,7 +16,8 @@ typedef struct {
 typedef char path_t;
 typedef struct { struct {rom_info_t rom_info;path_t *rom_path;resume_request_t resume;} load; } menu_t;
 static int64_t mock_bytes;
-static int port;
+static int port,unavailable;
+#define vpak_allowed(p) ((p)!=unavailable)
 static long pak_size;
 static bool expanded;
 #define UI(en,es) (en)
@@ -45,6 +46,7 @@ int main(void){
     r->settings.session|=SX_DIRECT;assert(!lnr_ss_check(&m,false));
     r->settings.session|=2;assert(lnr_ss_check(&m,false));
     mock_bytes=8<<20;pak_size=32768;assert(!lnr_ss_check(&m,false));
+    unavailable=sx_port(r->settings.session);assert(lnr_ss_check(&m,false));unavailable=0;
     for(int p=1;p<=4;p++){
         r->settings.session=SX_STATES|(p<<1);
         for(port=1;port<=4;port++)assert(!!lnr_ss_check(&m,false)==(p==port));

@@ -159,7 +159,7 @@ typedef volatile uint16_t vu16;
  *                             from the files, the hook keeps it in the game)
  *   0x13F92000 .. 0x13F96000  a file's head for the panel's thumbnails; the delete marker sector
  *                             (SLOT_SCRATCH_PI)
- *   0x13F96000 .. 0x13FA0000  (free)
+ *   0x13F96000 .. 0x13FA0000  live IGR thumbnail (12288 B), then free
  *   0x13FA0000 .. 0x13FA3000  a libdragon ROM's boot: the stub, the patcher's copy, the engine's copy (cheats.h)
  *   0x13FA3000 .. 0x13FA4000  the virtual Controller Pak's block CRCs (VPAK_CRC_PI: a word a 32-byte
  *                             block; the menu computes them at launch, the monitor's write path keeps
@@ -188,7 +188,7 @@ typedef volatile uint16_t vu16;
                                      * fill, then an entry (first sector, length) per screenshot; the menu
                                      * writes it at launch, the hook updates it and copies it to sector 0 */
 #define SHOT_HDR_SECTORS 8u
-#define SHOT_ENTRIES_MAX 508u        /* (4096 - 32) / 8 */
+#define SHOT_ENTRIES_MAX 252u        /* (owner at 2048 - 32) / 8 */
 #define SD_MAGIC_SHOT   0x53484354u  /* "SHCT": the screenshot file's header (the ROM's check code follows) */
 /* Card slots: a game's slot list is its files on the card, one per card slot n, with no
  * fixed count; the cart slots (hook_cfg.slots, by ROM size) are a cache of them. The menu
@@ -729,8 +729,8 @@ static void dcache_writeback_all(void) {
  * Slot layout (format v2, cart SDRAM PI addresses, the SD file is a copy of the
  * first STATE_IMAGE_OFF + image_len bytes; docs/state-format.md):
  *   +0x0000  header (4 KiB, written last so a torn save never carries a valid magic)
- *   +0x1000  thumbnail (80x60 RGBA5551)
- *   +0x3E00  a zeroed sector: the mirror writes it over the file's header first
+ *   +0x1000  thumbnail (128x96 RGB332, all 24 sectors up to the image)
+ *   +0x806000 cart only: staging sector for invalidating the SD header
  *   +0x4000  the RAM image, image_len bytes (7.75 MiB here; a full-RAM mode may
  *            write 8 MiB, and the loader takes whatever the header says fits)
  *   +0x7C7000  the SD file's run table, written by the menu (never mirrored) */
@@ -744,14 +744,17 @@ static void dcache_writeback_all(void) {
 #define STATE_HDR_OFF   0x00000000u
 #define STATE_HDR_LEN   0x1000u
 #define STATE_THUMB_OFF 0x00001000u
-#define STATE_ZERO_OFF  0x00003E00u
+#define STATE_ZERO_OFF  0x00806000u /* first sector past the largest SD image */
 #define STATE_IMAGE_OFF 0x00004000u
 #define STATE_SLOT_LEN  0x007C8000u /* the first release's stride (head 16 KiB + image 7.75 MiB + spare); both placements now use STATE_SLOT_LEN_B */
 #define STATE_IMAGE_LEN_B 0x00800000u /* borrowed mode: all of RDRAM (the region under the hook comes from the stash) */
 #define STATE_SLOT_LEN_B  0x00810000u /* borrowed mode: head 16 KiB + image 8 MiB + spare, run table in the last 4 KiB */
-#define THUMB_W         80u
-#define THUMB_H         60u
-#define THUMB_BYTES     (THUMB_W * THUMB_H * 2u)
+#include "thumb.h"
+_Static_assert(STATE_THUMB_OFF+THUMB_SECTOR_BYTES==STATE_IMAGE_OFF,"24 thumbnail sectors");
+_Static_assert(THUMB_SECTOR_BYTES==THUMB_BYTES,"whole thumbnail sectors");
+#define THUMB_LIVE_PI 0x13F96000u
+_Static_assert(SLOT_SCRATCH_PI+0x4000u<=THUMB_LIVE_PI &&
+               THUMB_LIVE_PI+THUMB_BYTES<=0x13FA0000u,"live thumb PI map");
 #define STATE_CHUNK     0x40000u
 /* v10: the RSP's memories (DMEM then IMEM, as the CPU sees them at 0xA4000000) and its
  * PC travel with the state as region 1, right after the image. A moment between a
@@ -814,7 +817,17 @@ extern void tlb_save(struct state_ctx *ctx);
 extern void tlb_restore(const struct state_ctx *ctx);
 extern void state_resume(const struct state_ctx *ctx) __attribute__((noreturn));
 
-static struct state_hdr st_hdr __attribute__((aligned(16))) = {0};     /* initialised: keeps it out of .bss */
+/* The preview camera runs only between two complete state_do_load calls.
+   Its working set and the decoded state header have disjoint lifetimes.
+   No overlap with PI scratch, the game frame, the live Pak or the stack. */
+#include "ff_scratch.h"
+static union {
+    struct state_hdr machine;
+    struct ff_view camera;
+} view_work __attribute__((aligned(16))) = {0};
+_Static_assert(sizeof(view_work)==STATE_HDR_LEN,"camera/header budget");
+#define st_hdr (view_work.machine)
+#define ffv (view_work.camera)
 static uint32_t st_pending = 0;      /* STATE_OP_SAVE / STATE_OP_LOAD waiting for a clean interrupt */
 static uint32_t st_slot = 0;         /* cart PI address of the slot (0: bound at the moment, card_bind) */
 static uint32_t st_card = 0;         /* the card slot of the pending op */
@@ -884,7 +897,7 @@ static uint32_t vpak_loaded;
 /* overlay (ss_overlay.c, included after the SD mirror) */
 static uint32_t thumb_ready;
 #if SC64SS_CARD_DIRECT
-static uint32_t thumb_buf[THUMB_BYTES / 4u] __attribute__((aligned(16)));   /* (ss_overlay.c; the card-direct save streams it) */
+static uint32_t thumb_buf[THUMB_SECTOR_BYTES / 4u] __attribute__((aligned(16)));   /* (ss_overlay.c; the card-direct save streams it) */
 #endif
 static void thumb_capture(void);
 static void thumb_store(uint32_t slot_base);
@@ -1313,6 +1326,11 @@ static uint32_t CD_UNUSED state_do_save_body(uint32_t cause, uint32_t mi) {
 }
 
 static uint32_t state_do_save(uint32_t cause, uint32_t mi) {
+#if !SC64SS_CARD_DIRECT
+    /* Switching the borrowed Pak closes the ROM write gate. Recheck it
+       before saving from that same visit, including FreeCam scratch. */
+    if(!rom_write_set(1u))return ST_NO_ROM_WRITE;
+#endif
     vpak_tramp_apply(0);          /* the image carries the game's own handler words, never the pak's jump */
 #if SC64SS_CARD_DIRECT
     uint32_t r = cd_save_body(cause, mi);
@@ -2673,7 +2691,11 @@ _Static_assert(SD_FILE_SECTORS == (STATE_IMAGE_OFF + STATE_IMAGE_LEN + STATE_RSP
 #define SD_FILE_SECTORS_B   0x4030u        /* borrowed mode: head (16 KiB) + image (8 MiB) + the RSP's memories (8 KiB) */
 _Static_assert(SD_TABLE_OFF_B == STATE_SLOT_LEN_B - 0x1000u, "the run table sits in the borrowed slot's last 4 KiB");
 _Static_assert(SD_FILE_SECTORS_B == (STATE_IMAGE_OFF + STATE_IMAGE_LEN_B + STATE_RSP_LEN) / 512u, "borrowed file size");
-_Static_assert((STATE_ZERO_OFF + 512u) <= STATE_IMAGE_OFF, "the zero sector lies in the head");
+/* Only the cart mirror uses this scratch. All cart slots (including
+ * resident-mode saves) use the B stride. Never alias any SD payload,
+ * another slot or the run table. Card-direct invalidates via bounce. */
+_Static_assert(STATE_ZERO_OFF==SD_FILE_SECTORS_B*512u &&
+               STATE_ZERO_OFF+512u<=SD_TABLE_OFF_B, "mirror scratch outside slot data");
 
 struct sd_run {
     uint32_t sector;        /* first SD sector of the run */
@@ -3381,7 +3403,7 @@ static void card_set(uint32_t n, uint32_t flags, uint32_t date, uint32_t time, u
     slx_rd(off, &st);
     uint32_t was = slx_wren();
     if (was == 0xFFu) return;
-    slx_wr(off, (st & 0xFF00u) | (flags & 0xFFu) | ((image_len < STATE_IMAGE_LEN_B) ? SLX_RESIDENT : 0u));
+    slx_wr(off, (st & 0xFF00u) | (flags & 0xFFu) | ((flags & 2u)?SLX_RGB332:0u) | ((image_len < STATE_IMAGE_LEN_B) ? SLX_RESIDENT : 0u));
     slx_wr(off + 4u, date);
     slx_wr(off + 8u, time);
     slx_wrdone(was);
@@ -3508,16 +3530,6 @@ static uint32_t card_delete(uint32_t n) {
     pio_write(s + 4u, crc1);
     pio_write(s + 8u, crc2);
     pio_write(s + 12u, n);
-    if (st & 0xFF00u) {                                   /* its cart slot is free again */
-        uint32_t p = ((st >> 8) & 0xFFu) - 1u;
-        if ((p < hook_cfg.slots_n) && hook_cfg.slots[p]) {
-            pio_write(0xA0000000u | (hook_cfg.slots[p] + STATE_HDR_OFF), 0);
-            slx_wr(SLX_CART + 8u * p, 0);
-        }
-    }
-    slx_wr(SLX_CARD + 12u * n, 0);
-    slx_wr(SLX_CARD + 12u * n + 4u, 0);
-    slx_wr(SLX_CARD + 12u * n + 8u, 0);
     slx_wrdone(was);
     sd_segs[0].file_sector = 0; sd_segs[0].count = 1u; sd_segs[0].src = SLOT_SCRATCH_PI;
     sd_seg_n = 1;
@@ -3538,7 +3550,23 @@ static uint32_t card_delete(uint32_t n) {
         exit_wait_ms(1u);
     }
     crumb(20u, n, sd_state);
-    return (sd_state == 0) ? 1u : 0u;
+    /* Keep the cart and its index intact if the marker write failed. The
+     * completion handler locks ROM writes, so enable them again here. */
+    if (sd_state) return 0;
+    was = slx_wren();
+    if (was == 0xFFu) return 0;
+    if (st & 0xFF00u) {                                   /* its cart slot is free again */
+        uint32_t p = ((st >> 8) & 0xFFu) - 1u;
+        if ((p < hook_cfg.slots_n) && hook_cfg.slots[p]) {
+            pio_write(0xA0000000u | (hook_cfg.slots[p] + STATE_HDR_OFF), 0);
+            slx_wr(SLX_CART + 8u * p, 0);
+        }
+    }
+    slx_wr(SLX_CARD + 12u * n, 0);
+    slx_wr(SLX_CARD + 12u * n + 4u, 0);
+    slx_wr(SLX_CARD + 12u * n + 8u, 0);
+    slx_wrdone(was);
+    return 1u;
 }
 #endif
 
@@ -3681,7 +3709,9 @@ static void cd_tables_init(void) {
                 pio_read(SD_BRAM_SECTOR + 0x1C, &d);
                 pio_read(SD_BRAM_SECTOR + 0x44, &t);
                 if (!slot_pair_matches(fl,n)) fl &= ~8u;
-                cd_index[32u + 3u * k] = (fl & 0xFFu) | ((il < STATE_IMAGE_LEN_B) ? SLX_RESIDENT : 0u);
+                uint32_t size=0;
+                pio_read(SD_BRAM_SECTOR+0x6C,&size);
+                cd_index[32u + 3u * k] = (fl & 15u) | thumb_index(size) | ((il < STATE_IMAGE_LEN_B) ? SLX_RESIDENT : 0u);
                 cd_index[33u + 3u * k] = d;
                 cd_index[34u + 3u * k] = t;
             }
@@ -3746,12 +3776,11 @@ static uint32_t cd_save_body(uint32_t cause, uint32_t mi) {
         dcache_writeback_all();
         if (!cd_xfer(roff / 512u + half * 8u, (uint32_t)(uintptr_t)st_spmem, 8u, 1u)) return ST_SD_FAIL;
     }
-    /* 4. the head's sectors 8..31: the thumbnail (19 sectors), then zeros to the image */
+    /* 4. The preview fills the head's 24 sectors. No zero-count SD
+       command and no write past the start of the machine image. */
     if (thumb_ready) {
         dcache_writeback_all();
-        if (!cd_xfer(STATE_THUMB_OFF / 512u, (uint32_t)(uintptr_t)thumb_buf, (THUMB_BYTES + 511u) / 512u, 1u)) return ST_SD_FAIL;
-        if (!cd_xfer(STATE_THUMB_OFF / 512u + (THUMB_BYTES + 511u) / 512u, (uint32_t)(uintptr_t)bounce,
-                     STATE_IMAGE_OFF / 512u - STATE_THUMB_OFF / 512u - (THUMB_BYTES + 511u) / 512u, 1u)) return ST_SD_FAIL;
+        if (!cd_xfer(STATE_THUMB_OFF / 512u, (uint32_t)(uintptr_t)thumb_buf, THUMB_SECTOR_BYTES/512u, 1u)) return ST_SD_FAIL;
     } else {
         if (!cd_xfer(STATE_THUMB_OFF / 512u, (uint32_t)(uintptr_t)bounce, sizeof(bounce) / 512u, 1u)) return ST_SD_FAIL;
         if (!cd_xfer(STATE_THUMB_OFF / 512u + sizeof(bounce) / 512u, (uint32_t)(uintptr_t)bounce,
@@ -4388,6 +4417,22 @@ static uint32_t pak_live_store(void) {
     uint32_t ok = pio_write(PAK_CTL_KSEG1 + PAK_CTL_LIVE_OFF, pak_live_word());
     rom_write_set(0);
     return ok;
+}
+
+/* Snapshot of safe ports from libdragon (bits 27..30). A pending card
+ * operation, dirty image or unverified control word must remain untouched. */
+static unsigned pak_try_move(unsigned left) {
+    if(sd_state || vpak_dirty || vpak_dirty_mask || vpak_sd_pending || vpak_flushing)return 0;
+    if(borrowed_mode()) {
+        uint32_t dirty;
+        if(!pak_ctl_ok || !pio_read(PAK_CTL_KSEG1+8u,&dirty) || dirty)return 0;
+    }
+    unsigned old=pak_live_word(),p=vpak_in?vpak_ch+1:0;
+    do {p=(p+(left?4:1))%5;} while(p && !(hook_cfg.spare&(1u<<(26+p))));
+    pak_live_change(p);
+    if(pak_live_store())return 1;
+    pak_live_set(old);
+    return 0;
 }
 
 /* the image on the cart to the card, to the end, and the dirty stamp cleared */
@@ -5182,15 +5227,16 @@ static uint32_t CD_UNUSED shot_take(void) {
 /* ---- Screenshots -----------------------------------------------------------------
  * A tap of the screenshot button writes the displayed frame to the card as a PNG: the
  * rows as 24-bit RGB in stored (uncompressed) deflate blocks, so no compressor is needed
- * here and every viewer opens it. The file is one of a few the menu allocates in
- * sd:/screenshots/pending (SHOT_FILE_LEN each, their run tables at SHOT_TABLE_PI); the
- * menu names them after the game and moves them to its folder at its next start. The PNG
+ * here and every viewer opens it. The preallocated spool is common to the
+ * card. The next menu boot exports each image under /lnr-screenshots.
+ * In normal mode the PNG
  * is built in the frame stash on the cart, through the transfer, and copied from
  * there by the SD mirror machinery. A 320x240 frame takes about a tenth of a second
  * with the game held, a 640x480 one about half. */
 #define PNG_BLOCK_MAX   65535u
 static const uint32_t crc_nib[16] = {0, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
                                      0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
+static uint32_t pw_cap = 0;    /* prefix for PNG output; optional distinct tail for a stashed input row */
 static uint32_t pw_dst = 0, pw_fill = 0, pw_total = 0, pw_len = 0, pw_crc = 0, pw_ok = 1;
 static uint32_t pw_a = 1, pw_b = 0, pw_an = 0;          /* Adler-32 sums, and bytes since the last modulo */
 static uint32_t png_raw_left = 0, png_blk_left = 0, png_first = 0;
@@ -5227,7 +5273,7 @@ static void pw_byte(uint32_t b) {
     pw_len++;
     pw_crc = (pw_crc >> 4) ^ crc_nib[(pw_crc ^ b) & 15u];
     pw_crc = (pw_crc >> 4) ^ crc_nib[(pw_crc ^ (b >> 4)) & 15u];
-    if (pw_fill == sizeof(bounce)) pw_flush(0);
+    if (pw_fill == pw_cap) pw_flush(0);
 }
 
 static void pw_be32(uint32_t w) {
@@ -5289,25 +5335,26 @@ static const uint8_t *shot_row(uint32_t phys, uint32_t bytes) {
     if (!borrowed_mode() || (phys >= BORROW_HI) || ((phys + bytes) <= BORROW_LO)) {
         return (const uint8_t *)(0xA0000000u | phys);
     }
-    uint8_t *d = (uint8_t *)(0xA0000000u | ((uint32_t)(uintptr_t)bounce_buf & 0x1FFFFFFFu));
+    uint8_t *d = (uint8_t *)(0xA0000000u | (((uint32_t)(uintptr_t)bounce_buf + pw_cap) & 0x1FFFFFFFu));
     uint32_t below = (phys < BORROW_LO) ? (BORROW_LO - phys) : 0u;
-    const vu32 *src = (const vu32 *)(0xA0000000u | phys);
-    for (uint32_t i = 0; i < below; i += 4u) {
-        uint32_t v = src[i / 4u];
-        d[i] = (uint8_t)(v >> 24); d[i + 1u] = (uint8_t)(v >> 16); d[i + 2u] = (uint8_t)(v >> 8); d[i + 3u] = (uint8_t)v;
-    }
-    uint32_t rest = bytes - below;
+    /* The first and last intersecting rows may straddle either end.
+       Never read beyond the 128 KiB stash into unrelated cart data. */
+    const volatile uint8_t *src=(const volatile uint8_t *)(0xA0000000u | phys);
+    uint32_t end=(phys+bytes>BORROW_HI)?BORROW_HI-phys:bytes;
+    for(uint32_t i=0;i<below;i++)d[i]=src[i];
+    for(uint32_t i=end;i<bytes;i++)d[i]=src[i];
+    uint32_t rest=end-below;
 #if SC64SS_CARD_DIRECT
     if (rest) {                           /* card-borrowed: the stash file's sectors into the window, then the bytes */
         uint32_t off = phys + below - BORROW_LO, s0 = off / 512u, cnt = (off % 512u + rest + 511u) / 512u;
         if (!cd_stash_sec || (cnt > CD_WIN_SECTORS) ||
             !sc64_command_long(SC64_CMD_SD_SECTOR_SET, cd_stash_sec + s0, 0, CMD_TIMEOUT_TICKS) ||
             !sc64_command_long(SC64_CMD_SD_READ, CD_WIN_PI, cnt, SD_XFER_TIMEOUT_TICKS) ||
-            !pi_dma((uint32_t)(uintptr_t)bounce_buf + below, CD_WIN_PI + (off % 512u), rest, 0u)) pw_ok = 0;
+            !pi_dma((uint32_t)(uintptr_t)bounce_buf + pw_cap + below, CD_WIN_PI + (off % 512u), rest, 0u)) pw_ok = 0;
         cd_next_sec = 0;
     }
 #else
-    if (rest && !pi_dma((uint32_t)(uintptr_t)bounce_buf + below, STASH_PI + (phys + below - BORROW_LO), rest, 0u)) pw_ok = 0;
+    if (rest && !pi_dma((uint32_t)(uintptr_t)bounce_buf + pw_cap + below, STASH_PI + (phys + below - BORROW_LO), rest, 0u)) pw_ok = 0;
 #endif
     return d;
 }
@@ -5322,6 +5369,13 @@ static uint32_t shot_capture(void) {
     uint32_t w = s.vis, h = borrowed_mode() ? s.height_all : s.height, phys = s.fb & 0x00FFFFFFu;
     uint32_t rowb = w * s.bpp, stride = s.width * s.bpp;
     if ((rowb > sizeof(bounce_buf)) || (phys + stride * h > 0x00800000u)) return ST_BAD_ARGS;
+    pw_cap=sizeof(bounce);
+    if(borrowed_mode() && phys<BORROW_HI && phys+stride*h>BORROW_LO){
+        uint32_t tail=(rowb+511u)&~511u;
+        if(tail>=pw_cap)return ST_BAD_ARGS;
+        pw_cap-=tail;
+        dcache_writeback_all();
+    }
     ov_stamp_now(&date, &time);
     if (!rom_write_set(1u)) return ST_NO_ROM_WRITE;
 #if SC64SS_CARD_DIRECT

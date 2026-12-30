@@ -14,11 +14,12 @@ sed -n '/^static void draw_letter_jump(/,/^}/p' "$v/games_grid.c" > "$tmp/jump.i
 {
     sed -n '/^void hub_literal(/,/^}/p' "$v/settings_editor.c"
     sed -n '/^static char files_letter;/p; /^static int files_target;/p; /^static uint32_t files_tick;/p' "$v/browser.c"
+    sed -n '/^enum { CI_BYTES=/p; /^void es_art_draw(/,/^}/p' src/menu/es_media.c
     sed -n '/^static void fmt_size_compact(/,/^}/p; /^static int file_glyph(/,/^\/\* Build the SD tab/{ /^\/\* Build the SD tab/!p; }' "$v/browser.c"
 } > "$tmp/file_frame.inc"
 {
  sed '/^#include/d' src/menu/es_media.h
- sed -n '/^static const es_view_t/p; /^static int desc_y/p; /^static void art_draw(/,/^}/p; /^static void synopsis(/,/^}/p; /^static void emu_card(/,/^}/p' "$v/load_emulator.c"
+ sed -n '/^static const es_view_t/p; /^static int desc_y/p; /^static void synopsis(/,/^}/p; /^static void emu_card(/,/^}/p' "$v/load_emulator.c"
  sed -n '/^static struct {$/,/^} search;/p; /^} search;/q' "$v/discovery.inc"
  sed -n '/^static const char alphabet/p; /^static int match_slot(/,/^}/p; /^static void pick_text(/,/^}/p; /^static void find_draw(/,/^}/p' "$v/discovery.inc"
 } > "$tmp/preview150.inc"

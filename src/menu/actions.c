@@ -17,6 +17,8 @@ static int dir_hold_count   = 0;   /* how many repeats have fired since directio
 static joypad_8way_t last_dir = JOYPAD_8WAY_NONE;
 
 
+bool actions_direction_held(void) { return last_dir!=JOYPAD_8WAY_NONE; }
+
 static void actions_clear (menu_t *menu) {
     menu->actions.go_up = false;
     menu->actions.go_down = false;

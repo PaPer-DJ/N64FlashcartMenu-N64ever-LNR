@@ -1,0 +1,181 @@
+﻿N64ever-LNR   |   CRÉDITOS, LICENCIAS Y PROCEDENCIA
+v2.0.0-beta.26 PÚBLICA   ·   FULL para SC64   ·   Archivos   ·   30 de diciembre de 2026
+==========================================================================
+
+01   MENÚ Y CÓDIGO FUENTE
+--------------------------------------------------------------------------
+
+N64FlashcartMenu V0.3.2
+  Robin Jones (NetworkFusion), Mateusz Faderewski (Polprzewodnikowy) y
+  colaboradores. Exploración de archivos, hardware y arranque de juegos.
+  https://github.com/Polprzewodnikowy/N64FlashcartMenu
+  https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors
+
+N64ever
+  Bjerreman y colaboradores. Galería de favoritos, bibliotecas, fichas,
+  herramientas de archivos, salvapantallas y trabajo sobre 64DD.
+  Revisión de referencia del fork de Kunstbanause
+  https://github.com/Kunstbanause/N64FlashcartMenu-N64ever-fork/tree/ca63e0d67dfe321c69fb3119792436aa60420eed
+
+N64ever-LNR
+  PaPer-DJ / LaNaveRETRO. Adaptaciones de memoria para 4 y 8 MB, carga de
+  carátulas, menús y navegación, accesibilidad, vídeo, tratamiento de ROMs,
+  música, conversor, pruebas en consola y documentación de usuario.
+  https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR
+
+N64FlashcartMenu V0.3.10, n64brew y colaboradores
+  Selección y adaptación de cambios de arranque, Controller Pak, Datel,
+  CIC, región, 64DD, configuración de emuladores, diagnósticos y audio.
+  Se incluyen código y adaptaciones para ID3 y conversión de texto.
+  https://github.com/n64brew/N64FlashcartMenu/tree/V0.3.10
+  https://github.com/n64brew/N64FlashcartMenu/graphs/contributors
+
+SummerCart64, Polprzewodnikowy y colaboradores
+  Firmware y documentación de la interfaz del cartucho.
+  https://github.com/Polprzewodnikowy/SummerCart64/releases/tag/v2.18.0
+  https://github.com/Polprzewodnikowy/SummerCart64/releases/tag/v2.18.1
+
+SC64SS   /   John Steinmeyer y colaboradores
+------------------------------------------------------------------------
+Motor de estados, panel en partida, vuelta al menú, suspensión, Pak
+virtual, capturas, cámara lenta y componentes de arranque de SC64SS.
+Fuente original y atribución
+https://github.com/john-steinmeyer/sc64-savestates/tree/53e1ff9a8e852a23ae07cebf88846a6012dfda7c
+GNU Affero General Public License v3. Texto original del proyecto en
+Licenses/Software/SC64SS-AGPL.txt. Se conservan los avisos en el código.
+
+Adaptación de PaPer-DJ / LaNaveRETRO en la rama 2.0
+  Integración por juego en el menú, opciones en español e inglés, nuevo
+  panel, controles, cruceta digital, miniaturas, zoom y gestión desde la
+  ficha. Los módulos de bajo nivel conservan la atribución de SC64SS.
+  Consulta el manual, páginas 67 a 96. Los documentos sc64ss-* del código
+  describen la base y pueden diferir de los controles de esta edición.
+
+Conversor de carátulas   /   LaNaveRETRO
+------------------------------------------------------------------------
+LNR-Caratulas.html contiene el código de interfaz, el cuantificador, los
+escritores de PNG, .lnra y ZIP, y la selección por lotes. Se ejecuta en el
+navegador sin bibliotecas externas. Código bajo GNU AGPL v3.
+
+El conversor está en Tools/LNR-Cover-Converter. La revisión de los
+rótulos y de la documentación del paquete es del 30 de diciembre de 2026.
+
+Software del menú y código LNR del conversor bajo GNU AGPL v3, sin garantía.
+Lee LICENSE-AGPL-3.0.txt y NOTICE.txt. Se conserva el aviso original íntegro.
+Sus rutas históricas se refieren a anteriores paquetes o al árbol de código.
+Busca las licencias tipográficas en Fonts, las de sonido en Converter, las
+del menú y el SDK en Software y la procedencia gráfica en Artwork.
+
+CÓDIGO FUENTE CORRESPONDIENTE / COMPLETE CORRESPONDING SOURCE
+Descarga el código completo y los recursos de compilación de la beta.26.
+El archivo incluye los submódulos, la corrección de RSPQ y las instrucciones
+en BUILD-SOURCE.txt. Comprueba la descarga con el SHA256SUMS.txt de GitHub.
+
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/N64ever-LNR-v2.0.0-beta.26-source.tar.gz
+
+Código base de v1.5.2
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/tree/2d464091b77fccd61bb0fdb3f13585f6f16c3ac0
+
+Recursos y mediciones de la base estable
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/ARTWORK.md
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/BUILD-VERSIONS.md
+
+Fuentes del conversor incluidas en el propio paquete
+Tools/LNR-Music-Converter/Fuentes-LNR-Music.zip
+
+
+02   MOTOR, DECODIFICADORES Y AUDIO
+--------------------------------------------------------------------------
+
+  Software/libdragon.txt     libdragon, The Unlicense. SDK y herramientas.
+  La rama 2.0 incluye la corrección de la cola RSP de la PR 952 de libdragon.
+  https://github.com/DragonMinded/libdragon/tree/5cb976aab11eb30622c33b112c120a1107eedb5e
+
+  Software/FatFs.txt         ChaN. Sistema de archivos en el SDK.
+  Software/Opus-CELT.txt     Autores de Opus, CELT y KISS FFT. Avisos del SDK.
+  Software/libspng.txt       Randy y colaboradores. PNG, BSD 2-Clause.
+  https://github.com/randy408/libspng
+  Software/miniz.txt         Rich Geldreich y colaboradores. Compresión, MIT.
+  https://github.com/richgel999/miniz
+  Software/minimp3.txt       lieff y colaboradores. MP3, CC0 1.0.
+  https://github.com/lieff/minimp3
+
+  Converter/dr_mp3.txt        Lectura de MP3.
+  Converter/dr_wav.txt        Lectura de WAV.
+  Converter/libsamplerate.txt Conversión de frecuencia de muestreo.
+  Converter/VADPCM.txt        Compresión de audio.
+  El conversor también utiliza las herramientas de libdragon identificadas
+  arriba. Se mantiene una sola copia de su licencia.
+
+  Audio/Procedencia.txt      Composiciones, sonidos y créditos heredados.
+  Software/dr_flac.txt       David Reid. FLAC. Dominio público o MIT-0.
+  GameData/Perfiles-N64.txt  ConsoleMods y colaboradores. Perfiles de vídeo.
+  GameData/Jugadores.txt     Referencias de compatibilidad por edición.
+
+
+03   LETRAS E ILUSTRACIONES
+--------------------------------------------------------------------------
+
+  Fonts/Firple-LICENSE.txt      Firple Bold de negset. Classic y Classic-JP.
+  https://github.com/negset/Firple
+
+  Fonts/Atkinson-LICENSE.txt    Atkinson Hyperlegible de Braille Institute
+  of America. La opción Atkinson utiliza la adaptación LNR Access Bold,
+  con 59 caracteres adicionales de Firple. Los títulos de las guías usan
+  Atkinson Hyperlegible.
+  https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible
+
+  Fonts/IBMPlex-OFL.txt         IBM Plex Sans para el texto de los manuales.
+  Fonts/DMMono-OFL.txt          DM Mono para etiquetas e índices.
+  Las licencias SIL Open Font License 1.1 figuran en estos cuatro archivos.
+
+  Artwork/Procedencia.txt       Arte, capturas, marcas y limitaciones.
+  Artwork/ART_SOURCE_NOTICE.txt Aviso original del proveedor de imágenes.
+
+Los créditos identifican el trabajo de cada autor. Los materiales de
+terceros conservan sus propios términos. Para comunicar una incidencia,
+indica el recurso y su origen en el repositorio del proyecto.
+
+
+04   EMULADORES Y DOCUMENTACIÓN EXTERNA
+--------------------------------------------------------------------------
+
+Los siguientes proyectos se citan para facilitar la configuración.
+Cada uno se obtiene por separado y conserva su propia licencia.
+
+  NES · Neon64, visor / hcs64
+  https://github.com/hcs64/neon64v2/releases
+
+  Super Nintendo · sodium64, Hydr8gon
+  https://github.com/Hydr8gon/sodium64/releases
+
+  Game Boy y Game Boy Color · gb64, lambertjamesd
+  https://github.com/lambertjamesd/gb64
+  https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html
+
+  Master System y Game Gear · smsPlus64, fhoedemakers
+  https://github.com/fhoedemakers/smsplus64/releases
+
+  Fairchild Channel F · Press-F-Ultra, celerizer
+  https://github.com/celerizer/Press-F-Ultra/releases
+
+  64DD · Guía de 64DD.org para SummerCart64
+  https://64dd.org/tutorial_sc64.html
+
+  Soporte de emuladores en la base v1.5.2
+  https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/docs/18_emulators.md
+
+English
+The software is distributed under GNU AGPL v3 without warranty. The link
+above provides complete build sources for this pre-release. Follow the
+instructions in BUILD-SOURCE.txt. Original notices and their historical
+references are preserved.
+No external emulators, system images or game ROMs are included. Third-party
+artwork rights are separate. See Artwork/Procedencia.txt for provenance.
+
+Referencias de los diagramas de mandos, páginas 71 a 74
+Dibujos esquemáticos propios. Nintendo y 8BitDo conservan sus marcas.
+https://www.nintendo.com/eu/media/downloads/games_8/emanuals/nintendo_8/Manual_Nintendo64_MarioKart64_EN.pdf#page=3
+https://www.nintendo.com/en-gb/Hardware/Nintendo-History/Nintendo-64/Nintendo-64-625959.html
+https://download.8bitdo.com/Manual/Controller/64-Controller/64-24G-Wireless-Controller-EN.pdf
+https://support.8bitdo.com/faq/64-Wireless-Controller.html

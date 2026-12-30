@@ -18,7 +18,7 @@ static int grid_tab,cart_type=CART_SC;
 static bool expanded=true,show_inspect;
 static bookkeeping_item_t grid_items[]={{"demo.z64"}};
 static int sel_fav,inspect_fav_i_cached,fav_indices[]={0},fav_count=1;
-static struct {resume_request_t slots[1];unsigned count,row,total,queued;bool error,open,activate,incomplete,scanning;} card,*cards=&card;
+static struct {resume_request_t slots[1];unsigned count,row,total,queued;bool error,open,activate,incomplete,scanning,preview,zooming,confirm,armed;} card,*cards=&card;
 #define file_exists(p) ((p)!=NULL)
 #define path_get(p) (p)
 #define path_clone(p) (p)
@@ -29,8 +29,15 @@ static struct {resume_request_t slots[1];unsigned count,row,total,queued;bool er
 #define launch_origin_mode(m) MENU_MODE_GAMES_GRID
 #define menu_show_error(m,e) ((m)->next_mode=-1)
 #define is_memory_expanded() expanded
+#define JOYPAD_PORT_FOREACH(port) for(int port=0;port<1;port++)
+typedef struct {bool c_left,a,b,z,start;} joypad_buttons_t;
+#define joypad_get_buttons(port) ((joypad_buttons_t){0})
+static void card_clear(void){assert(0);}
+static bool card_delete_selected(void){assert(0);return false;}
+static void badge_selected(bookkeeping_item_t *it){(void)it;assert(0);}
 static bool card_read(unsigned n,resume_request_t *r,bool preview){return n==r->slot&&!preview;}
 static void card_preview(void){assert(0);}
+#define grid_game_exists(m,p) file_exists(p)
 #include "launch.inc"
 static void from_picker(menu_t *menu){
 #include "picker.inc"
@@ -48,6 +55,12 @@ static void check(unsigned tab,unsigned n,bool start,unsigned len,bool mismatch)
     card.open=true;card.count=card.total=1;
     card.slots[0]=(resume_request_t){1,2,0x261223,0x180000,25,len,n,0};
     from_picker(menu);
+    if(start){
+        assert(card.confirm && !card.armed && show_inspect && !m.load_pending.resume.slot);
+        m.actions.settings=false;m.actions.back=true;from_picker(menu);
+        assert(!card.confirm && !m.load_pending.resume.slot && show_inspect);
+        m.actions.back=false;m.actions.enter=true;from_picker(menu);
+    }
     assert(!show_inspect && m.next_mode==MENU_MODE_LOAD_ROM && m.load_pending.resume.slot==n);
     assert(m.load.load_favorite_id==(tab?-1:0) && (!tab||m.load.library_rom_path==grid_items[0].primary_path));
     m.load.rom_path=grid_items[0].primary_path;
@@ -83,5 +96,5 @@ int main(void){
         expanded=false; check(tab,4,s,0x800000,false); expanded=true;
         cart_type=0;check(tab,4,s,0x800000,false); cart_type=CART_SC;
     }
-    puts("ROM handoff OK: picker -> favorite/library -> loader -> session cfg. A + START, slots 1/4/256, 4 MB, incompatible cart, wrong ROM, replay and normal boots.");
+    puts("ROM handoff OK: picker -> favorite/library -> loader -> session cfg. A to load, START/B cancel, slots 1/4/256, 4 MB, incompatible cart, wrong ROM, replay and normal boots.");
 }

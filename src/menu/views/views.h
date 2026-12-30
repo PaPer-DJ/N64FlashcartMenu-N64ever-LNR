@@ -45,8 +45,13 @@ bool view_library_editor_active(void);
 void view_library_editor_input(menu_t *menu);
 void view_library_editor_draw(menu_t *menu,surface_t *display);
 
+/* Error text survives the loader teardown. Offer maintenance only for
+   confirmed absence, not for unreadable media or invalid ROM headers. */
+#define GAME_ABSENT_HINT UI("Game not found on SD.\nTry refreshing the gallery.\nSettings > System and credits\n> Maintenance > Refresh games\n\nB: Back", \
+                            "Juego no encontrado en la SD.\nPrueba a refrescar la galería.\nAjustes > Sistema y créditos\n> Mantenimiento > Refrescar juegos\n\nB: Volver")
+
 #define BROWSER_COPY_CHUNK 32768
-/** Borrow only for a synchronous browser copy step on the menu thread. */
+/** Borrow only for a synchronous transfer on the menu thread. At least 16-byte aligned. */
 void *view_grid_idle_scratch(void);
 
 /**
@@ -408,6 +413,13 @@ void view_games_grid_display(menu_t *menu, surface_t *display);
  *        (restore). The caller MUST call end on exit. Used by the credits popup.
  */
 bool view_grid_input_active(void);
+/* Shared L/R walk. History already uses logical ID -1. */
+enum { TAB_WAIT=-2, TAB_KEEP=-3 };
+void view_tab_begin(int origin);
+bool view_tab_pending(void);
+int view_tab_tick(menu_t *m,surface_t *display);
+void view_grid_from_tab(int id);
+void view_browser_release_art(void);
 bool view_grid_paging(void);
 bool view_browser_paging(void);
 void view_grid_screensaver_begin(menu_t *menu);

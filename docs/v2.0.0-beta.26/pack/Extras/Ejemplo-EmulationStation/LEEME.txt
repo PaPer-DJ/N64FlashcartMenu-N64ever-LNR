@@ -1,0 +1,30 @@
+﻿N64ever-LNR · 2.0   /   Ejemplo de imágenes y metadatos
+
+1. Copia roms/nes a una carpeta de prueba vacía en la microSD.
+   Conserva tu gamelist.xml original en su sitio.
+2. Añade tu propia ROM de NES con el nombre Demo.nes. Usa una copia.
+3. En Archivos, selecciona Demo.nes. Pulsa Z y ve a Carátulas de emuladores.
+   Prueba Portada, Mix2, Wheel y No. Al pulsar A desde Archivos verás la
+   ficha con un solo dibujo o con los datos del juego si eliges No.
+4. Para probar la búsqueda directa, copia roms/nes/media/box2dfront/Demo.png
+   a roms/nes/media/Demo.png y conserva el original. Vuelve a entrar
+   y elige Media. Portada y Mix2 usarán sus propias subcarpetas.
+5. Puedes llamar boxes a box2dfront y wheels a wheel. Para ensayar
+   Libretro usa Named_Boxarts junto a las ROM o dentro de media.
+6. Pulsa B para volver. El emulador y los juegos los aporta cada usuario.
+
+7. Solo en la copia de prueba, cambia ./Demo.nes por ./Demo.zip dentro
+   de path en gamelist.xml. Mantén la ROM como Demo.nes. Vuelve a abrir
+   la carpeta y pulsa A. La ficha debe conservar el título y el texto.
+   Puedes repetirlo con ./Demo.7z. Deja tu colección habitual intacta.
+
+English
+
+Copy roms/nes to an empty test folder. Add a copy of your own NES ROM as
+Demo.nes. In Files, press Z on the ROM and switch Emulator artwork between
+Front, Mix2, Wheel and Off. Press A in Files to see each result. Copy the
+Demo.png from media/box2dfront to media/ to test direct matches.
+Keep your existing gamelist.xml safe. Games and emulators are not bundled.
+
+To test archive names, change only the sample XML path to ./Demo.zip
+or ./Demo.7z. Keep the actual file named Demo.nes. Reopen the folder.

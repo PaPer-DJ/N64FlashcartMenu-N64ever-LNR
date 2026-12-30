@@ -210,12 +210,10 @@ static void status(menu_t *m) {
         status_text(r-29,y,29,exp?STL_RED:STL_GRAY,exp?"8M":"4M");
     }
 }
-static void tab(const folder_tabs_t *folders,int i,int current,int x,int y,int w,int h) {
-    bool active=i==current;
+static const char *tab_title(const folder_tabs_t *folders,int i,char safe[48],int *glyph) {
     int n=library_count();
     const char *label;
     int g=-1;
-    char safe[48];
     if(!i) { label=UI("Favorites","Favoritos"); g=GL_STAR; }
     else if(i==HISTORY_TAB_ID) { label=UI("History","Historial"); g=GL_CLOCK; }
     else if(!n && i==1) label=UI("+ Library","+ Biblioteca");
@@ -223,14 +221,34 @@ static void tab(const folder_tabs_t *folders,int i,int current,int x,int y,int w
         int slot=folder_tab_slot(folders,n,i);
         g=GL_FOLDER;
         if(slot) {
-            hub_literal(safe,sizeof(safe),folder_title(folders,slot-1));
+            hub_literal(safe,48,folder_title(folders,slot-1));
             label=safe;
         } else label=UI("Files","Archivos");
     }
     else {
-        hub_literal(safe,sizeof(safe),library_title(library_get(i-1)));
+        hub_literal(safe,48,library_title(library_get(i-1)));
         label=safe;
     }
+    *glyph=g;
+    return label;
+}
+/* The pending tab is purely visual. Do not query directory contents or art. */
+void shelf_tab_hint(menu_t *m,int id,int ms) {
+    char text[48];int glyph;
+    const char *name=tab_title(&m->settings.folders,id,text,&glyph);
+    shelf_header(m,id);
+    box(118,201,404,76,shelf->edge);
+    box(119,202,402,74,shelf->panel);
+    shelf_icon(glyph<0?GL_GAME:glyph,138,223,shelf->accent);
+    shelf_label(164,232,344,ALIGN_CENTER,STL_DEFAULT,name);
+    box(139,259,362,3,shelf->edge);
+    int progress=362*ms/500;
+    if(progress)box(139,259,progress,3,shelf->accent);
+}
+static void tab(const folder_tabs_t *folders,int i,int current,int x,int y,int w,int h) {
+    bool active=i==current;
+    int g;char safe[48];
+    const char *label=tab_title(folders,i,safe,&g);
     color_t fill=active?shelf->active:shelf->tab;
     if(theme==THEME_RETROWAVE) {
         for(int j=0;j<h;j+=4) box(x+6-j/4,y+j,w-6,h-j>=4?4:h-j,fill);

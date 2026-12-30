@@ -67,6 +67,10 @@ void bookkeeping_load(bookkeeping_t *history);
 
 /** True when reading failed and writes are blocked to protect favorites.ini. */
 bool bookkeeping_favorites_unavailable(void);
+bool bookkeeping_lists_available(void);
+/** One bit per slot. Only call after user approval and rechecking the paths.
+ * Each list is committed separately. A failed write leaves its RAM copy intact. */
+bool bookkeeping_prune(bookkeeping_t *book, bool history, const unsigned char *skip);
 
 /**
  * @brief Save both favorites and history files.

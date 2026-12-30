@@ -12,8 +12,12 @@
 #include "sharpness.h"
 #include <stdint.h>
 
-/* Persisted as menu.emu_art. Keep the existing 0..2 mappings. */
-enum { EMU_ART_OFF=0, EMU_ART_FRONT=1, EMU_ART_MIX=2, EMU_ART_WHEEL=3, EMU_ART_COUNT };
+/* One shared PNG spool, in MiB. Never trust an arbitrary INI size. */
+static inline unsigned lnr_shot_mib(unsigned v) {
+    return v>=4 && v<=64 && !(v&(v-1)) ? v : 8;
+}
+
+#include "es_sources.h"
 
 /* Keep the beta 1-3 INI values. The UI order is independent of these IDs. */
 typedef enum { BGM_ORBIT=0, BGM_ORDER=1, BGM_SHUFFLE=2, BGM_SINGLE=3, BGM_NEON=4 } bgm_source_t;
@@ -177,6 +181,7 @@ typedef struct {
 
     /** @brief Show file size in the Files browser */
     bool show_file_size;
+    uint8_t shot_mib;
     uint8_t game_sharpness; /* 0 is original. No filtering while in the menu. */
     uint8_t emu_art; /* EMU_ART_* */
     uint32_t video_presets[3]; /* packed mode, safe area and position */

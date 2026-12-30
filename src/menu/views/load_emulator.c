@@ -8,7 +8,7 @@
 #include "../es_media.h"
 #include "../ui_components/shelf.h"
 static const es_view_t *media;
-static int desc_y;
+static int desc_y,desc_part,desc_parts;
 
 
 
@@ -54,29 +54,47 @@ static void process (menu_t *menu) {
     }
 }
 
-static void art_draw(const surface_t *src,int x,int y,int w,int h) {
-    if(!src || !src->buffer) return;
-    cover_fit_t fit=cover_fit(src->width,src->height,w,h);
-    rdpq_mode_push();
-    rdpq_set_mode_standard();
-    rdpq_mode_filter(FILTER_BILINEAR);
-    rdpq_mode_alphacompare(1);
-    rdpq_tex_blit(src,x+fit.x,y+fit.y,&(rdpq_blitparms_t){.scale_x=fit.scale,.scale_y=fit.scale});
-    rdpq_mode_pop();
-}
 static void synopsis(menu_t *m,const char *desc,int x,int y,int w,int h) {
     enum { OFFSET=ES_ART_BYTES };
     _Static_assert(OFFSET+sizeof(rdpq_paragraph_t)+901*sizeof(rdpq_paragraph_char_t)<=sizeof(cover_work_t),"description lane");
     rdpq_paragraph_t *p=(void*)((uint8_t*)view_grid_preview_work()+OFFSET);
-    p->flags=0; p->capacity=900;
-    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){.width=w,.height=2000,.wrap=WRAP_WORD},FNT_DEFAULT,p);
-    rdpq_paragraph_builder_span(desc,strlen(desc));
-    p=rdpq_paragraph_builder_end();
-    int limit=p->bbox.y1-p->bbox.y0-h;
-    if(m->actions.go_down) desc_y+=20;
-    if(m->actions.go_up) desc_y-=20;
-    if(desc_y>limit) desc_y=limit;
-    if(desc_y<0) desc_y=0;
+    /* Keep signed 12-bit Y coordinates and the original paragraph budget.
+     * Split long UTF-8 descriptions on word boundaries, without dropping text. */
+    int len=strlen(desc),cut[8]={0};
+    desc_parts=0;
+    for(int pos=0;pos<len && desc_parts<7;) {
+        int end=pos+800;
+        if(end>=len)end=len;
+        else {
+            while(end>pos+640 && desc[end]!=' ')end--;
+            if(end==pos+640) {
+                end=pos+800;
+                while(end>pos && (desc[end]&0xc0)==0x80)end--;
+            } else end++;
+        }
+        cut[++desc_parts]=pos=end;
+    }
+    if(!desc_parts)return;
+    if(desc_part>=desc_parts)desc_part=desc_y=0;
+    int dy=m->actions.go_down?20:m->actions.go_up?-20:0,limit;
+    for(;;) {
+        p->flags=0; p->capacity=900;
+        rdpq_paragraph_builder_begin(&(rdpq_textparms_t){.width=w,.height=2000,.wrap=WRAP_WORD},FNT_DEFAULT,p);
+        rdpq_paragraph_builder_span(desc+cut[desc_part],cut[desc_part+1]-cut[desc_part]);
+        p=rdpq_paragraph_builder_end();
+        limit=p->bbox.y1-p->bbox.y0-h;
+        if(limit<0)limit=0;
+        if(dy>0 && desc_y>=limit && desc_part+1<desc_parts) {
+            desc_part++; desc_y=dy=0;continue;
+        }
+        if(dy<0 && !desc_y && desc_part) {
+            desc_part--;desc_y=2000;dy=0;continue;
+        }
+        desc_y+=dy;
+        if(desc_y>limit)desc_y=limit;
+        if(desc_y<0)desc_y=0;
+        break;
+    }
     if(!p->nchars) return;
     int count=0;
     for(int i=0;i<p->nchars;i++) {
@@ -107,7 +125,7 @@ static void emu_card(menu_t *menu) {
     snprintf(line,sizeof(line),UI("Launch emulator  /  %s","Iniciar emulador  /  %s"),format_emulator_name(emu_type,file));
     shelf_label(l+40,t+20,r-l-52,ALIGN_LEFT,STL_YELLOW,line);
     int ah=b-t-96;
-    if(v && v->art.buffer) art_draw(&v->art,l+10,t+49,254,ah);
+    if(v && v->art.buffer) es_art_draw(&v->art,l+10,t+49,254,ah);
     else {
         shelf_icon(GL_HANDHELD,l+129,t+ah/2+21,shelf->accent);
         shelf_label(l+8,t+ah/2+58,258,ALIGN_CENTER,STL_GRAY,
@@ -130,8 +148,13 @@ static void emu_card(menu_t *menu) {
     ui_components_box_draw(l+12,b-39,r-12,b-38,shelf->edge);
     shelf_icon(GL_DOC,l+14,b-27,shelf->accent);
     shelf_label(l+40,b-19,r-l-54,ALIGN_LEFT,STL_BLUE,name);
+    const char *hint=UI("C: Text","C: Texto");
+    if(desc_parts>1) {
+        snprintf(line,sizeof line,"%s %d/%d",hint,desc_part+1,desc_parts);
+        hint=line;
+    }
     ui_components_actions_bar_buttons_draw(UI("A: Run","A: Iniciar"),UI("B: Back","B: Volver"),UI("S: Run","S: Iniciar"),
-        v && v->description && *v->description?UI("C: Text","C: Texto"):NULL,NULL);
+        v && v->description && *v->description?hint:NULL,NULL);
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -213,7 +236,7 @@ void view_load_emulator_init (menu_t *menu) {
 
     path_free(path);
     media=NULL;
-    desc_y=0;
+    desc_part=desc_parts=desc_y=0;
     if(menu->next_mode==MENU_MODE_LOAD_EMULATOR)
         es_begin(path_get(menu->browser.directory),menu->browser.entry->name,menu->settings.emu_art,true,view_grid_preview_work());
 }
@@ -223,10 +246,11 @@ void view_load_emulator_display (menu_t *menu, surface_t *display) {
 
     if(!menu->load_pending.emulator_file && menu->next_mode==MENU_MODE_LOAD_EMULATOR) media=es_step();
     draw(menu, display);
-    if(menu->load_pending.emulator_file || menu->next_mode!=MENU_MODE_LOAD_EMULATOR) { es_cancel(); media=NULL; }
+    if(menu->load_pending.emulator_file || menu->next_mode!=MENU_MODE_LOAD_EMULATOR) { es_cancel(); es_catalog_pause(); media=NULL; if(es_options&ES_PENDING)es_reset_sources(-1); }
 
     if (menu->load_pending.emulator_file) {
         menu->load_pending.emulator_file = false;
+        view_browser_release_art();
         load(menu);
     }
 }

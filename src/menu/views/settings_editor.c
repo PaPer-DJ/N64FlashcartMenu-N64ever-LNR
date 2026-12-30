@@ -23,7 +23,7 @@ typedef enum {
     K_CAPTIONS, K_REGION, K_DEFAULTS, K_MUSIC, K_ORDER, K_SONG, K_VOLUME, K_SFX,
     K_RUMBLE, K_SPLASH, K_CUSTOM_SPLASH, K_SAVER, K_TIMEOUT, K_ONLY, K_SIZE, K_HIDDEN,
     K_CUSTOM, K_USE_FOLDER, K_FOLDER, K_SAVE, K_CHEAT, K_FAST, K_DIRECT,
-    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR, K_SHARP, K_GAME_SHARP, K_HISTORY_TAB
+    K_EMU, K_AUDIO_STATS, K_EXT, K_TAGS, K_THEME, K_HARDWARE, K_AUDIO_ICON, K_INDICATOR, K_SHARP, K_GAME_SHARP, K_HISTORY_TAB, K_SHOT_MB
 } key_t_lnr;
 typedef struct {
     const char *name, *value, *help;
@@ -112,7 +112,19 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
     const char *time=a->scratch[0];
     int sec=s->screensaver_timeout_sec;
     snprintf(a->scratch[0],64,sec<60 ? "%d s" : "%d min",sec<60 ? sec : sec/60);
-    const char *const modes[EMU_ART_COUNT]={UI("Off","No"),UI("Front","Portada"),"Mix2","Wheel"};
+    const char *const modes[EMU_ART_COUNT]={
+        UI("Off","No"),UI("Front","Portada"),"Mix2","Wheel",UI("Images","Imágenes"),
+        "Mix1",UI("3D box","Caja 3D"),UI("Screenshot","Captura"),UI("Marquee","Marquesina"),"Media"
+    };
+    bool in_folder=h->from_sd && (h->emulator || (es_options&(ES_PENDING|ES_IMAGES|ES_VIDEO)));
+    const char *value=in_folder ?
+        ((es_options&ES_PENDING)?UI("Searching","Buscando"):
+         !(es_options&ES_IMAGES)?UI("No images","Sin imágenes"):modes[es_choice(s->emu_art)]) : on_off(s->emu_art!=0);
+    const char *help=!in_folder?UI("Choose a type with Z on a ROM.","Elige el tipo con Z sobre una ROM."):
+        es_options&ES_VIDEO?UI("Video folder found. Images only.","Carpeta de vídeo detectada. Solo imágenes."):
+        es_options&ES_IMAGES?UI("Image types in this folder.","Tipos de imagen de esta carpeta."):
+        es_options&ES_PENDING?UI("Checking image folders.","Comprobando carpetas de imágenes."):
+        UI("Check media/ or Named_* folders.","Revisa las carpetas media o Named_*.");
     bool local=h->page==H_LOCAL;
     a->section=set;
 #define ADD(n,v,d,c,p,k,i) do { if (a->count<COUNT(a->items)) a->items[a->count++]=(row_t){n,v,d,c,p,k,i}; } while (0)
@@ -126,7 +138,7 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         /* fall through */
     case H_GAME:
         if(h->page==H_GAME && h->emulator)
-            OPT(K_EMU,UI("Emulator artwork","Carátulas de emuladores"),modes[s->emu_art],UI("One image in the preview and launch screen.","Una imagen en la vista previa y en la ficha."));
+            OPT(K_EMU,UI("Emulator artwork","Carátulas de emuladores"),value,help);
         if (ctx) for (int j=0;j<ctx->count;j++) {
             const hub_action_t *q=&ctx->entries[j];
             ADD(q->label,NULL,q->hint,q->command,0,0,q->more ? 10 : 0);
@@ -328,9 +340,9 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         break;
     case H_FILES: {
         a->title=files;
-        OPT(K_EMU,UI("Emulator artwork","Carátulas de emuladores"),modes[s->emu_art],UI("One image in the preview and launch screen.","Una imagen en la vista previa y en la ficha."));
+        OPT(K_EMU,UI("Emulator artwork","Carátulas de emuladores"),value,help);
         OPT(K_SIZE,UI("File sizes","Mostrar tamaños"),on_off(s->show_file_size),UI("Display file sizes in Files.","Muestra el tamaño de cada archivo."));
-        OPT(K_HIDDEN,UI("Show hidden items","Mostrar ocultos"),on_off(s->show_protected_entries),UI("Includes names starting with a dot.","Incluye nombres que empiezan por punto."));
+        OPT(K_HIDDEN,UI("Show hidden items","Mostrar ocultos"),on_off(s->show_protected_entries),UI("Includes dot names and media folders.","Incluye nombres con punto inicial y carpetas media."));
         OPT(K_CUSTOM,UI("Use custom files","Usar archivos propios"),on_off(s->use_custom_files),UI("Use custom artwork and data on SD.","Busca tus imágenes y datos en la SD."));
         OPT(K_USE_FOLDER,UI("Use saves folder","Carpeta de partidas"),on_off(s->use_saves_folder),UI("Group saves in a separate folder.","Agrupa las partidas en una carpeta."));
         if (s->use_saves_folder) OPT(K_FOLDER,UI("Show saves folder","Ver carpeta de partidas"),on_off(s->show_saves_folder),UI("Show that folder in the browser.","Muestra esa carpeta en el explorador."));
@@ -359,7 +371,14 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
             ADD(SX_LABEL,NULL,target?SX_HINT:UI("Select an N64 game first.","Selecciona primero un juego de N64."),
                 target?HC_SESSION:HC_NONE,0,0,15);
         }
-        GO(H_MAINT,maint,NULL,UI("Clear lists or restore defaults.","Borrar listas o restablecer los ajustes."),5);
+        {
+            unsigned mb=lnr_shot_mib(s->shot_mib);
+            ADD(UI("PNG buffer","Reserva para capturas PNG"),
+                mb==4?"4 MB":mb==16?"16 MB":mb==32?"32 MB":mb==64?"64 MB":"8 MB",
+                UI("Shared on SD. Applied at the next launch with PNG enabled.",
+                   "Común en la SD. Se ajusta al iniciar un juego con PNG."),0,0,K_SHOT_MB,4);
+        }
+        GO(H_MAINT,maint,NULL,UI("Refresh games, back up or reset.","Refresca juegos, haz copias o restablece ajustes."),5);
         break;
     case H_HW:
         a->section=UI("System","Sistema"); a->title=hardware;
@@ -374,6 +393,8 @@ static void rows_build(rows_t *a, hub_t *h, menu_t *m, const hub_context_t *ctx)
         break;
     case H_MAINT:
         a->section=UI("System","Sistema"); a->title=maint;
+        CMD(HC_REFRESH,UI("Refresh games","Refrescar juegos"),
+            UI("Rescan libraries, favorites and history.","Revisa bibliotecas, favoritos e historial."),18);
         GO(H_BACKUP,UI("Settings and collection backup","Copia de ajustes y colección"),NULL,UI("Excludes ROMs and saved games.","Excluye ROMs, partidas y savestates."),5);
         CMD(HC_CLEAR,UI("Clear favorites","Borrar favoritos"),UI("The ROMs and saves will stay on SD.","Conservarás los juegos y las partidas."),11);
         CMD(HC_HISTORY_CLEAR,UI("Clear history","Borrar historial"),UI("Clear the list of recently played games.","Vacía la lista de juegos recientes."),11);
@@ -594,7 +615,14 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
         s->screensaver_timeout_sec=delays[(i+COUNT(delays)+d)%COUNT(delays)]; break;
     }
     case K_CUSTOM: s->use_custom_files=!s->use_custom_files; result=HC_LAYOUT; break;
-    case K_EMU: s->emu_art=(s->emu_art+EMU_ART_COUNT+d)%EMU_ART_COUNT; break;
+    case K_EMU:
+        if(h->from_sd && (h->emulator || (es_options&(ES_PENDING|ES_IMAGES|ES_VIDEO)))) {
+            if((es_options&ES_PENDING) || !(es_options&ES_IMAGES))return HC_NONE;
+            unsigned i=es_choice(s->emu_art);
+            do { i=(i+EMU_ART_COUNT+d)%EMU_ART_COUNT; } while(i && !(es_options&(1u<<i)));
+            s->emu_art=i;
+        } else s->emu_art=s->emu_art?EMU_ART_OFF:EMU_ART_FRONT;
+        break;
     case K_SIZE: s->show_file_size=!s->show_file_size; break;
     case K_HIDDEN:
         s->show_protected_entries=!s->show_protected_entries;
@@ -608,6 +636,11 @@ static hub_cmd_t adjust(hub_t *h,menu_t *m,int k,int d,path_t *target) {
     case K_EXT: s->show_browser_file_extensions=!s->show_browser_file_extensions; break;
     case K_TAGS: s->show_browser_rom_tags=!s->show_browser_rom_tags; break;
 #endif
+    case K_SHOT_MB: {
+        unsigned mb=lnr_shot_mib(s->shot_mib);
+        s->shot_mib=d<0?(mb==4?64:mb/2):(mb==64?4:mb*2);
+        break;
+    }
     case K_FAST:
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         s->loading_progress_bar_enabled=!s->loading_progress_bar_enabled;
@@ -981,7 +1014,8 @@ static void icon(int k,int x,int y) {
         {79,72,78,72,74,112,32},{0},{28,127,0,34,42,42,62},
         {99,65,8,28,8,65,99},{28,54,93,119,63,48,28},
         {28,34,34,34,29,6,3},{127,65,99,73,71,65,127},
-        {92,98,113,1,65,34,28},{8,42,73,73,65,34,28}
+        {92,98,113,1,65,34,28},{8,42,73,73,65,34,28},
+        {29,35,71,0,113,98,92} /* paired refresh arrows */
     };
     if(k<=0 || k>=COUNT(marks)) return;
     color_t colors[]={C(0,0,0),C(110,213,255),C(79,237,157),C(255,148,132),C(197,156,255),GOLD,C(173,197,245)};
@@ -1265,6 +1299,13 @@ void view_settings_init(menu_t *menu) {
 void view_settings_display(menu_t *menu,surface_t *display) {
     hub_cmd_t command=hub_input(&standalone,menu,NULL,NULL);
     if(command==HC_LAYOUT || command==HC_CLEAR) view_grid_invalidate_settings();
+    if(command==HC_REFRESH) {
+        hub_leave(&standalone,menu);
+        view_grid_from_browser(command);
+        menu->next_mode=MENU_MODE_GAMES_GRID;
+        menu->load.load_return_mode=0;
+        return;
+    }
     if(command==HC_CLOSE || standalone.page<H_SETTINGS) {
         hub_leave(&standalone,menu);
         menu->next_mode=menu->load.load_return_mode ? menu->load.load_return_mode : MENU_MODE_BROWSER;

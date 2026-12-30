@@ -1,0 +1,52 @@
+﻿N64ever-LNR   |   ARTE, MARCAS Y CAPTURAS   |   v2.0.0-beta.26
+==========================================================================
+
+Las imágenes integradas proceden de N64Ever-v2 de jsteez47, versión 2.0.
+Revisión de referencia
+https://github.com/jsteez47/N64Ever-v2/tree/9d3e9d9ddec2ed9e405bcfae30a679f1bb821609
+
+Del catálogo de 3.160 PNG, la edición FULL conserva 2.759 imágenes.
+Se excluyeron las 401 contraportadas. La selección contiene 765 portadas,
+722 cajas en 3D, 428 cartuchos de frente, 429 cartuchos en 3D y 415 logos.
+
+Galería y manuales
+Las 40 imágenes numeradas de Docs/Screenshots proceden de los ejemplos
+de beta.18 generados en ordenador. El IGR utiliza una escena sintética y
+las fichas usan juegos y accesorios de ejemplo. Las vistas de la galería
+sin prefijo incluyen el conversor de la beta.26 y Archivos de la beta.20.
+La lista, el teclado y el lateral de Archivos de la beta.20 se reproducen
+en PC con las rutinas del menú y datos de prueba. El fondo y el borde
+del teclado se simplifican. Las dos carátulas de Extras/Prueba-LNRA
+provienen del ejemplo de paisaje de Extras/Ejemplo-EmulationStation.
+Se generaron con el conversor del paquete en CI8 y RGBA16. El visor identifica la versión de cada vista.
+Los rótulos del panel pueden variar entre revisiones. El manual incorpora
+una fotografía de las pruebas de LaNaveRETRO en CRT del 16 de diciembre
+de 2026 y comparativas de las betas .7 y .12. La vista del conversor se
+generó en navegador con imágenes de prueba. Los archivos de referencia de
+las primeras versiones se documentan a continuación.
+
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/screenshots/recorrido/archivos-original.png
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/screenshots/1.png
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/screenshots/2.png
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/screenshots/3.png
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/docs/images/main-context-menu.png
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/docs/images/rom-info-NZSE.png
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/screenshots/v1.1.0/ajustes.webp
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/screenshots/v1.3.0/tema.png
+
+Aviso sobre la redistribución
+El proyecto documenta la procedencia de los recursos. La licencia de su
+software no concede por sí misma permiso para redistribuir arte, marcas o
+logotipos de terceros. Como se indica en ARTWORK.md, no se han acreditado
+por separado los permisos de cada imagen. Se mantienen los derechos de
+sus titulares. La mención de una marca no implica patrocinio ni aval.
+
+Se conserva el aviso original del proveedor en ART_SOURCE_NOTICE.txt.
+Para identificar una imagen o notificar un problema, véanse estas páginas.
+
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/ARTWORK.md
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/issues
+
+Third-party images, trademarks and logos remain with their respective
+owners. Separate permissions for artwork have not been independently
+established. No endorsement is implied. See the references above.

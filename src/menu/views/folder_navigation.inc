@@ -66,18 +66,13 @@ static void ensure_folder_visible(menu_t *m) {
        folder_tab_index(&m->settings.folders,0,m->browser.folder_slot)<0)
         change_file_tab(m,0);
 }
-static void browse_adjacent_tab(menu_t *m,int dir) {
+static void browse_to_tab(menu_t *m,int dest) {
     int libs=library_count();
-    folder_tabs_t *t=&m->settings.folders;
-    int current=folder_tab_index(t,libs,m->browser.folder_slot);
-    int dest=tab_destination(current,dir,libs,t);
     if(dest>=folder_first(libs)) {
-        change_file_tab(m,folder_tab_slot(t,libs,dest));
-        sound_play_effect(SFX_CURSOR);
+        change_file_tab(m,folder_tab_slot(&m->settings.folders,libs,dest));
     } else {
-        view_grid_from_browser(dest?HC_ADD_TAB:HC_FAVORITES);
+        view_grid_from_tab(dest);
         m->next_mode=MENU_MODE_GAMES_GRID;
-        sound_play_effect(SFX_EXIT);
     }
 }
 

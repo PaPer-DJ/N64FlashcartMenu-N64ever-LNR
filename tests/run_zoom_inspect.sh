@@ -59,6 +59,7 @@ cc "${flags[@]}" -idirafter libdragon/include tests/inspect_text_test.c -o "$tmp
 
 {
     sed -n '/^#define SX_LABEL_EN/,/^#define SX_HINT/p' src/menu/views/hub.h
+    sed -n '/^static inline unsigned lnr_shot_mib(/,/^}/p' src/menu/settings.h
     sed -n '/^static bool sx_screen/,$p' src/menu/views/session_ui.inc
 } > "$tmp/sx_panel.inc"
 sed -n '/^static void card_draw(void)/,/^}/p' src/menu/views/inspect_states.inc > "$tmp/card_draw.inc"

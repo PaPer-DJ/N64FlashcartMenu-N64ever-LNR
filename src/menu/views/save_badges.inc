@@ -54,6 +54,19 @@ static unsigned badge_find(uint64_t id,bool add) {
     return i+BADGE_BASE;
 }
 
+/* All aliases in Favorites, History and pinned galleries share this bit.
+ * Never walk the SD or invalidate the other games after a single edit. */
+static void badge_selected(bookkeeping_item_t *it) {
+    unsigned mark=badge_find(card_id,cards->count!=0);
+    if(mark>=BADGE_BASE) {
+        unsigned i=mark-BADGE_BASE;
+        uint32_t *hits=&badges.groups[i/32].hits,bit=1u<<(i%32);
+        if(cards->count) { *hits|=bit;badges.any=true; }
+        else *hits&=~bit;
+    } else if(cards->count)mark=BADGE_VALID;
+    it->save_mark=mark;
+}
+
 static void badge_capture(bookkeeping_item_t *it,uint64_t id) {
     if(!badges.started || it->bookkeeping_type!=BOOKKEEPING_TYPE_ROM)return;
     /* A zero CRC needs the existing content-based fallback, off the hot path. */

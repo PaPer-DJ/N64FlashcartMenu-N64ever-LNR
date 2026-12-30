@@ -13,8 +13,11 @@
 enum { STL_DEFAULT,STL_GREEN,STL_BLUE,STL_YELLOW,STL_ORANGE,STL_RED,STL_GRAY,STL_KEY_INK=14 };
 #include "capture.inc"
 typedef struct {int width,height; void *buffer; int fmt;} surface_t;
-enum { FMT_I4, FMT_RGBA16, FMT_CART };
-typedef struct {float scale_x,scale_y;} rdpq_blitparms_t;
+enum { FMT_I4, FMT_RGBA16, FMT_CART, FMT_CI8 };
+#define surface_get_format(p) ((p)->fmt)
+#define rdpq_mode_tlut(...) ((void)0)
+#define rdpq_tex_upload_tlut(...) ((void)0)
+typedef struct {float scale_x,scale_y; bool filtering;} rdpq_blitparms_t;
 static surface_t art[15],texture;
 static unsigned ink;
 static int brand_x,brand_y,pad_x;
@@ -25,7 +28,7 @@ static void fill(int l,int t,int r,int b,unsigned col) {
     for(int y=t;y<b;y++)for(int x=l;x<r;x++)pix(x,y,col,255);
 }
 static void blit(const surface_t *src,int x,int y,const rdpq_blitparms_t *p) {
-    if(src->fmt==FMT_RGBA16 && src->width!=80) {
+    if(src->fmt==FMT_RGBA16 && src->width!=80 && src->width!=120 && src->width!=128) {
         assert(src->width==100 && src->height==26);
         brand_x=x;brand_y=y;
     }
@@ -123,7 +126,7 @@ static uint32_t ticks;
 #define joypad_is_connected(i) (states<0 ? (i)<players : ((states>>(2*(i)))&3)!=0)
 typedef enum { JOYPAD_ACCESSORY_TYPE_NONE, JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK, JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK } joypad_accessory_type_t;
 #define joypad_get_accessory_type(i) (states<0 ? 1+(i)%2 : ((states>>(2*(i)))&3)-1)
-typedef enum {ENTRY_TYPE_DIR,ENTRY_TYPE_DISK,ENTRY_TYPE_EMULATOR,ENTRY_TYPE_IMAGE,ENTRY_TYPE_MUSIC,ENTRY_TYPE_OTHER,ENTRY_TYPE_ROM,ENTRY_TYPE_ROM_CHEAT,ENTRY_TYPE_ROM_PATCH,ENTRY_TYPE_SAVE,ENTRY_TYPE_TEXT,ENTRY_TYPE_ARCHIVE,ENTRY_TYPE_ARCHIVED,ENTRY_TYPE_ROM_META} entry_type_t;
+typedef enum {ENTRY_TYPE_DIR,ENTRY_TYPE_DISK,ENTRY_TYPE_EMULATOR,ENTRY_TYPE_IMAGE,ENTRY_TYPE_MUSIC,ENTRY_TYPE_OTHER,ENTRY_TYPE_ROM,ENTRY_TYPE_ROM_CHEAT,ENTRY_TYPE_ROM_PATCH,ENTRY_TYPE_SAVE,ENTRY_TYPE_TEXT,ENTRY_TYPE_ARCHIVE,ENTRY_TYPE_ARCHIVED,ENTRY_TYPE_ROM_META,ENTRY_TYPE_LNRA} entry_type_t;
 typedef struct {char *name;entry_type_t type;int size;} entry_t;
 #include <time.h>
 #define RTC_SOURCE_NONE 0

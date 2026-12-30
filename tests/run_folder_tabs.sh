@@ -14,3 +14,5 @@ sed -n '/^char \*strip_fs_prefix(/,/^}/p; /^char \*file_basename(/,/^}/p; /^bool
 cc -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie \
    -I tests/host -I src -I src/menu -I "$tmp" tests/folder_tabs_test.c src/menu/path.c -o "$tmp/tabs"
 (cd "$tmp" && UBSAN_OPTIONS=halt_on_error=1 ./tabs)
+cc -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -no-pie -I src/menu tests/tab_walk25.c -o "$tmp/timing"
+UBSAN_OPTIONS=halt_on_error=1 "$tmp/timing"

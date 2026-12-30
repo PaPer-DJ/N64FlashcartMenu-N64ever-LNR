@@ -15,6 +15,10 @@
 #include "../rumble.h"
 #include <string.h>
 
+/* Modal launch and inspector. No change to the gallery or audio paths. */
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC optimize ("Os")
+#endif
 static void draw_load_content(float progress); /* forward decl */
 
 static bool ram_warning;
@@ -863,6 +867,8 @@ void view_load_rom_init (menu_t *menu) {
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
     if (err != ROM_OK) {
+        bool missing=path_has_value(menu->load.rom_path) &&
+            file_presence(path_get(menu->load.rom_path))==FILE_PRESENCE_ABSENT;
         menu->load_pending.launch_rom=false;
         rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
@@ -872,8 +878,7 @@ void view_load_rom_init (menu_t *menu) {
         //disable the attempt at loading the favorite / history
         menu->load.load_history_id = -1;
         menu->load.load_favorite_id = -1;
-        // FIXME: use bookkeeping_favorite_remove() here instead of just showing an error and leaving the broken favorite / history item in place
-        menu_show_error(menu, convert_error_message(err));
+        menu_show_error(menu, missing ? GAME_ABSENT_HINT : convert_error_message(err));
         return;
     }
     if(menu->load.resume.slot) {

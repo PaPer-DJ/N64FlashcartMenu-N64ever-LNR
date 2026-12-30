@@ -8,6 +8,7 @@
 #include "bgm.h"
 #include "sound.h"
 bool ui_spanish;
+uint16_t es_options;
 typedef struct {int type; char *name;} entry_t;
 enum { ENTRY_TYPE_DIR,ENTRY_TYPE_ROM,ENTRY_TYPE_DISK,ENTRY_TYPE_TEXT };
 typedef struct { bool back,go_fast,go_down,go_up,go_left,go_right,enter,settings,options,tab_prev,tab_next; } buttons_t;
@@ -129,11 +130,23 @@ int main(void) {
         assert((!strcmp(rows.items[2].help,SX_LOCKED))==(mib==4));
         assert(HIT(enter)==HC_SESSION);
         h.page=H_SYSTEM;
-        assert(count()==5 && rows.items[1].key==K_FAST && rows.items[1].icon==16);
+        assert(count()==6 && rows.items[1].key==K_FAST && rows.items[1].icon==16);
         assert(rows.items[3].cmd==HC_SESSION && rows.items[3].icon==15);
         h.row[H_SYSTEM]=3;assert(HIT(enter)==HC_SESSION);h.row[H_SYSTEM]=0;
         h.page=H_GAME;
     }
+    assert(lnr_shot_mib(0)==8 && lnr_shot_mib(6)==8 && lnr_shot_mib(128)==8);
+    h.page=H_SYSTEM;
+    for(int dir=-1;dir<=1;dir+=2){
+        unsigned want=8;
+        for(int i=0;i<5;i++){
+            assert(count()==6 && rows.items[4].key==K_SHOT_MB);
+            adjust(&h,&m,K_SHOT_MB,dir,&path);
+            want=dir>0?(want==64?4:want*2):(want==4?64:want/2);
+            assert(m.settings.shot_mib==want);
+        }
+    }
+    assert(saved==10);saved=0;
     m.settings.rom_boot_enabled=true;
     h.page=H_START;
     adjust(&h,&m,K_DIRECT,1,&path);assert(m.settings.direct_game==1 && !m.settings.rom_boot_enabled);
@@ -150,7 +163,7 @@ int main(void) {
     assert(!m.settings.rom_boot_enabled && !m.settings.direct_game);
     m.settings.rom_boot_filename=NULL; saved=0; /* keep later audio write counters independent */
     h.page=H_SYSTEM;grid_hub.disk=true;
-    assert(count()==5 && rows.items[3].cmd==HC_NONE);
+    assert(count()==6 && rows.items[3].cmd==HC_NONE);
     h.page=H_GAME;assert(count()==4);
     for(int i=0;i<rows.count;i++)assert(rows.items[i].cmd!=HC_SESSION);
     grid_hub.disk=false;h.row[H_GAME]=0;
@@ -324,13 +337,15 @@ int main(void) {
     puts("Video: 12 region/mode cases, VI phase, START at 4999 ms, 5000 ms rollback, rollover, B/Z, exit, write failure, PAL60 OK.");
     HIT(back);HIT(go_up);HIT(enter);assert(h.page==H_SYSTEM);
     HIT(go_up);HIT(enter);assert(h.page==H_MAINT);
-    HIT(go_down);
+    assert(count()==5 && rows.items[0].cmd==HC_REFRESH && rows.items[0].icon==18);
+    assert(HIT(enter)==HC_REFRESH && !erased);
+    HIT(go_down);HIT(go_down);
     for(int i=0;i<3;i++) {
         HIT(enter);assert(h.confirm && !h.choice);HIT(enter);assert(!erased);
         HIT(enter);HIT(go_down);HIT(options);assert(!erased);
         HIT(go_down);
     }
-    HIT(go_down);HIT(enter);HIT(go_down);assert(HIT(enter)==HC_CLEAR && erased==1);
+    HIT(go_down);HIT(go_down);HIT(enter);HIT(go_down);assert(HIT(enter)==HC_CLEAR && erased==1);
     assert(HIT(options)==HC_CLOSE);
     hub_leave(&h,&m);
     assert(parent(H_TOOLS)==H_MANAGE && parent(H_MANAGE)==H_GAME);
@@ -371,10 +386,14 @@ int main(void) {
         ui_spanish=lang;
         entry_t entry={file,"A"};
         m.browser.entry=file<0?NULL:&entry;m.browser.archive=archive;fop_pending=pending;
+        sd_hub.page=H_MAINT;
+        sd_actions_t maint;sd_actions(&m,&maint);
+        m.actions=(buttons_t){.enter=true};
+        assert(hub_input(&sd_hub,&m,&maint.ctx,NULL)==HC_REFRESH);
         sd_hub.page=H_SYSTEM;
         sd_actions_t sys;sd_actions(&m,&sys);
         rows_t system;rows_build(&system,&sd_hub,&m,&sys.ctx);
-        assert(system.count==5 && (system.items[3].cmd==HC_SESSION)==(file==ENTRY_TYPE_ROM));
+        assert(system.count==6 && (system.items[3].cmd==HC_SESSION)==(file==ENTRY_TYPE_ROM));
         if(file==ENTRY_TYPE_ROM) {
             sd_hub.row[H_SYSTEM]=3; m.actions=(buttons_t){.enter=true};
             assert(hub_input(&sd_hub,&m,&sys.ctx,NULL)==HC_SESSION);
@@ -477,6 +496,7 @@ int main(void) {
     puts("SD: 180 combinations with empty folders, folders, ROMs, 64DD, files, archive, clipboard and destructive action cancellation OK.");
     hub_begin(&h,true,"Demo.nes",NULL,NULL);
     h.emulator=true;h.direct_files=true;
+    es_options=(1<<EMU_ART_FRONT)|(1<<EMU_ART_MIX)|(1<<EMU_ART_WHEEL);
     m.settings.emu_art=0;
     for(int k=1;k<=4;k++) {
         HIT(enter); assert(m.settings.emu_art==k%4 && h.page==H_GAME);
@@ -484,6 +504,35 @@ int main(void) {
     h.page=H_FILES; h.row[H_FILES]=0;
     HIT(go_left);assert(m.settings.emu_art==EMU_ART_WHEEL);
     HIT(go_right);assert(m.settings.emu_art==EMU_ART_OFF);
+    h.page=H_GAME;h.row[H_GAME]=0;
+    for(int es=0;es<2;es++){
+        ui_spanish=es;
+        es_options=ES_VIDEO|(1<<EMU_ART_FRONT)|(1<<EMU_ART_WHEEL)|(1<<EMU_ART_IMAGES);
+        m.settings.emu_art=EMU_ART_MIX;
+        rows_build(&rows,&h,&m,NULL);assert(rows.items[0].key==K_EMU && !strcmp(rows.items[0].value,es?"Portada":"Front") && m.settings.emu_art==EMU_ART_MIX);
+        HIT(enter);assert(m.settings.emu_art==EMU_ART_WHEEL);
+        HIT(enter);assert(m.settings.emu_art==EMU_ART_IMAGES);
+        HIT(enter);assert(m.settings.emu_art==EMU_ART_OFF);
+        es_options=(1<<EMU_ART_MARQUEE)|(1<<EMU_ART_WHEEL);
+        HIT(enter);assert(m.settings.emu_art==EMU_ART_WHEEL);
+        rows_build(&rows,&h,&m,NULL);assert(!strcmp(rows.items[0].value,"Wheel"));
+        HIT(enter);assert(m.settings.emu_art==EMU_ART_MARQUEE);
+        rows_build(&rows,&h,&m,NULL);assert(!strcmp(rows.items[0].value,es?"Marquesina":"Marquee"));
+        HIT(enter);assert(m.settings.emu_art==EMU_ART_OFF);
+        /* At the top level, Left changes tabs. In Files it cycles the field. */
+        HIT(go_left);assert(h.page!=H_GAME && m.settings.emu_art==EMU_ART_OFF);
+        h.page=H_FILES;h.row[H_FILES]=0;
+        HIT(go_left);assert(m.settings.emu_art==EMU_ART_MARQUEE);
+        HIT(go_left);assert(m.settings.emu_art==EMU_ART_WHEEL);
+        HIT(go_right);assert(m.settings.emu_art==EMU_ART_MARQUEE);
+        h.page=H_GAME;h.row[H_GAME]=0;
+        es_options=ES_PENDING;unsigned old=saved; HIT(enter);
+        es_options=ES_VIDEO; HIT(enter); es_options=0; HIT(enter);
+        assert(m.settings.emu_art==EMU_ART_MARQUEE && saved==old);
+        es_options=ES_IMAGES; m.settings.emu_art=0;
+        for(int i=1;i<=EMU_ART_COUNT;i++) { HIT(enter);assert(m.settings.emu_art==i%EMU_ART_COUNT); }
+    }
+    puts("Media selector: two languages, detected-only, unavailable preference, No, empty and video-only, 9 image modes, Wheel/Marquee aliased OK.");
     h.page=H_QUICK; m.settings.shortcuts[5]="/roms/nes";
     assert(count()==2 && h.quick_map[1]==5);
     HIT(go_down);assert(HIT(enter)==HC_QUICK);

@@ -267,6 +267,25 @@ static bool store_entry(library_t *lib,path_t *p,bool disk) {
     };
     return true;
 }
+/* PCE64 v0.1 pads its .z64 to 64 KiB. A 64-byte metadata block and a
+ * HuCard (8 KiB..2.5 MiB) follow offset 0x110000. Filter on dir metadata
+ * first. Never probe normal 4+ MiB N64 ROMs or use a directory-name guess.
+ * On an I/O failure keep the entry rather than hiding a possible N64 ROM. */
+static bool pce64_wrapper(path_t *p,const FILINFO *info) {
+    if(info->fsize<0x120000 || info->fsize>0x3a0000 || (info->fsize&0xffff))return false;
+    const char *ext=strrchr(info->fname,'.');
+    if(!ext || strcasecmp(ext,".z64"))return false;
+    FILE *f=fopen(path_get(p),"rb");
+    if(!f)return false;
+    setbuf(f,NULL);
+    unsigned char h[38];
+    bool yes=fread(h,1,sizeof(h),f)==sizeof(h) && !memcmp(h,"\x80\x37\x12\x40",4)
+        && !memcmp(h+32,"PCE64 ",6) && !fseek(f,0x110000,SEEK_SET)
+        && fread(h,1,8,f)==8 && !memcmp(h,"PCE64GM1",8);
+    fclose(f);
+    sound_checkpoint();
+    return yes;
+}
 bool library_scan_step(library_t *lib) {
     if (!lib || !lib->path || lib->scanned) return true;
     if (scan.owner!=lib) {
@@ -291,7 +310,10 @@ bool library_scan_step(library_t *lib) {
             continue;
         }
         bool folder=info.fattrib&AM_DIR;
-        if (folder && (!strcmp(info.fname,".") || !strcmp(info.fname,".."))) continue;
+        if (folder && (info.fname[0]=='.' || !strcasecmp(info.fname,"media") ||
+            !strcasecmp(info.fname,"media.png") || !strcasecmp(info.fname,"thumbnails") ||
+            !strcasecmp(info.fname,"Named_Boxarts") || !strcasecmp(info.fname,"Named_Snaps") ||
+            !strcasecmp(info.fname,"Named_Titles") || !strcasecmp(info.fname,"Named_Logos"))) continue;
         bool disk=!folder && file_has_extensions(info.fname,disk_extensions);
         if (!folder && !disk && !file_has_extensions(info.fname,n64_rom_extensions)) continue;
         path_t *p=path_try_child(scan.top->folder,info.fname);
@@ -301,6 +323,7 @@ bool library_scan_step(library_t *lib) {
             if(!push_dir(p) && lib->partial==LIB_SCAN_MEMORY) goto done;
             continue;
         }
+        if(!disk && pce64_wrapper(p,&info)){path_free(p);continue;}
         /* Exactly 1024 is a complete gallery until another visible ROM exists. */
         if(lib->count==LIBRARY_ITEMS_MAX) {
             path_free(p);

@@ -4,6 +4,9 @@
 #include "ext.inc"
 static unsigned reads, opens, closes, slices, audio, ticks, cost;
 static int size, fail_at;
+static bool mixed;
+static const char *names20[]={"One.z64","Two.Z64","Home.z64","Native.z64","Large.z64","Bad.z64","Missing.z64","Normal.n64","Media"};
+static unsigned sizes20[]={0x120000,0x3a0000,0x120000,0x120000,0x400000,0x120000,0x120000,0x120000,0};
 unsigned get_ticks_ms(void) { return ticks; }
 void sound_checkpoint(void) { audio++; }
 int f_opendir(DIR *d,const char *path) {
@@ -19,6 +22,14 @@ int f_readdir(DIR *d,FILINFO *info) {
     int n=d->n++;
     if (n==fail_at && d->depth) return 1;
     *info=(FILINFO){0};
+    if(mixed) {
+        if(n<9) {
+            strcpy(info->fname,names20[n]);
+            info->fsize=sizes20[n];
+            if (n==8) info->fattrib=AM_DIR;
+        }
+        return FR_OK;
+    }
     if (!d->depth) {
         const char *names[]={".","..","menu","._ignore.z64","skip.mp3","sc64menu.n64","sub","end.rom"};
         if (n<8) strcpy(info->fname,names[n]);
@@ -81,7 +92,30 @@ static void test_pin_storage(void) {
     library_deinit();
     puts("Pins: failed write, index compaction, interrupted rename and unpinning the last tab OK.");
 }
+static void test_pce64(void) {
+    mixed=true; cost=0;fail_at=-1;
+    assert(!mkdir("sd:",0700));
+    for (int i=0;i<8;i++) {
+        if(i==6)continue;
+        char name[64];snprintf(name,sizeof(name),"sd:/%s",names20[i]);
+        FILE *f=fopen(name,"wb");assert(f);
+        unsigned char h[64]={0x80,0x37,0x12,0x40};
+        memcpy(h+32,i==3?"Other demo":"PCE64 DEMO",10);
+        if(i==5)h[0]=0;
+        assert(fwrite(h,1,sizeof(h),f)==sizeof(h));
+        assert(!fseek(f,0x110000,SEEK_SET));
+        assert(fwrite(i==2?"HOMEBREW":"PCE64GM1",1,8,f)==8);
+        assert(!fseek(f,sizes20[i]-1,SEEK_SET)&&fputc(0,f)==0&&!fclose(f));
+    }
+    library_t l={.path=path_try_compact("sd:/")};
+    while(!library_scan_step(&l)) {}
+    assert(l.count==6 && !l.partial && opens==closes);
+    for(int i=0;i<6;i++)assert(!strcmp(path_get(l.items[i].primary_path)+4,names20[i+2]));
+    library_free_items(&l);path_free(l.path);mixed=false;
+    puts("PCE64: minimum and maximum size excluded. No folder-name inference. Partial signatures, large native, I/O failure and non-z64 kept. Artwork directory skipped.");
+}
 int main(void) {
+    test_pce64();
     test_pin_storage();
     library_init("libraries.ini");
     const char *real="sd:/01 - Nintendo 64";

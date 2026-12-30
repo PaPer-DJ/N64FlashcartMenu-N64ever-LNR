@@ -1,0 +1,472 @@
+﻿N64ever-LNR   |   HISTORIA DEL FORK   |   FULL para SummerCart64
+PaPer-DJ   ·   LaNaveRETRO   ·   30 de diciembre de 2026
+=========================================================================
+
+v2.0.0-beta.26   /   30 de diciembre   /   Volver a tu colección
+
+La primera visita localiza los juegos en gamelist.xml y guarda sus
+posiciones en /menu/cache/gamelists/. La siguiente vez que enciendas
+la consola podrás reutilizar ese índice, incluso con otro Pak.
+Comprueba el listado de ROM, la fecha y el tamaño del XML. Si el índice
+está dañado, se vuelve a crear. Sin espacio para escribir, las fichas
+siguen funcionando en memoria. El XML original permanece intacto.
+
+Caben hasta 6 índices recientes con 4 MB y hasta 12 con 8 MB, dentro
+de un presupuesto conjunto de 32 y 64 KiB, respectivamente.
+
+En Archivos, al caer sobre una portada que se está leyendo, se conserva
+el trabajo ya hecho. Con una portada en memoria, las vecinas empiezan
+a prepararse antes. Se reserva atención para la vuelta en sentido inverso.
+Si entras con A desde una portada CI8, al volver con B puedes aprovechar
+esa portada y las imágenes que usaban memoria independiente.
+
+v2.0.0-beta.25   /   29 de diciembre   /   De NES a SNES y vuelta
+
+Al entrar en la primera ficha, el lector recorre gamelist.xml en bloques
+mayores y omite el texto que no necesita para localizar cada juego.
+Guarda las posiciones de los juegos de los sistemas recientes en RAM.
+Si vuelves a la carpeta, comprueba los datos del XML y la lista de ROM
+antes de aprovechar el índice. La primera consulta aún puede tardar.
+
+Las carátulas recientes se mantienen al pasar por una carpeta o un
+archivo de texto dentro del mismo listado. Prueba a señalar saves sin
+entrar y volver a la ROM anterior.
+
+En la barra principal, L y R destacan la pestaña elegida. Tras 0,5 s se
+abre solo la última. A adelanta la apertura y B la cancela. Al volver al
+origen durante el recorrido, se conserva la selección. Los paneles y el
+teclado mantienen sus propios controles.
+
+v2.0.0-beta.24   /   29 de diciembre   /   De la caja a la sinopsis
+
+Archivos recuerda las portadas recientes y prepara las siguientes en el
+sentido de la marcha. Con 8 MB puede mantener 16 imágenes CI8, incluidas
+hasta cuatro por delante. El límite se adapta a la memoria y al formato.
+La ficha puede reutilizar la carátula CI8 que ya se ve en el lateral.
+
+El menú crea en memoria un índice de gamelist.xml. Una referencia ZIP
+o 7z puede identificar la ROM descomprimida por su nombre base. Se da
+prioridad al nombre nativo y se descartan las coincidencias dudosas.
+Las sinopsis largas se leen por tramos con C arriba y C abajo.
+
+v2.0.0-beta.23   /   28 de diciembre   /   Dos opciones menos en Archivos
+
+Wheel agrupa wheel, wheels y Named_Logos. Marquesina agrupa marquee,
+marquees y Named_Titles. La vista previa y la ficha buscan primero en
+las carpetas habituales y prueban después las de Libretro si falta la
+imagen de ese juego. Se conservan las carpetas y los archivos originales.
+
+Si habías seleccionado Logo o Título en la beta.22, el menú recupera
+Wheel o Marquesina automáticamente. Portada y Captura siguen usando
+Named_Boxarts y Named_Snaps. El conversor mantiene el formato CI8.
+
+v2.0.0-beta.22   /   28 de diciembre   /   Tu colección, con sus carpetas
+
+Ver una imagen al abrirla y verla al elegir un juego eran dos recorridos
+distintos. Ahora la carpeta boxes sirve tal y como está. Archivos agrupa
+los nombres equivalentes, salta los tipos ausentes y deja elegir con A.
+La misma selección se usa al abrir la ficha. También hay soporte para
+las cuatro familias Named_* de Libretro y detección de carpetas de vídeo.
+
+La búsqueda se reparte en tandas, con prioridad para el sonido. Una vez
+detectado el contenido, se reutilizan las rutas hasta cambiar o volver a
+leer la carpeta. Se conserva la espera de medio segundo y las dos imágenes
+recientes. La galería calcula solo dos tamaños por distribución y mantiene
+la orientación de cada caja. Se conserva el límite de memoria anterior.
+
+El conversor mantiene el modo ZIP y permite sustituir PNG por CI8 en la
+misma tarjeta. Las dos casillas están desmarcadas al abrirlo. Solo se
+retira el PNG tras verificar el resultado y la copia opcional en media.png.
+
+v2.0.0-beta.21   /   28 de diciembre   /   Abre tus carátulas con A
+
+Nos faltaba una prueba muy sencilla. Si tengo la caja en la tarjeta,
+¡quiero poder abrirla desde el mando! La vista de una ROM ya tenía lector
+nativo. El visor que se abría con A reconocía únicamente archivos PNG.
+
+Ahora Archivos identifica las carátulas .lnra, permite verlas en el
+lateral y ampliarlas con A. B vuelve a la lista. La cabecera indica
+CI8 o RGBA16 y la resolución. Una imagen dañada produce un aviso.
+Al abrirla directamente se lee solo el archivo elegido. El lector avanza
+sin saltar al final del archivo para calcular la longitud del archivo.
+Comprueba las dimensiones, el contenido y el final exacto antes de dibujar.
+
+El conversor mantiene la extensión .lnra. El menú admite .lnrs al final
+de la búsqueda si los datos son realmente nativos. Incluimos la misma
+escena en ambos formatos en Extras/Prueba-LNRA. Verificación en PC con
+FAT32 y exFAT simulados. Falta la comprobación física en SummerCart64.
+
+v2.0.0-beta.20   /   27 de diciembre   /   Archivos a tu ritmo
+
+¡Que levante la mano quien haya recorrido una lista enorme buscando un
+solo juego! Si paso de largo, ¿para qué abrir todas esas carátulas?
+Ahora dejo el cursor medio segundo sobre la que quiero ver y empieza la
+lectura. Si vuelvo a una portada de emulador aún en memoria, la recupero
+directamente. Ganamos 54 píxeles de alto al quitar el nombre y el tamaño
+repetidos del lateral.
+
+En PNG indexado de 8 bits conservamos los índices mientras reducimos la
+imagen y preparamos la paleta una sola vez. La descompresión sigue siendo
+necesaria. Para evitarla, el conversor de la .19 ofrece .lnra nativo CI8.
+
+En el teclado, L y R colocan el cursor. Borrar, Vaciar e Intro ya tienen
+tecla propia. Al renombrar un archivo empezamos antes de su extensión.
+
+Archivos encuentra las carátulas dentro de media aunque esté oculta.
+Mostrar ocultos permite entrar. Las galerías evitan recorrer esos bancos
+de imágenes y descartan los .z64 reconocidos por las marcas de PCE64.
+Los juegos siguen accesibles por Archivos. Revisa las bibliotecas antiguas.
+
+Pruebas de esta edición en PC. Queda medir la primera carga y el retorno
+en consola con música activa, tanto con 4 MB como con 8 MB.
+
+v2.0.0-beta.19   /   26 de diciembre   /   Carátulas CI8 para emuladores
+
+Me apetecía que, al elegir un juego, la caja estuviera ahí cuanto antes.
+¿Por qué pedirle a la N64 que descomprima una portada enorme cada vez?
+Esta vez dejamos que el PC elija una paleta para cada una y la prepare
+tal como puede dibujarla el hardware. ¡Hay que ver lo que cabe en un byte!
+
+El conversor local ofrece CI8 y el .lnra anterior, junto a PNG. Permite
+ver las diferencias antes de descargar. CI8 admite hasta 200 × 240.
+El perfil de inicio es 200 × 184. Las dos imágenes recientes mantienen
+paletas independientes. Para una portada de 497 × 680 la copia equilibrada
+pasa de 49.320 bytes en RGBA16 a 25.176 en CI8.
+
+Se han comprobado el lector, los límites y la compatibilidad en PC.
+Queda medir la carga, los colores y el audio en la consola con ambos Paks.
+Las 2.759 imágenes del catálogo N64, el IGR y la música siguen intactos.
+
+v2.0.0-beta.18   /   Docs-R2   /   Revisión privada
+
+Primero quería volver a una página de carátulas sin esperar por las mismas
+cajas. Hoy vuelvo a la curva de Mario Kart 64 que dejé a medias, amplío la
+captura, elijo la partida y hasta puedo probarla con la cruceta. ¡Lo que
+ha dado de sí aquella primera idea!
+
+El menú es el de la beta.18 probada. El manual de 112 páginas vuelve a
+la raíz del ZIP con el nombre Manual-N64everLNR.pdf. Abre con los hitos
+de LNR y una carrera con cruceta. Incluye la precarga de carátulas, el
+suavizado, los perfiles y el espacio del IGR y la microSD. En las páginas
+71 a 74 tienes los mandos y dos láminas de combos para imprimir.
+
+De la primera revisión documental conservamos y actualizamos la
+guía rápida de 14, galería de consulta sin conexión con 58 vistas, el
+comprobador de cabeceras, los dos conversores y ejemplos de configuración.
+Las fuentes completas y las pruebas se ofrecen por separado en GitHub.
+
+Las notas siguientes cuentan el recorrido. Los botones vigentes están en
+la guía rápida y en Docs/Estados.md. La beta.26 reúne los cambios probados
+desde la anterior publicación de la rama 2.0, la beta.14.
+
+2.0    DEL PERFIL DE IMAGEN AL MENÚ EN PLENA PARTIDA
+-------------------------------------------------------------------------
+
+.18    GESTIÓN DESDE LA FICHA
+       La lista de Saves permite cargar con A o borrar con START. Hay
+       que soltar y confirmar con A o START. B cancela. Se protege la
+       selección durante la pregunta, el zoom y el recuento. Se comprueba
+       la cabecera antes de borrar. La marca desaparece al quitar el último
+       estado. El módulo de sesión permanece igual al de la .17.
+
+.17    UNA IMAGEN MÁS GRANDE EN EL MISMO HUECO
+       La miniatura pasa a 128 × 96 en RGB332. C izquierda amplía también
+       desde la ficha. C derecha solicita el borrado en Estados del IGR.
+       Ajustes de color de botones, EXIT en rojo y más aire entre pestañas.
+       Se recuperan reservas vacías finales sin desplazar partidas activas.
+
+.16    LAS CAJAS QUE YA NO ESTÁN
+       Mantenimiento incorpora Refrescar juegos. Vuelve a recorrer todas
+       las bibliotecas y avisa por separado de rutas perdidas en Favoritos
+       e Historial. Si falta una ROM, el propio aviso orienta al usuario.
+
+.15    FOTOS, MINIATURAS Y PAK VIRTUAL
+       El IGR incorpora vistas de 120 × 90 con 256 colores, lectura del
+       formato anterior y zoom. La reserva de fotos pasa de 64 a 8 MB de
+       origen y se puede elegir. El Pak virtual explica si hay mando,
+       vibración o un accesorio físico. Se puede cambiar de puerto durante
+       la partida según lo que reconozca cada juego.
+
+.14    LA CRUCETA ENTRA EN LA CARRERA   /   BETA PÚBLICA
+       En el mando 1, Activar Cruceta Digital convierte ocho direcciones
+       en movimiento del stick durante la sesión. La pestaña Opciones
+       coloca la salida primero y oculta los controles de cámara lenta
+       cuando no se usan. Estados, Paks y fotos pasan a /lnr-* por juego.
+
+.13    UN DISQUETE QUE SE RECUERDA
+       El estado de la marca se consulta en RAM tras la indexación inicial
+       por turnos. Volver a una pestaña conserva las marcas. El gestor
+       sigue validando los archivos de la tarjeta al entrar.
+
+.12    DOS ACTIVAS, CUATRO A LA VISTA
+       Las seis filas distinguen reserva, hueco inactivo y partida. Llenar
+       la última ranura solicita otra pareja para el siguiente arranque.
+       El menú mantiene los números y comprueba el espacio disponible.
+
+.11    DEL DATO A LA PISTA VISUAL
+       El disquete aparece junto a la estrella, en la ficha y en el selector.
+       Primer sistema para solicitar más ranuras al llenar las disponibles.
+
+.10    RESERVAR MENOS Y ORDENAR MEJOR
+       Dos ranuras iniciales por defecto. Se protegen estados anteriores y
+       se controlan las reservas. Ajustes por ruta, avisos de bibliotecas,
+       búsqueda ampliada, acciones de carpeta y copia de la colección.
+       El amarillo ayuda a distinguir De-Blur en la ficha.
+
+.9     UNA CURVA, UNA CARGA
+       Correcciones del inicio desde una ranura. Saves pasa a C arriba y
+       C abajo queda para el texto largo. Se unen región y vídeo. El esquema
+       alternativo usa C abajo para guardar y C arriba para cargar junto a
+       L y R. El pase de carátulas vuelve a 18 píxeles por segundo.
+
+.8     MENOS PASOS HASTA LA PARTIDA
+       Salida directa con pregunta, retorno al IGR si decides guardar,
+       acceso a los estados desde la ficha, cambio de De-Blur por juego e
+       inicio directo desde el menú de arranque. Se probó acelerar el pase.
+
+.7     DOS PESTAÑAS EN PLENA PARTIDA   /   BETA PÚBLICA
+       Rediseño con ayuda contextual, vista de la ranura y acciones
+       agrupadas. Los saltos por inicial llegan a las galerías N64 y a
+       Archivos. Se aplaza medio segundo la carga de carátulas nuevas al
+       saltar por letra y se simplifica la primera pestaña de Z.
+
+.6     QUE SE VEA DÓNDE ESTÁ
+       Acceso a Savestates y menú IGR, consulta con Jumper Pak y avisos
+       relacionados con la nitidez de juegos compatibles. Se distinguen
+       las funciones disponibles de las que requieren memoria ampliada.
+
+.5     UN NOMBRE PARA EL PC Y OTRO PARA LA PESTAÑA
+       Se puede conservar una carpeta como 01 - Nintendo 64 y utilizar
+       un nombre limpio o personalizado en la consola sin mover archivos.
+
+.4     EL BLOQUEO CON MÚSICA
+       Se incorpora la corrección de la cola prioritaria del RSP de
+       libdragon, PR 952. El orden de aviso y salto podía dejar la cola
+       esperando. Se comprueba esa secuencia. La coincidencia con el salto
+       a 2.0 no demuestra que las nuevas funciones causaran el fallo.
+
+.3     EL JUEGO TAMBIÉN TIENE MENÚ
+       Integración de SC64SS en SummerCart64 con Expansion Pak. Estados,
+       suspensión, memoria virtual, capturas, cámara libre y control del
+       tiempo en juegos compatibles. Se añade la pestaña Historial y la
+       preparación local de carátulas nativas LNRA para otros sistemas.
+
+.2     PUESTA A PUNTO   /   BETA PÚBLICA
+       Datos de edición, arranque y vídeo, códigos Datel DE y detección
+       de CIC 5101. Limpieza opcional de RDRAM, gestión de notas y copias
+       de partidas. Ajustes de emuladores por INI, ID3, reproducción FLAC
+       desde Archivos e intercambio experimental de discos 64DD.
+
+.1     ¿Y SI PROBAMOS LA MISMA ESCENA?
+       Original, Mejorada y Máxima para ediciones de N64 con perfil.
+       112 cabeceras de 60 códigos de título. Requiere 8 MB. Las ROM se
+       conservan intactas. Mejoras en la ruta de lectura de arte externo.
+
+ANTES DE LA 1.0
+-------------------------------------------------------------------------
+
+Las primeras FULL 0.1.1 hicieron patente el coste de arrancar la edición
+completa y volver a cargar las portadas. Medir el uso fijo, ajustar la
+memoria y conservar lo reciente abrió el camino a una sola edición para
+Jumper Pak y Expansion Pak. El detalle de las estables se conserva debajo
+como registro de su época. Consulta el manual de esta edición para los
+nombres, rutas y controles que se usan hoy.
+
+HISTORIAL ANTERIOR   /   RAMA 1.X
+
+v1.5.2 · 20 de diciembre de 2026
+-------------------------------------------------------------------------
+
+Edición estable de cierre de la serie 1.x para SummerCart64. Reúne las
+mejoras de las betas 1.5.0 y muestra la versión estable en la primera línea
+de créditos.
+
+EXPLORAR LA MICROSD
+
+  - Fija hasta ocho carpetas como pestañas independientes. Cada una tiene el
+    icono de Archivos. Las bibliotecas de N64 conservan sus galerías de
+    carátulas.
+  - La guía + Biblioteca aparece mientras no haya bibliotecas de N64.
+    Explica las dos opciones del menú Z y desaparece al fijar la primera
+    biblioteca.
+  - Elige Portada, Mix2, Wheel o No para las ROMs de emuladores. Al abrir la
+    ficha se muestra una imagen, el emulador y los metadatos locales
+    disponibles en gamelist.xml.
+  - Con Portada y Mix2, el menú busca primero una imagen con el mismo nombre
+    que la ROM en la raíz de media. Wheel da prioridad al logotipo.
+  - Ocultar los elementos protegidos oculta también los archivos y carpetas
+    que empiezan por un punto. Las ayudas de Z explican cómo añadir o quitar
+    juegos de Favoritos y gestionar archivos.
+
+COLECCIÓN, IMAGEN Y FICHAS
+
+  - Busca en la galería activa, deja que Sorpréndeme elija un juego, ordena
+    temporalmente tus favoritos o deshaz el último movimiento.
+  - Guarda accesos rápidos, comprueba rutas y crea una copia de la
+    colección. Hay un diagnóstico para revisar la galería en 4 y 8 MB.
+  - Guarda dos perfiles de pantalla. Pantalla y tema tiene iconos y
+    distingue 480i de 480i Suavizado.
+  - Los puertos aparecen a la izquierda. A la derecha van memoria, música,
+    efectos y hora o FPS.
+  - La ficha de N64 indica el máximo de jugadores locales verificado para
+    esa ROM, con independencia de los mandos conectados.
+
+DISTRIBUCIÓN DE LA SERIE 1.5.2
+
+  - La estable conservó los recursos de su beta.4. La revisión de los
+    documentos del 21 de diciembre separó la guía rápida y el manual.
+    En la rama 2.0 el mapa vigente está en LEEME-README.txt.
+
+v1.4.0 · 20 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Vídeo suavizado, lectura en CRT y fichas de juego. Incluye las mejoras
+probadas durante la serie 1.3.1.
+
+GALERÍA Y MANDOS
+
+  - Cinco columnas y tres filas con el diseño Pequeño + Cuadrado. El título
+    del juego queda separado de la región y el nombre completo del archivo
+    pasa a la ficha.
+  - Botones C para saltar por páginas, por iniciales o a los extremos de la
+    lista.
+  - Pulsa B para mover una caja y otra vez B para cancelar. A o START
+    confirman la nueva posición.
+  - En la cabecera se agrupan los mandos. Cada accesorio aparece al lado de
+    su puerto. El logo crece y los extremos se alinean con los gatillos para
+    aprovechar mejor el área visible del CRT.
+  - El indicador superior derecho permite elegir entre reloj, FPS y
+    desactivado.
+
+IMAGEN Y LECTURA
+
+  - La salida entrelazada suavizada reduce el parpadeo. También se puede
+    elegir entrelazado original o progresivo de baja resolución. Una prueba
+    de cinco segundos permite confirmar el cambio con START.
+  - La calibración del CRT permite desplazar la imagen y ajustar su tamaño.
+  - Atkinson Hyperlegible a 17 puntos se acerca al tamaño visual de Classic.
+    Las fichas sitúan la compatibilidad junto a cada accesorio y los
+    requisitos de memoria bajo la sinopsis. El máximo de jugadores locales
+    aparece cuando hay datos fiables para la edición.
+
+ARCHIVOS Y AJUSTES
+
+  - Puedes desfijar una biblioteca desde su propia pestaña. Los archivos
+    permanecen en la tarjeta.
+  - El explorador muestra el tamaño de los archivos por defecto. En los
+    archivos ordinarios, Z da acceso directo a la gestión.
+  - La configuración pasa a /menu/config-lnr.ini. Favoritos, bibliotecas e
+    historial conservan las rutas compartidas.
+  - La pantalla de carga amplía la imagen del juego y enseña los mandos
+    conectados, sus accesorios y la fecha disponible.
+
+Memoria. Desde las primeras pruebas FULL con 4 MB, el código y los datos
+estáticos del menú han pasado de 1.742.332 a 1.236.108 bytes. Son 506.224
+bytes menos, un 29,1 %. Esta cifra corresponde al ejecutable y excluye la
+memoria dinámica y el tamaño de las imágenes en el cartucho.
+
+v1.3.0 · 19 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Cuatro temas y acceso directo a la microSD.
+
+  - Modern, Classic, Premium y Retrowave en Favoritos, bibliotecas y
+    Archivos. La galería Pequeña mantiene sus tres filas al mostrar u
+    ocultar los títulos.
+  - Archivos cierra el recorrido circular de pestañas. El explorador muestra
+    once filas y carga la vista previa tras una breve pausa del cursor para
+    dar prioridad al audio.
+  - El panel Pantalla y tema reúne los indicadores de memoria, mandos,
+    accesorios y sonido, el contador de FPS y los márgenes de CRT.
+  - Una pulsación de B permite iniciar el movimiento de un favorito. En una
+    biblioteca, B cambia la estrella del juego.
+
+v1.2.0 · 18 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Música, bibliotecas y carátulas japonesas.
+
+  - Llegan los bucles originales Andén de neón y Órbita 64, la reproducción
+    de MP3 y WAV64 desde la microSD y el conversor LNR Music para Windows
+    x64.
+  - El panel Z agrupa las acciones por contexto. Se pueden elegir imágenes
+    independientes para la galería, la ficha y la carga del juego.
+  - Las bibliotecas se leen por partes y reutilizan el catálogo durante la
+    sesión. La carga de carátulas se coordina con la música para evitar
+    cortes.
+  - Se recupera la tercera fila con cajas japonesas verticales en tamaño
+    Pequeño.
+
+v1.1.2 · 17 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Fichas en español e inglés.
+
+  - Se adaptan al español las 445 descripciones de base y dos ediciones
+    específicas. La ficha reúne género, estudio, mercado, vídeo, lanzamiento
+    regional y tamaño del archivo.
+  - Un solo título centrado, sinopsis desplazable y continuidad visual al
+    pasar de la portada seleccionada a la ficha.
+  - La lectura bajo demanda de los datos de la edición y el idioma activos
+    reduce en 12.224 bytes la parte estática respecto a la v1.1.1.
+
+v1.1.1 · 17 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Fuentes más ligeras y navegación más rápida.
+
+  - Classic y Atkinson permanecen disponibles al cambiar de fuente, sin
+    vaciar la galería. En esta versión, ambas juntas necesitan 675.504 bytes
+    menos que la Classic anterior por sí sola.
+  - La caché crece de 32 a 40 copias en 4 MB y de 48 a 56 originales en 8
+    MB. Las filas siguientes se preparan en la dirección del desplazamiento.
+  - Se mantienen las 2.759 imágenes del menú con la misma calidad.
+
+v1.1.0 · 17 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Menús en castellano y galería pensada para CRT.
+
+  - Nueva presentación de arranque, bienvenida bilingüe, ayudas de botones
+    en color, importación de favoritos y cuatro modalidades de vibración.
+  - Cuatro niveles de zoom, fichas más amplias y presentaciones
+    diferenciadas de caja, portada y cartucho.
+  - Se retiran 401 contraportadas. El archivo pasa de 48.693.248 a
+    43.974.656 bytes conservando la resolución y la compresión de las demás
+    imágenes.
+
+v1.0.0 · 17 de diciembre de 2026
+--------------------------------------------------------------------------
+
+Primera estable FULL de LaNaveRETRO para SummerCart64.
+
+  - Una descarga para Jumper Pak y Expansion Pak. Mejoras en la reserva de
+    memoria, la lectura de listas y la carga anticipada de carátulas.
+  - Arranque con el logo LNR. En el perfil de 8 MB la reserva de la
+    presentación baja de 614.608 a 75.728 bytes.
+  - El salvapantallas alterna filas de cajas y cartuchos 3D y puede
+    limitarse a Favoritos. Se reutilizan imágenes y se controla el trabajo
+    por fotograma.
+
+English
+--------------------------------------------------------------------------
+
+1.5.2    Folder tabs, emulator media, collection tools, screen profiles, a
+         clearer game card and first-run guide. Rebuilt with an explicit
+         stable version.
+1.4.0    Smoothed video, CRT positioning, reversible moves, clock or FPS,
+         larger Atkinson text, accessory support and local player counts.
+1.3.0    Four themes, a Files tab, hardware indicators and CRT margins.
+1.2.0    Two original loops, SD music, Windows converter, incremental
+         scanning and three rows of Japanese covers.
+1.1.2    Bilingual game descriptions and on-demand details.
+1.1.1    Lighter fonts and a larger artwork cache on both memory
+         configurations.
+1.1.0    Spanish interface, animated startup, zoom, rumble and front
+         artwork.
+1.0.0    First stable FULL release for both Paks, with optimized startup and
+         screensaver.
+
+Historial técnico y mediciones
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/CHANGELOG.md
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/blob/v1.5.2/BUILD-VERSIONS.md

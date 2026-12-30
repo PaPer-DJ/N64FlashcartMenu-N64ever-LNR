@@ -180,8 +180,10 @@ SMALL_OBJS += $(BUILD_DIR)/menu/rumble.o $(BUILD_DIR)/menu/settings.o $(BUILD_DI
 # Cold paths. Keep hardware I/O loops, audio, gallery and thumbnail code at -O2.
 SMALL_OBJS += $(addprefix $(BUILD_DIR)/menu/,flac_stream.o ini_parser.o datel_codes.o disclink.o disk_info.o snapshots.o rom_custom.o sharpness.o rom_info.o cart_load.o bookkeeping.o)
 SMALL_OBJS += $(filter $(BUILD_DIR)/utils/%.o $(BUILD_DIR)/boot/%.o,$(OBJS))
-SMALL_OBJS += $(addprefix $(BUILD_DIR)/menu/,usb_comm.o game_special.o game_metadata.o hdmi.o path.o png_decoder.o ui_components/file_list.o ui_components/file_info.o ui_components/context_menu.o ui_components/tabs.o)
+SMALL_OBJS += $(addprefix $(BUILD_DIR)/menu/,library.o usb_comm.o game_special.o game_metadata.o hdmi.o path.o png_decoder.o ui_components/file_list.o ui_components/file_info.o ui_components/context_menu.o ui_components/tabs.o)
 SMALL_OBJS += $(BUILD_DIR)/flashcart/flashcart.o $(BUILD_DIR)/flashcart/flashcart_utils.o
+# Compact the one-time setup as well. Audio, decoders and gallery keep their flags.
+SMALL_OBJS += $(BUILD_DIR)/menu/menu.o
 $(SMALL_OBJS): N64_CFLAGS+=-Os
 # Store the long descriptions in DragonFS. Only the index belongs in RAM.
 ROM_DESCRIPTIONS := $(FILESYSTEM_DIR)/descriptions.bin

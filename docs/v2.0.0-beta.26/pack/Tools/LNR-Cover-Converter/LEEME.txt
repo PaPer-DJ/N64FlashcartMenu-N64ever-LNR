@@ -1,0 +1,221 @@
+﻿LNR • CONVERSOR DE CARÁTULAS    /    v2.0.0-beta.26    /    LaNaveRETRO
+========================================================================
+
+CONVERSIÓN DIRECTA EN LA TARJETA   /   Beta.26
+
+Abre LNR-Caratulas.html en Chrome o Edge de escritorio después de extraer
+el ZIP en el PC. No necesitas conexión. La pestaña Preparar un ZIP sigue
+disponible si prefieres probar los resultados antes de copiarlos.
+
+1. En Actualizar la microSD pulsa Elegir carpeta. Elige la carpeta de ROMS
+   o un sistema, por ejemplo 06 - ROMS/NINTENDO-GAMEBOY. Si utilizas
+   Libretro, también puedes elegir thumbnails o una lista concreta.
+   Para que la copia pueda quedar al lado, selecciona el directorio
+   que contiene media o Named_*. No necesitas elegir la raíz del disco.
+
+2. Revisa la lista de destinos. En este paso solo se leen los archivos.
+   Se incluyen los PNG de media y sus subcarpetas y de los cuatro
+   directorios Named_* admitidos. Elige el perfil de CI8. La opción de
+   mayor detalle limita cada imagen a 200 × 240, sin deformar ni ampliar.
+   Se omiten vídeos, media.png, carpetas con punto inicial y otros formatos.
+
+3. Las dos casillas empiezan desmarcadas. Si quieres conservar los PNG,
+   marca primero Conservar los originales en media.png. Comprueba el
+   espacio disponible para los dos formatos y los ficheros temporales.
+   Deja la casilla sin marcar si prefieres que se retiren los originales.
+
+4. Lee el aviso. Marca Convertir y sustituir los PNG detectados y pulsa
+   Convertir y sustituir. Concede acceso de escritura cuando el navegador
+   lo solicite. Cambiar perfil, carpeta o copia anula la confirmación.
+
+   Original    NINTENDO-GAMEBOY/media/boxes/1942 (USA).png
+   Resultado   NINTENDO-GAMEBOY/media/boxes/1942 (USA).lnra
+   Si marcas la copia, también se crea
+               NINTENDO-GAMEBOY/media.png/boxes/1942 (USA).png
+
+   Con Named_Boxarts junto a las ROM, la copia va en
+   media.png/Named_Boxarts dentro de ese mismo sistema.
+
+5. El conversor relee y compara los bytes del resultado y, si la elegiste,
+   de la copia. Comprueba de nuevo el PNG antes de retirarlo. Si ya hay
+   un .lnra o una copia en el destino, omite esa imagen. Los PNG dañados
+   o animados también se omiten. Las ROM y gamelist.xml permanecen intactos.
+
+   Detener conserva lo que ya terminó. No retires la tarjeta hasta que el
+   proceso se detenga. Si hay un error de escritura, revisa el espacio y
+   los destinos antes de repetir. Puede quedar una pareja PNG y LNRA
+   pendiente de revisar. No edites la carpeta con otro programa a la vez.
+
+   Si también usas la colección en RetroArch, conserva los PNG en sus
+   ubicaciones originales mediante Preparar un ZIP y copia los .lnra
+   a la tarjeta de la N64. La copia media.png es para guardar o restaurar
+   originales. RetroArch busca sus miniaturas en las carpetas Named_*.
+
+EN ARCHIVOS   /   Z sobre una ROM de emulador
+
+El selector ofrece No y las categorías con archivos compatibles que
+detecta en el sistema abierto. Puede faltar una ilustración individual.
+La primera vez se comprueban los nombres en tandas. La búsqueda de cada
+ROM nueva empieza al parar medio segundo. La caché permite volver antes.
+
+   Portada      media/boxes, media/box2dfront o Named_Boxarts
+   Imágenes     media/images
+   Mix1, Mix2   media/mix1, media/mix2
+   Caja 3D      media/box3d
+   Wheel        media/wheel, media/wheels o Named_Logos
+   Captura      media/screenshot, media/screenshots o Named_Snaps
+   Marquesina   media/marquee, media/marquees o Named_Titles
+   Media        archivos sueltos en media
+
+Si coinciden ambas estructuras, se busca primero en wheel o wheels para
+Wheel y en marquee o marquees para Marquesina. Si falta la imagen del
+juego, se prueba el directorio correspondiente de Libretro.
+
+Archivos reconoce video, videos y videonormalized dentro de media.
+En esta beta solo se indica su presencia. No hay reproducción de vídeos.
+
+Coloca cada Named_* junto a las ROM o dentro de media. Para compartir una
+biblioteca central, se admiten /thumbnails/Sistema/Named_* y
+/RetroArch/thumbnails/Sistema/Named_*. Sistema debe coincidir con el
+nombre de la carpeta que contiene las ROM. No se leen listas .lpl.
+Con /ROMS/GB/Demo.gb sirve /thumbnails/GB/Named_Boxarts/Demo.png.
+Para los nombres de Libretro se prueba también la variante con guiones
+bajos, por ejemplo A _ B (USA).png para A & B (USA).gb.
+
+PREPARAR UN ZIP   /   El origen se mantiene intacto
+
+
+1. Descomprime Tools/LNR-Cover-Converter en el PC. Abre LNR-Caratulas.html
+   con Edge o Chrome reciente. Todo se procesa localmente. Puedes probarlo
+   sin conexión y sin instalar aplicaciones, servidores ni complementos.
+
+2. Suelta imágenes sobre el recuadro o usa Elegir carpeta. Si tu colección
+   de EmulationStation ya tiene media, selecciona esa carpeta para conservar
+   su nombre, las subcarpetas y los nombres de los ficheros. Admite PNG,
+   JPG, JPEG, BMP y WebP que pueda leer el navegador. Omite carpetas ocultas,
+   las ROM, los vídeos y las imágenes de más de 64 MiB por archivo.
+
+3. Para la beta.19 o posterior, usa Nativo CI8, 200 × 184, sin tramado y umbral
+   96. Esa caja es un límite. Se conserva la proporción de cada imagen.
+   El perfil vertical 200 × 240 solo está disponible en CI8. Si cambias de
+   formato, vuelve a 200 × 184. El perfil clásico sigue en 158 × 158.
+
+4. Revisa la vista previa y el nombre de destino. Pulsa Preparar ZIP y luego
+   Descargar ZIP. Para lotes grandes puede haber varios ZIP independientes.
+   Extrae todos en una carpeta nueva del PC y revísala antes de copiar a la
+   SD. Si el navegador se queda sin memoria, trabaja por sistemas. Detener
+   conserva los resultados ya procesados. Cambiar ajustes retira los enlaces.
+   Este modo no escribe en el origen. Evita reemplazar tus PNG originales
+   al copiar manualmente los resultados.
+
+5. Para ROMS/nes/Juego.nes, coloca la imagen en una de estas rutas
+
+      ROMS/nes/media/Juego.lnra
+      ROMS/nes/media/box2dfront/Juego.lnra
+      ROMS/nes/media/mix2/Juego.lnra
+      ROMS/nes/media/wheel/Juego.lnra
+
+   Si has soltado imágenes sueltas, activa Colocar imágenes sueltas dentro
+   de media/ para que el ZIP incluya esa carpeta. Con una carpeta de origen
+   se respeta la estructura. Evita media/media. Si ScreenScraper añade un
+   sufijo, comprueba el nombre de la ROM antes de activar Quitar sufijos.
+   Con dos resultados que apuntan al mismo nombre, se conserva el primero
+   y se muestra un aviso. No se modifica gamelist.xml ni se inventan rutas.
+
+6. Con la ROM resaltada pulsa Z > Carátulas de emuladores. Elige una
+   de las modalidades detectadas o Media para las imágenes sueltas.
+   La carpeta elegida tiene prioridad. Conserva el nombre exacto de
+   la ROM hasta el último punto, incluidos región y revisión.
+
+VERIFICAR LA CARÁTULA   /   Desde la beta.21
+
+   En Archivos, selecciona el .lnra y pulsa A para ampliarlo. B vuelve.
+   Para entrar en media activa Mostrar ocultos en Archivos y partidas.
+   Puedes abrir los dos ejemplos de Extras/Prueba-LNRA sin juegos.
+   Si el fichero lleva por error la extensión .lnrs, también se admite
+   cuando contiene una imagen LNR1 o LNR2 válida. El formato habitual
+   es .lnra y el conversor sigue generando esa extensión.
+
+ELEGIR FORMATO
+
+   CI8        Desde la beta.19. El navegador prepara una paleta propia de
+              hasta 256 entradas por imagen. El píxel ocupa un byte y la
+              paleta completa, 512 bytes. La N64 los usa directamente.
+              Si hay transparencia, se reserva una entrada para ella.
+              La extensión sigue siendo .lnra. El archivo empieza por LNR2,
+              ancho y alto de 16 bits en big endian, 256 colores RGBA5551
+              en big endian e índices sin relleno al final de las filas.
+
+   RGBA16     El .lnra clásico de la beta.3 y posteriores. Empieza por LNR1,
+              ancho y alto en big endian y píxeles RGBA5551 de dos bytes.
+              Conserva más matices cuando una portada tiene muchos colores.
+              Los dos formatos nativos usan un bit de transparencia.
+
+   Comparar   El ZIP pone cada variante en su propia carpeta. Los botones
+              bajo la imagen cambian la vista entre CI8, RGBA16 y PNG.
+              Para una ROM nes/Juego.nes, lleva el contenido de CI8/media
+              a nes/media. Guarda RGBA16 y PNG en el PC para otra prueba.
+              Las dos variantes .lnra tienen el mismo nombre. Nunca mezcles
+              sus carpetas ni sustituyas tu única copia de un original.
+
+   PNG indexado  16, 32, 64, 128 o 256 entradas en total, con una paleta
+               adaptativa por imagen. La tabla tRNS conserva transparencia
+               por entrada. Un píxel totalmente transparente comparte la
+               entrada reservada si la imagen la necesita. Admite gradación
+               de alfa en el archivo. La N64 lo convierte en visible u oculto.
+               Puede ocupar menos que .lnra, aunque requiere descompresión.
+
+   PNG real    Color completo y alfa. Útil para otras aplicaciones y para
+               comparar la reducción sin cambiar la paleta. En esta opción
+               se desactivan los ajustes que no se aplican.
+
+   Juntos     Produce el .lnra RGBA16 y el PNG indexado en la misma ruta.
+              Retira el .lnra para probar el PNG. En los modos combinados,
+              la lista Paleta PNG afecta solo al PNG. CI8 admite siempre
+              hasta 256 entradas.
+
+QUÉ OCUPA UNA PORTADA DE 497 × 680
+
+   Límite         Resultado       CI8 (LNR2)        RGBA16 (LNR1)
+   158 × 158      115 × 158        18.690 B          36.348 B
+   152 × 168      123 × 168        21.184 B          41.336 B
+   200 × 184      134 × 184        25.176 B          49.320 B
+   200 × 240      175 × 240        42.520 B             —
+
+   Las cifras incluyen la cabecera y la paleta. El espacio asignado en la
+   tarjeta puede ser mayor por el tamaño de los clústeres. Para imágenes
+   diminutas de menos de 512 píxeles, RGBA16 ocupa menos que CI8.
+   El tamaño de PNG depende del contenido y de la compresión.
+
+TRAMADO Y ALFA
+
+   Sin tramado           Evita ruido en letras y logos. Es el valor inicial.
+   Floyd–Steinberg       Difunde el error a píxeles vecinos en degradados.
+   Ordenado 4 × 4        Patrón regular. Compara los fondos en tu CRT.
+   Umbral 96             Valor inicial de alfa para .lnra, como usa el lector
+                         PNG. Prueba 128 para recortar bordes, 1 para conservar
+                         píxeles tenues y 255 para dejar solo los opacos.
+
+PRUEBA EN CONSOLA
+
+   En Archivos, detente 0,5 s al llegar a una portada nueva. Si la
+   portada sigue en la caché, se muestra sin esa espera. Con 8 MB,
+   el menú puede recordar hasta 16 imágenes CI8, incluidas las que
+   se adelantan a la selección. Con 4 MB reduce la reserva.
+   Con una imagen cuadrada, el perfil 200 × 240 permite hasta 200 × 200.
+   La carpeta media puede permanecer oculta. Para mostrarla en el menú
+   activa Ajustes > Archivos y partidas > Mostrar ocultos.
+
+   Usa dos copias propias en directorios separados. En el primero deja
+   tu imagen original. En el segundo, conserva solo el formato convertido.
+   Mide desde que detienes el cursor y repite al volver desde el título
+   vecino. Mantén la música activa y anota el Pak. Para practicar con la
+   estructura, consulta Extras/Ejemplo-EmulationStation/LEEME.txt.
+
+   Antes de la beta.19 usa RGBA16 o un PNG/JPG de origen. La beta.26
+   reconoce LNR1 y LNR2 de forma automática. Si falla la cabecera, el
+   tamaño o la lectura, se intenta la siguiente variante. No hay CRC
+   interno en .lnra. Conserva una copia de las imágenes en el ordenador.
+
+Código y utilidad de LaNaveRETRO / PaPer-DJ. GNU AGPL v3.
+El HTML contiene todo el código. Licenses/LICENSE-AGPL-3.0.txt en el ZIP.

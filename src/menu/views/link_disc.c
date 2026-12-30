@@ -18,6 +18,7 @@
  */
 
 #include <libdragon.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -47,7 +48,9 @@ typedef struct {
     component_boxart_t *art;
 } item_t;
 
-static item_t   items[LD_MAX];
+/* Only this modal picker needs its 4608 bytes. disclink_store itself uses
+   the shared browser workspace, so the two must remain independent. */
+static item_t *items;
 static int      item_count = 0;
 static int      sel = 0;
 static int      scroll_row = 0;
@@ -397,6 +400,8 @@ void view_link_disc_init (menu_t *menu) {
     linked = false;
     sel = 0;
     scroll_row = 0;
+    if(!items)items=calloc(LD_MAX,sizeof(*items));
+    if(!items){item_count=0;return;}
     if (src_path) { path_free(src_path); src_path = NULL; }
     src_disp[0] = '\0';
     src_is_disc = false;
@@ -418,6 +423,7 @@ void view_link_disc_init (menu_t *menu) {
 
 static void deinit (void) {
     free_items();
+    free(items);items=NULL;
     if (src_path) { path_free(src_path); src_path = NULL; }
     cart_mode = false;
     src_fav   = -1;

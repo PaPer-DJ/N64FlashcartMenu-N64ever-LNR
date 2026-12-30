@@ -76,10 +76,12 @@ static struct {bool loading;surface_t *image;} image_slot,*load_boxart=&image_sl
 #define SX_ROWS 7
 static bool creating_save,state_progress,sx_error;
 static int sharp_launch=SHARP_ORIGINAL,sx_row;
+#define JOYPAD_STYLE_N64 1
+#define joypad_get_style(p) JOYPAD_STYLE_N64
 #include "session_draw.inc"
 #include "load152.inc"
 #include "menu/resume.h"
-static struct {unsigned row,count,total,queued;bool preview,error,activate,scanning,incomplete;uint16_t *thumb;resume_request_t slots[6];} fixture;
+static struct {unsigned row,count,total,queued,thumb_w;bool preview,error,activate,scanning,incomplete,zooming,confirm;uint16_t *thumb;resume_request_t slots[6];} fixture;
 #define cards (&fixture)
 #include "save_draw.inc"
 #undef cards
@@ -108,24 +110,32 @@ static void walkthrough(void){
     fixture.count=fixture.total=fixture.queued=2;fixture.row=1;fixture.preview=true;
     fixture.slots[0]=(resume_request_t){.slot=1,.len=0x800000,.day=0x261222,.time=0x184500};
     fixture.slots[1]=(resume_request_t){.slot=2,.len=0x800000,.day=0x261223,.time=0x121300};
-    static uint16_t shot[80*60];fixture.thumb=shot;
-    for(int y=0;y<60;++y)for(int x=0;x<80;++x) {
+    static uint16_t shot[128*96];fixture.thumb=shot;fixture.thumb_w=128;
+    for(int yy=0;yy<96;++yy)for(int xx=0;xx<128;++xx) {
+        int x=xx*80/128,y=yy*60/96;
         int r=28-y/5,g=8+y/5,b=19;
         if((x-52)*(x-52)+(y-26)*(y-26)<150) r=31,g=26,b=14;
         if(y>31+abs(x-50)/6)r=13,g=6,b=23;
         if(y>46+abs(x-12)/4 || y>41+abs(x-77)/3)r=3,g=5,b=10;
-        shot[y*80+x]=(r<<11)|(g<<6)|(b<<1)|1;
+        shot[yy*128+xx]=(r<<11)|(g<<6)|(b<<1)|1;
     }
     card_draw();dump("cargar-estado");
+    fixture.zooming=true;card_draw();dump("zoom-saves");fixture.zooming=false;
     fixture.row=2;fixture.preview=false;card_draw();dump("inactivo");
     fixture.queued=0;card_draw();dump("activar");
     fixture.row=0;fixture.preview=true;fixture.count=1;fixture.slots[1].len=0;
     card_draw();dump("ficha-slots");
+    fixture.confirm=true;card_draw();dump("borrar-saves");fixture.confirm=false;
     fixture.row=1;fixture.preview=false;card_draw();dump("disponible");
     fixture.row=2;card_draw();dump("ir-al-libre");
     m.load.rom_info.settings.session|=4;
     sx_row=1;sx_draw(&m);dump("sesion-pak");
     ram_profile=4;sx_draw(&m);dump("sesion-4m");ram_profile=8;
+    states=1|(2<<2);sx_draw(&m);dump("sesion-rumble");
+    states=1|(3<<2);sx_draw(&m);dump("sesion-fisico");
+    states=1|(1<<2);sx_draw(&m);dump("sesion-libre");
+    m.load.rom_info.settings.session|=SX_SHOT;
+    m.settings.shot_mib=8;sx_row=2;sx_draw(&m);dump("sesion-png");
 }
 
 int main(int argc,char **argv){

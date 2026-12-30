@@ -34,13 +34,18 @@ extern char cart_card_byteswap;
 // aliases back over the start), corrupting anything bigger than a few MiB. This
 // mirrors how the official EverDrive-64 OS loads ROMs (BiCartRomWr -> sysPI_wr).
 #ifdef LNR_SC64_FULL
-// The SC64 transfer path never uses this buffer. Keep the same aligned
-// chunked fallback without reserving 128 KiB in the dedicated FULL build.
+/* This fallback is linked even on SummerCart64. Borrow the idle, aligned
+   decode lane during the synchronous copy instead of pinning 8 KiB that
+   the SC64 transfer path never uses. Both loops wait for PI completion
+   before handing control to the progress callback. */
 #define LOAD_CHUNK_SIZE  KiB(8)
+extern void *view_grid_idle_scratch(void);
+static inline uint8_t *load_buffer(void) { return view_grid_idle_scratch(); }
 #else
 #define LOAD_CHUNK_SIZE  KiB(128)
+static uint8_t __attribute__((aligned(16))) ed64_buffer[LOAD_CHUNK_SIZE];
+static inline uint8_t *load_buffer(void) { return ed64_buffer; }
 #endif
-static uint8_t __attribute__((aligned(16))) load_bounce[LOAD_CHUNK_SIZE];
 
 static flashcart_firmware_version_t ed64_xseries_get_firmware_version (void) {
     flashcart_firmware_version_t version_info;
@@ -112,6 +117,7 @@ static flashcart_err_t ed64_xseries_load_rom (char *rom_path, flashcart_progress
 
     size_t sdram_size = rom_size; // (MiB(64) - KiB(128));
 
+    uint8_t *const load_bounce = load_buffer();
     for (uint32_t offset = 0; offset < sdram_size; offset += LOAD_CHUNK_SIZE) {
         size_t block_size = MIN(sdram_size - offset, LOAD_CHUNK_SIZE);
 
@@ -182,6 +188,7 @@ static flashcart_err_t ed64_xseries_load_file (char *file_path, uint32_t rom_off
 
     // Same SD -> RDRAM -> SDRAM (PI DMA) staging as load_rom, to avoid the
     // SD->SDRAM direct-DMA address wrap on large transfers.
+    uint8_t *const load_bounce = load_buffer();
     for (uint32_t offset = 0; offset < file_size; offset += LOAD_CHUNK_SIZE) {
         size_t block_size = MIN(file_size - offset, LOAD_CHUNK_SIZE);
 

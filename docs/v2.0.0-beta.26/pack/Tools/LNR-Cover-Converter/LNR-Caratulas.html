@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'">
+<title>N64ever-LNR · Conversor de carátulas · beta.26</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eaf1ff;background:#080f1e;font:15px/1.48 'Segoe UI',system-ui,sans-serif;--a:#51e6ce;--dim:#9fadc9;--line:#2c3c57;color-scheme:dark}
+main{width:min(1110px,94%);margin:26px auto}nav,section,.row,.segment,footer,header{display:flex;align-items:center;gap:12px}
+nav{letter-spacing:1.55px;font-weight:800;font-size:13px;border-bottom:1px solid var(--line);padding-bottom:17px}
+nav b{border-radius:4px;padding:3px 9px;background:var(--a);color:#071424;transform:skewX(-11deg);font-size:17px;letter-spacing:0}
+nav span{margin-left:auto;color:var(--a);font-size:11px}h1{font-size:clamp(28px,4vw,40px);margin:21px 0 3px;letter-spacing:-1.6px;line-height:1.16}
+h2{font-size:18px;margin:0;font-weight:650}p{margin:4px 0;color:var(--dim)}.sub{margin-bottom:20px}
+section{align-items:stretch;gap:18px}.left,.right,article{min-width:0}article{background:#111c30;border:1px solid #253754;padding:21px 22px;border-radius:15px}
+.left{flex:1.2;display:grid;grid-template-rows:auto 1fr;gap:15px}.right{flex:1}header{margin-bottom:15px}
+header b{font-size:12px;background:#1f3651;border-radius:7px;line-height:27px;width:27px;text-align:center;color:#85eedd}
+header small{margin-left:auto;color:var(--a)}#drop{position:relative;text-align:center;padding:20px 10px 24px;border:1.5px dashed #56809c;border-radius:12px;background:linear-gradient(130deg,#142c40,#182544)}
+#drop.hot{background:#1d4655;outline:2px solid var(--a)}#drop p{margin:3px 0 15px;font-size:13px}#drop .row{justify-content:center;flex-wrap:wrap}
+svg{width:53px;color:var(--a)}button,select,a.save{color:#f4f8ff;background:#223452;border:1px solid #435877;border-radius:8px;cursor:pointer;font:inherit;font-weight:600;padding:9px 14px;text-decoration:none}
+button:hover,a.save:hover{border-color:var(--a)}select{display:block;min-height:39px;line-height:19px;width:100%;margin:5px 0 12px;font-size:14px;padding:9px 8px;color:#fff;background:#101b2c;font-weight:450}
+label{display:block;color:#cedaf1;font-size:14px}button:disabled,select:disabled,.muted{opacity:.48;cursor:default}
+.primary,a.save{color:#071e2b;background:var(--a);border-color:transparent;font-weight:720}
+input{accent-color:var(--a);width:15px;height:15px;margin-left:0;vertical-align:-2px}
+#formats{font-size:13px;min-height:44px;background:#0d1729;border-left:3px solid #70c4fa;padding:9px 12px;margin:0 0 15px;color:#bed3f0}
+.segment>*{flex:1;min-width:0}.segment{align-items:start}.segment.a{border-top:1px solid var(--line);padding-top:16px;margin-top:12px}
+#convert{width:100%;padding:12px}#reset{margin-left:auto;font-size:12px;border:0;background:transparent;color:var(--a);padding:4px}
+#preview{width:178px;height:189px;object-fit:scale-down;image-rendering:pixelated;background:repeating-conic-gradient(#142336 0 25%,#22344a 0 50%) 0/19px 19px;border-radius:8px}
+#example{gap:20px}#example div{min-width:0}#title{overflow-wrap:anywhere;line-height:1.3;margin:0 0 8px;font-size:16px}#out{color:var(--a);font-weight:600}
+#navigation button{padding:1px 11px}#navigation{margin-top:13px}#status{font-size:14px;color:#d4e5ff;overflow-wrap:anywhere}
+progress{width:100%;height:7px;accent-color:var(--a);border:0;border-radius:4px;overflow:hidden}progress::-webkit-progress-bar{background:#243654}progress::-webkit-progress-value{background:var(--a)}#links{display:flex;gap:9px;flex-wrap:wrap}a.save{font-size:14px;margin-top:10px}
+#info{font-size:13px;font-weight:450;margin-top:9px}#log{font:13px/1.35 monospace;color:#ffd69c;max-height:140px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+#log:empty{display:none}footer{margin-top:14px;align-items:start;color:var(--dim);font-size:13px}footer b{color:#75d8fd;white-space:nowrap}strong{color:#dbe6f8}
+[hidden]{display:none!important}.stop{background:#622b40;border-color:#ce5275}#foot{margin-top:14px}#list{margin-bottom:0}
+@media(max-width:850px){section{display:block}.right{margin-top:15px}#preview{width:140px}nav{font-size:11px;gap:7px}article{padding:16px}.segment{flex-wrap:wrap}.segment label{min-width:155px}}
+select{appearance:none;height:40px;padding:0 30px 0 10px;font:14px Arial,sans-serif;line-height:normal}
+select{background:linear-gradient(45deg,transparent 50%,#90cde4 50%) right 17px center/6px 6px no-repeat,linear-gradient(135deg,#90cde4 50%,transparent 50%) right 11px center/6px 6px no-repeat,#101b2c}
+option{background:#101b2c;color:#fff}
+#savings{font-size:13px;font-weight:600;color:#ffc973}
+#variants{gap:6px;flex-wrap:wrap;margin:15px 0 0}
+#variants button{font-size:12px;padding:7px 10px}
+#variants [aria-pressed=true]{border-color:var(--a);color:var(--a);background:#123135}
+#preview{width:200px;height:240px;flex-shrink:0}
+#example>div{flex:1}
+#formats{min-height:54px}
+#sizeHint{font-size:13px;margin:-4px 0 12px}
+#links a{margin-top:7px}
+@media(max-width:980px){#preview{width:155px;height:198px}}
+@media(max-width:540px){#example{gap:10px}#preview{width:128px;height:166px}#example>div{font-size:13px}#title{font-size:14px}#navigation{gap:6px}#navigation button{padding:1px 8px}#reset{font-size:11px}header{gap:7px}h2{font-size:16px}nav{letter-spacing:.6px}nav b{padding:3px 6px}#links a{font-size:13px}#formats{min-height:0}}
+@media(max-width:360px){#example{display:block}#preview{width:100%;height:190px}nav{flex-wrap:wrap}#navigation{flex-wrap:wrap}}
+
+.method{gap:4px;padding:4px;background:#0d1729;border:1px solid var(--line);border-radius:11px;width:fit-content;margin-bottom:18px}
+.method button{font-size:14px;border:0;background:transparent;color:var(--dim)}
+.method [aria-pressed=true]{color:#e9ffff;background:#1a4350;box-shadow:inset 0 0 0 1px #47cbb7}
+#cardPanel p{font-size:14px}#cardPanel .left{grid-template-rows:auto 1fr}
+#pickerLine{display:flex;align-items:center;margin:15px 0 6px;gap:12px;flex-wrap:wrap}
+#diskName,#sampleName,#samplePath,#sdStatus{overflow-wrap:anywhere;min-width:0}
+#totals{background:#102e36;color:var(--a);font-weight:650;margin:15px 0 10px;padding:11px 14px;border-radius:8px}
+summary{font-size:14px;color:#99c8ee;cursor:pointer}
+#sampleWrap>div{flex:1;min-width:0}#sample{width:128px;height:154px;background:#0c1323;border-radius:8px;flex-shrink:0;image-rendering:pixelated}
+#sampleName{font-size:16px;margin:0 0 6px}#cardPanel #samplePath{color:var(--a);font-size:13px;margin-top:8px}
+.warning{margin:18px 0 6px;padding:14px 15px;border-radius:8px;border:1px solid #795636;background:#33271c}
+.warning strong{color:#ffce89}#cardPanel .warning p{color:#e6caaa;font-size:13px}
+.choice{display:flex;gap:8px;align-items:start;line-height:1.45;padding:13px 0;border-bottom:1px solid var(--line);cursor:pointer;font-weight:600}
+.choice small{display:block;color:var(--dim);font-size:13px;font-weight:400;margin-top:3px}
+.choice input{flex-shrink:0;width:18px;height:18px}#sdButtons{margin:16px 0 12px}#applySD{flex:1}
+#sdLog:empty,#itinerary:empty{display:none}#sdLog,#itinerary{white-space:pre-wrap;overflow-wrap:anywhere;max-height:168px;overflow:auto;background:#0c1424;color:#ffd69c;padding:10px;font:12px/1.55 monospace}
+#itinerary{color:#c6daed}#diskTip{margin-top:20px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}
+#cardPanel #diskTip p,#cardPanel #freeSpace,#cardPanel #support{font-size:13px}#cardPanel #freeSpace{margin-top:10px}
+@media(max-width:520px){.method{display:flex;width:auto}.method button{flex:1;padding:8px;font-size:13px}#sample{width:96px;height:115px}#cardPanel article{padding:16px}#cardPanel .left{display:grid;grid-template-columns:minmax(0,1fr)}#cardPanel header{flex-wrap:wrap}}
+
+footer>div{min-width:0;overflow-wrap:anywhere}
+</style>
+<main>
+<nav><b>LNR</b> N64ever &nbsp; / &nbsp; BETA.26 <span>● &nbsp; SIN CONEXIÓN</span></nav>
+<h1>Conversor de carátulas</h1>
+<p class="sub">Elige entre descargar un ZIP o convertir los PNG directamente en las carpetas de tu tarjeta.</p>
+<div class="row method" role="group" aria-label="Destino">
+ <button id="zipTab" aria-pressed="true">Preparar un ZIP</button><button id="cardTab" aria-pressed="false">Actualizar la microSD</button>
+</div>
+<section id="cardPanel" hidden>
+ <div class="left">
+  <article>
+   <header><b>01</b><h2>Carpeta de juegos</h2><small>Lectura inicial</small></header>
+   <p>Selecciona <strong>ROMS</strong>, una carpeta de sistema o <strong>thumbnails</strong>. El análisis local busca PNG en <strong>media</strong> y en las cuatro carpetas <strong>Named_*</strong> de Libretro.</p>
+   <div id="pickerLine"><button id="scanSD">Elegir carpeta</button><strong id="diskName"></strong></div>
+   <p id="support"></p>
+   <div id="checklist" hidden>
+    <div id="totals"></div>
+    <details><summary>Revisar archivos y destinos</summary><pre id="itinerary"></pre><button id="moreFiles">Ver más</button></details>
+   </div>
+  </article>
+  <article>
+   <header><b>02</b><h2>Resultado en la consola</h2></header>
+   <div class="row" id="sampleWrap">
+    <canvas id="sample" width="200" height="240" aria-label="Vista previa del primer resultado"></canvas>
+    <div><h3 id="sampleName">Nativo CI8</h3><p id="sampleSize">Hasta 200 × 240 píxeles y 256 colores. Conserva las proporciones, la transparencia de un bit y el nombre del archivo.</p><p id="samplePath">Cada .lnra quedará junto al PNG al que sustituye.</p></div>
+   </div>
+  </article>
+ </div>
+ <article class="right">
+  <header><b>03</b><h2>Sustitución de PNG</h2></header>
+  <label>Perfil para N64ever-LNR<select id="sdSize"><option value="240">CI8 · 200 × 240 px · mayor detalle</option><option value="184">CI8 · 200 × 184 px · equilibrado</option><option value="168">CI8 · 152 × 168 px · compacto</option></select></label>
+  <div class="warning"><strong>Se sustituirán los PNG originales</strong><p>El conversor escribirá y comprobará cada .lnra antes de eliminar su PNG. Para conservar los originales, activa la copia en <b>media.png</b>.</p></div>
+  <label class="choice"><input id="keepPNG" type="checkbox" autocomplete="off"><span>Conservar los originales en <b>media.png</b><small>Guarda las mismas subcarpetas junto a media. Necesitarás espacio para ambos formatos.</small></span></label>
+  <label class="choice"><input id="replacePNG" type="checkbox" autocomplete="off"><span>Convertir y sustituir los PNG detectados<small id="eraseHint"></small></span></label>
+  <p id="freeSpace"></p>
+  <div class="row" id="sdButtons"><button id="applySD" class="primary" disabled>Convertir y sustituir</button><button class="stop" id="stopSD" hidden>Detener</button></div>
+  <progress id="sdProgress" value="0" max="1"></progress><p id="sdStatus" role="status" aria-live="polite">Elige una carpeta para empezar. El análisis no cambia archivos.</p>
+  <pre id="sdLog"></pre>
+  <div id="diskTip"><strong>Trabajo local</strong><p>Descomprime el paquete en el PC. Cierra otros programas que escriban en la tarjeta y espera a que termine el proceso antes de expulsarla. Se omiten los destinos que ya existen.</p></div>
+ </article>
+</section>
+<section id="zipPanel"><div class="left">
+<article><header><b>01</b><h2>Imágenes de origen</h2><small id="count">Sin archivos</small></header>
+<div id="drop">
+<svg viewBox="0 0 56 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M5 38V10a3 3 0 013-3h14l5 6h21a3 3 0 013 3v22a3 3 0 01-3 3H8a3 3 0 01-3-3Z"/><path d="M20 26l8 7 8-7m-8 7V17"/></svg>
+<h2>Arrastra aquí archivos o carpetas</h2><p>PNG, JPG, WebP y BMP · Se conservan las subcarpetas</p>
+<div class="row"><button id="pick">Elegir imágenes</button><button id="pickDir">Elegir carpeta</button></div>
+<input type="file" id="files" multiple hidden accept=".jpg,.jpeg,.png,.bmp,.webp"><input type="file" id="dir" webkitdirectory multiple hidden>
+</div>
+<p id="info">Puedes soltar la carpeta <strong>media</strong> o varios sistemas de EmulationStation a la vez. Se omiten los vídeos y las ROM.</p>
+</article>
+<article><header><b>02</b><h2>Vista previa</h2><button id="clear" style="margin-left:auto;font-size:12px;padding:4px 9px">Vaciar lista</button></header>
+<div class="row" id="example"><canvas width="158" height="158" id="preview" aria-label="Resultado de la conversión"></canvas>
+<div><h3 id="title">Sin selección</h3><p id="origin">Selecciona una imagen para ver el resultado.</p><p id="out"></p><p id="savings"></p><p id="target" style="font-size:12px;overflow-wrap:anywhere"></p>
+<div class="row" id="navigation" hidden><button id="prev" aria-label="Anterior">‹</button><span id="position"></span><button id="next" aria-label="Siguiente">›</button></div></div></div>
+<div class="row" id="variants" aria-label="Comparar resultados" hidden></div>
+</article></div>
+<article class="right"><header><b>03</b><h2>Ajustes de salida</h2><button id="reset">Restaurar ajustes</button></header>
+<form id="settings">
+<label>Formato<select id="format">
+<option value="ci8">Nativo CI8 · 256 colores (.lnra)</option>
+<option value="lnra">Nativo RGBA16 · color directo (.lnra)</option>
+<option value="compare">Comparar CI8, RGBA16 y PNG indexado</option>
+<option value="indexed">PNG indexado + alfa · paleta por imagen</option>
+<option value="png">PNG en color real + alfa</option>
+<option value="both">RGBA16 y PNG indexado juntos</option></select></label>
+<p id="formats"></p>
+<label>Tamaño máximo · conserva proporciones<select id="size">
+<option value="200x184">200 × 184 px · equilibrado</option>
+<option value="200x240" id="tall">200 × 240 px · vertical, solo CI8</option>
+<option value="152x168">152 × 168 px · explorador</option>
+<option value="158x158">158 × 158 px · clásico</option>
+<option value="128x128">128 × 128 px · compacto</option>
+<option value="96x96">96 × 96 px · mínimo</option></select></label>
+<p id="sizeHint"></p>
+<div class="segment"><label><span id="paletteLabel">Paleta PNG</span><select id="colors"><option>256</option><option>128</option><option>64</option><option>32</option><option>16</option></select></label>
+<label>Tramado<select id="dither"><option value="no">Sin tramado</option><option value="fs">Floyd–Steinberg</option><option value="bayer">Ordenado 4 × 4</option></select></label></div>
+<label>Transparencia<select id="alpha"><option value="96">Automática · umbral N64 de 96</option><option value="128">Contorno medio · umbral de 128</option><option value="1">Conservar todo píxel visible</option><option value="255">Solo píxeles opacos</option></select></label>
+<label><input id="strip" type="checkbox"> Quitar sufijos como -image, -box2dfront o -wheel</label>
+<label><input id="flat" type="checkbox"> Colocar imágenes sueltas dentro de media/</label>
+</form>
+<p id="info2" style="font-size:13px;margin-top:9px">El nombre debe coincidir con la ROM. Las imágenes pequeñas conservan su tamaño.</p>
+<div class="segment a"><button id="convert" class="primary" disabled>Preparar ZIP</button><button class="stop" id="cancel" hidden>Detener</button></div>
+<progress id="progress" value="0" max="1"></progress><p id="status" role="status" aria-live="polite">Añade imágenes para empezar.</p>
+<div id="links"></div><pre id="log"></pre>
+</article></section>
+<footer><b>EN LA SD</b><div>Para <strong>nes/Juego.nes</strong> puedes usar <strong>nes/media/boxes/Juego.lnra</strong> o <strong>thumbnails/nes/Named_Boxarts/Juego.lnra</strong>. El menú lee también PNG y JPEG. Elige el tipo de imagen con Z sobre la ROM.</div></footer>
+</main><script>
+"use strict";
+const $=id=>document.getElementById(id), txt=(id,s)=>$(id).textContent=s;
+const sizeStr=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(1)+' MiB';
+const encode=s=>new TextEncoder().encode(s), join=(...arr)=>{const a=new Uint8Array(arr.reduce((s,t)=>s+t.length,0));let i=0;for(let t of arr){a.set(t,i);i+=t.length}return a};
+const be=n=>new Uint8Array([n>>>24,n>>>16,n>>>8,n]);
+const table=Uint32Array.from({length:256},(_,c)=>{for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);return c>>>0});
+function crc(b){let c=-1;for(let x of b)c=(c>>>8)^table[(c^x)&255];return (~c)>>>0}
+function chunk(type,bytes){const b=join(encode(type),bytes);return join(be(bytes.length),b,be(crc(b)))}
+async function indexedPNG(w,h,pal,idx){
+ const raw=new Uint8Array((w+1)*h);
+ for(let y=0;y<h;y++)raw.set(idx.subarray(y*w,y*w+w),y*(w+1)+1);
+ const packed=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
+ return join(Uint8Array.of(137,80,78,71,13,10,26,10),chunk('IHDR',join(be(w),be(h),Uint8Array.of(8,3,0,0,0))),
+ chunk('PLTE',Uint8Array.from(pal.flatMap(p=>p.slice(0,3)))),chunk('tRNS',Uint8Array.from(pal.map(p=>p[3]))),
+ chunk('IDAT',new Uint8Array(packed)),chunk('IEND',new Uint8Array()));
+}
+// ZIP store, UTF-8 filenames, independent archives kept below 64 MiB.
+class Pack {
+ constructor(){this.offset=0;this.records=[];this.parts=[]}
+ add(name,bytes){
+ const b=encode(name),len=bytes.length,check=crc(bytes),stamp=new Date();
+ const date=((stamp.getFullYear()-1980)<<9)|((stamp.getMonth()+1)<<5)|stamp.getDate(),time=(stamp.getHours()<<11)|(stamp.getMinutes()<<5)|(stamp.getSeconds()>>1);
+ const rec=new Uint8Array(30),v=new DataView(rec.buffer);
+ v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,2048,true);v.setUint16(10,time,true);v.setUint16(12,date,true);
+ v.setUint32(14,check,true);v.setUint32(18,len,true);v.setUint32(22,len,true);v.setUint16(26,b.length,true);
+ this.parts.push(rec,b,bytes);
+ const central=new Uint8Array(46),d=new DataView(central.buffer);
+ d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);central.set(rec.subarray(4),6);d.setUint32(42,this.offset,true);
+ this.records.push(join(central,b));this.offset+=30+b.length+len;
+ }
+ finish(){const end=new Uint8Array(22),d=new DataView(end.buffer),c=this.records;
+ d.setUint32(0,0x06054b50,true);d.setUint16(8,c.length,true);d.setUint16(10,c.length,true);
+ d.setUint32(12,c.reduce((n,x)=>n+x.length,0),true);d.setUint32(16,this.offset,true);
+ return new Blob([...this.parts,...c,end],{type:"application/zip"})}
+}
+// Variance-weighted median cut over an RGBA histogram. Keep a dedicated
+// transparent entry. Semi-transparent edges have their own alpha values.
+function paletteOf(data,n){
+ const hist=new Map();let clear=false;
+ for(let i=0;i<data.length;i+=4){
+  const r=data[i],g=data[i+1],b=data[i+2],a=data[i+3];
+  if(a===0){clear=true;continue}
+  const k=(r>>3)*131072+(g>>3)*4096+(b>>3)*128+(a>>1);
+  let p=hist.get(k);
+  if(!p){p=[0,0,0,0,0];hist.set(k,p)}
+  p[0]+=r;p[1]+=g;p[2]+=b;p[3]+=a;p[4]++;
+ }
+ const pal=clear?[[0,0,0,0]]:[];
+ if(!hist.size)return pal;
+ const pts=[...hist.values()];for(let p of pts)for(let k=0;k<4;k++)p[k]/=p[4];
+ function box(points){
+  const sum=[0,0,0,0],sq=[0,0,0,0];let pop=0;
+  for(let p of points){pop+=p[4];for(let k=0;k<4;k++){sum[k]+=p[k]*p[4];sq[k]+=p[k]*p[k]*p[4]}}
+  const mean=sum.map(v=>Math.round(v/pop)),weight=[0.78,1.35,0.6,1.8];
+  const var4=sum.map((v,k)=>(sq[k]-v*v/pop)*weight[k]);
+  let score=points.length>1?Math.max(...var4):0;
+  return {points,mean,score,pop,axis:var4.indexOf(score)};
+ }
+ const boxes=[box(pts)];
+ while(boxes.length+pal.length<n){
+  let j=0;for(let i=1;i<boxes.length;i++)if(boxes[i].score>boxes[j].score)j=i;
+  let {points,axis,score,pop}=boxes[j];if(score<=0)break;
+  points.sort((a,b)=>a[axis]-b[axis]);let mid=0,count=0;
+  while(mid<points.length-1 && count<pop/2)count+=points[mid++][4];
+  boxes[j]=box(points.slice(0,mid));boxes.push(box(points.slice(mid)));
+ }
+ return pal.concat(boxes.map(b=>b.mean));
+}
+function quant(data,w,h,pal,mode,cut){
+ const idx=new Uint8Array(w*h),out=new Uint8ClampedArray(data.length);
+ const fs=mode==='fs',err=fs?new Float32Array(data):data,bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+ const first=pal&&pal[0][3]===0?1:0,amp=pal?Math.min(4,17/Math.sqrt(pal.length)):.5;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const j=y*w+x,i=j*4,a=data[i+3],bias=mode==='bayer'?(bayer[(y%4)*4+x%4]-7.5)*amp:0;
+  if(!a)continue;
+  const r=Math.min(255,Math.max(0,err[i]+bias)),g=Math.min(255,Math.max(0,err[i+1]+bias)),b=Math.min(255,Math.max(0,err[i+2]+bias));
+  if(pal){
+   let best=Infinity,chosen=first;
+   for(let p=first;p<pal.length;p++){
+    let q=pal[p],dr=r-q[0],dg=g-q[1],db=b-q[2],da=a-q[3];
+    let d=.78*dr*dr+1.35*dg*dg+.60*db*db+1.8*da*da;
+    if(d<best){best=d;chosen=p}
+   }
+   idx[j]=chosen;out.set(pal[chosen],i);
+  }else{
+   out[i]=(r>>3)*255/31;out[i+1]=(g>>3)*255/31;out[i+2]=(b>>3)*255/31;out[i+3]=a>=cut?255:0;
+  }
+  if(fs&&out[i+3])for(let c=0;c<3;c++){
+   const e=(Math.min(255,Math.max(0,err[i+c]))-out[i+c])*(a/255)/16;
+   if(x+1<w)err[i+c+4]+=7*e;
+   if(y+1<h){if(x)err[i+c+w*4-4]+=3*e;err[i+c+w*4]+=5*e;if(x+1<w)err[i+c+w*4+4]+=e}
+  }
+ }
+ return {idx,out};
+}
+function lnra(w,h,pix){
+ const b=new Uint8Array(8+2*w*h);b.set([76,78,82,49,w>>>8,w,h>>>8,h]);
+ const v=new DataView(b.buffer);
+ for(let i=0;i<pix.length;i+=4)v.setUint16(8+i/2,(pix[i]>>3)<<11|(pix[i+1]>>3)<<6|(pix[i+2]>>3)<<1|(pix[i+3]>0?1:0));
+ return b;
+}
+// Reduce alpha before palette generation. The preview and dithering
+// use the same 5-bit channels that the N64 will look up in the TLUT.
+function nativeCI8(w,h,pix,o){
+ if(w<1||w>200||h<1||h>240)throw Error('Tamaño fuera del límite de CI8.');
+ const src=pix.slice();
+ for(let i=3;i<src.length;i+=4)src[i]=src[i]>=o.cut?255:0;
+ const pal=paletteOf(src,256);
+ for(const p of pal)for(let k=0;k<3;k++){
+  const n=Math.round(p[k]*31/255);p[k]=(n<<3)|(n>>2);
+ }
+ const q=quant(src,w,h,pal,o.mode),bytes=new Uint8Array(520+w*h);
+ bytes.set([76,78,82,50,w>>>8,w,h>>>8,h]);
+ const v=new DataView(bytes.buffer);
+ pal.forEach(([r,g,b,a],i)=>v.setUint16(8+i*2,(r>>3)<<11|(g>>3)<<6|(b>>3)<<1|(a?1:0)));
+ bytes.set(q.idx,520);
+ return {bytes,pixels:q.out,count:new Set(q.idx).size};
+}
+function opts(){
+ const [mw,mh]=$('size').value.split("x").map(Number);
+ return {mw,mh,format:$('format').value,n:+$('colors').value,mode:$('dither').value,cut:+$('alpha').value,strip:$('strip').checked,flat:$('flat').checked};
+}
+function basename(path,o){
+ let name=path.replace(/\.[^.]+$/,'');
+ let dir=name.slice(0,name.lastIndexOf('/')+1),base=name.slice(dir.length);
+ if(o.strip)base=base.replace(/[-_](image|images|box2dfront|box2d|box3d|boxes|mix[12]|wheels?|marquees?|thumb|screenshots?|cover|boxart)$/i,'');
+ if(o.flat&&!dir)dir='media/';
+ if(!base||/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base)||base.startsWith('.')||base.endsWith('.')||base.endsWith(' '))throw Error('Nombre vacío, oculto o incompatible');
+ return dir+base;
+}
+async function convertOne(item,o){
+ const f=item.file,stem=basename(item.path,o),compare=o.format==='compare';
+ if(o.mw>200||o.mh>(o.format==='ci8'?240:184))throw Error('Tamaño incompatible con el formato.');
+ if(f.size>64*1024*1024)throw Error('Imagen de más de 64 MiB');
+ const im=await createImageBitmap(f);
+ const ow=im.width,oh=im.height;
+ const scale=Math.min(1,o.mw/ow,o.mh/oh);
+ const w=Math.max(1,Math.round(ow*scale)),h=Math.max(1,Math.round(oh*scale));
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ try{ctx.drawImage(im,0,0,w,h)}finally{im.close()}
+ const rgba=ctx.getImageData(0,0,w,h).data,blobs=[];
+ function addResult(label,ext,bytes,pixels,count=0){
+  const prefix=compare?label+'/':'';
+  blobs.push({label,name:prefix+stem+ext,bytes,pixels,count});
+ }
+ if(o.format==='ci8'||compare){
+  const ci=nativeCI8(w,h,rgba,o);
+  addResult('CI8','.lnra',ci.bytes,ci.pixels,ci.count);
+ }
+ if(o.format==='lnra'||o.format==='both'||compare){
+  const q=quant(rgba,w,h,null,o.mode,o.cut);
+  addResult('RGBA16','.lnra',lnra(w,h,q.out),q.out);
+ }
+ if(o.format==='indexed'||o.format==='both'||compare){
+  if(!('CompressionStream'in window))throw Error('PNG indexado requiere Chrome, Edge o Firefox reciente.');
+  const pal=paletteOf(rgba,o.n),q=quant(rgba,w,h,pal,o.mode);
+  addResult('PNG','.png',await indexedPNG(w,h,pal,q.idx),q.out,pal.length);
+ }else if(o.format==='png'){
+  const b=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!b)throw Error('Fallo al escribir PNG');
+  addResult('PNG','.png',new Uint8Array(await b.arrayBuffer()),rgba);
+ }
+ return {ow,oh,w,h,blobs,preview:blobs[0].pixels,colors:blobs[0].count};
+}
+let files=[],at=0,nonce=0,busy=false,cancelled=false,urls=[];
+function note(s){$('log').append(document.createTextNode(s+'\n'))}
+function cleanup(){for(let u of urls)URL.revokeObjectURL(u);urls=[];$('links').replaceChildren()}
+function lock(v){
+ busy=v;for(let e of document.querySelectorAll('button,select,input'))if(e.id!=='cancel')e.disabled=v;
+ $('convert').disabled=v||!files.length;
+ if(!v){describe();refreshSD()}
+}
+function describe(){
+ const f=$('format').value;
+ const ci=f==='ci8',tall=$('tall');
+ if(!ci&&$('size').value==='200x240')$('size').value='200x184';
+ tall.disabled=!ci;tall.hidden=!ci;
+ const hints={'200x184':'Un original de 497 × 680 queda en 134 × 184 px.','200x240':'Prueba de detalle en la ficha. Un original de 497 × 680 queda en 175 × 240 px.','152x168':'Ajustado a la vista previa clásica de Archivos.','158x158':'Mismo perfil inicial que en la beta.18.','128x128':'Reduce el espacio por carátula.','96x96':'Para colecciones grandes o imágenes pequeñas.'};
+ txt('sizeHint',hints[$('size').value]);
+ txt('paletteLabel',ci?'Colores CI8 (máx.)':'Paleta PNG');
+ if(ci)$('colors').value='256';
+ const desc={ci8:'Para la beta.26. La N64 lee los índices y la paleta de cada portada directamente. Conserva tus originales.',
+  lnra:'Compatible con las betas anteriores desde la beta.3. Cada píxel guarda su color en RGBA5551 y un bit de transparencia.',
+  compare:'El ZIP separa las tres variantes en CI8, RGBA16 y PNG. Alterna la vista previa y copia una variante cada vez.',
+  indexed:'Paleta adaptativa y transparencia por entrada. Requiere descomprimir el PNG. La vista previa muestra los niveles de alfa del archivo.',
+  png:'Conserva el color y los niveles de transparencia. La N64 los reduce a RGBA5551 al cargar.',
+  both:'Ambos archivos en la misma carpeta. El menú da prioridad al .lnra. Retíralo para probar el PNG.'};
+ txt('formats',desc[f]);
+ for(let id of ['colors','dither','alpha']){
+  const off=id==='colors'?!['indexed','both','compare'].includes(f):id==='alpha'?['png','indexed'].includes(f):f==='png';
+  $(id).disabled=off;$(id).parentNode.classList.toggle('muted',off);
+ }
+}
+async function preview(){
+ describe();const current=++nonce,item=files[at],c=$('preview');
+ c.width=158;c.height=158;c.getContext('2d').clearRect(0,0,158,158);
+ $('navigation').hidden=files.length<2;txt('position',(at+1)+' / '+files.length);
+ txt('count',files.length?files.length+' en cola':'Sin archivos');
+ const bar=$('variants');bar.replaceChildren();bar.hidden=true;txt('savings','');
+ txt('out','');txt('target','');txt('title',item?item.file.name:'Sin selección');
+ txt('origin',item?'Procesando…':'Selecciona una imagen para ver el resultado.');
+ if(!item)return;
+ try{
+  const {w,h,ow,oh,blobs}=await convertOne(item,opts());if(current!==nonce)return;
+  txt('origin',ow+' × '+oh+' · '+sizeStr(item.file.size));
+  function display(b,i){
+   c.width=w;c.height=h;c.getContext('2d').putImageData(new ImageData(b.pixels,w,h),0,0);
+   txt('out',b.label+' · '+w+' × '+h+' · '+sizeStr(b.bytes.length)+(b.count?' · '+b.count+' colores':''));
+   txt('target',b.name);
+   const delta=1-b.bytes.length/(8+2*w*h);
+   txt('savings',b.label==='CI8'&&h<=184?(delta===0?'Mismo tamaño que RGBA16':(Math.abs(delta)*100).toFixed(1).replace('.',',')+' % '+(delta>0?'menos':'más')+' que RGBA16 a igual tamaño'):'');
+   [...bar.children].forEach((el,k)=>el.setAttribute('aria-pressed',String(k===i)));
+  }
+  if(blobs.length>1){
+   bar.hidden=false;
+   blobs.forEach((b,i)=>{
+    const el=document.createElement('button');el.type='button';el.textContent=b.label+' · '+sizeStr(b.bytes.length);
+    el.onclick=()=>display(b,i);bar.append(el);
+   });
+  }
+  display(blobs[0],0);
+ }catch(e){if(current===nonce)txt('origin','No se puede leer. '+e.message)}
+}
+function changed(){if(busy)return;cleanup();$('progress').value=0;txt('status',files.length?'Listo para convertir.':'Añade imágenes para empezar.');lock(false);preview()}
+function add(list){
+ if(!list.length){txt('status','No se encontraron imágenes compatibles.');return}
+ let kept=0;
+ for(let item of list){
+  if(!/\.(png|jpe?g|bmp|webp)$/i.test(item.path)||/(^|\/)media\.png\//i.test(item.path))continue;
+  const path=item.path.normalize('NFC');
+  if(path.split('/').some(s=>!s||s.startsWith('.')||/[\\:*?"<>|\x00-\x1f]|[. ]$/.test(s)||/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s))||encode(path).length>780){
+   note('Ruta no válida para la microSD · '+path);continue;
+  }
+  files.push({file:item.file,path});kept++;
+ }
+ if(kept){at=files.length-kept;changed()}else txt('status','Sin imágenes compatibles. Comprueba los nombres y los formatos.');
+}
+async function walk(entry,prefix,list){
+ if(entry.name.startsWith('.')||/^media\.png$/i.test(entry.name))return;
+ const path=prefix+entry.name;
+ if(entry.isFile){
+  if(/\.(png|jpe?g|bmp|webp)$/i.test(path))list.push({file:await new Promise((ok,fail)=>entry.file(ok,fail)),path});
+ }else if(entry.isDirectory){
+  const reader=entry.createReader();
+  while(true){const batch=await new Promise((ok,fail)=>reader.readEntries(ok,fail));if(!batch.length)break;
+   for(let child of batch)await walk(child,path+'/',list)}
+ }
+}
+for(let event of ['dragover','drop'])window.addEventListener(event,e=>e.preventDefault());
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('hot')};
+$('drop').ondragleave=()=>$('drop').classList.remove('hot');
+$('drop').ondrop=async e=>{
+ e.preventDefault();$('drop').classList.remove('hot');if(busy||!$('cardPanel').hidden)return;
+ let list=[],entries=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),loose=[...e.dataTransfer.files];
+ lock(true);txt('status','Leyendo carpetas…');
+ try{if(entries.length){for(let entry of entries)await walk(entry,'',list)}
+ else list=loose.map(file=>({file,path:file.name}))}
+ catch(error){note('No se pudo leer toda la carpeta. '+error.message)}
+ finally{lock(false);add(list)}
+};
+for(let [id,input] of [['pick','files'],['pickDir','dir']]){
+ $(id).onclick=()=>$(input).click();
+ $(input).onchange=e=>{add([...e.target.files].map(file=>({file,path:file.webkitRelativePath||file.name})));e.target.value=''};
+}
+$('prev').onclick=()=>{at=(at+files.length-1)%files.length;preview()};
+$('next').onclick=()=>{at=(at+1)%files.length;preview()};
+$('settings').onchange=changed;
+$('reset').onclick=()=>{$('settings').reset();changed()};
+$('clear').onclick=()=>{files=[];at=0;txt('log','');changed()};
+$('cancel').onclick=()=>{cancelled=true};
+function offer(pack){
+ const blob=pack.finish(),url=URL.createObjectURL(blob),a=document.createElement('a');urls.push(url);
+ a.href=url;a.download='LNR-Caratulas-'+({ci8:'CI8',lnra:'RGBA16',compare:'Comparativa',both:'Doble',png:'PNG',indexed:'PNG-indexado'})[$('format').value]+'-'+String(urls.length).padStart(2,'0')+'.zip';
+ a.className='save';a.textContent='Descargar ZIP '+urls.length+' · '+sizeStr(blob.size);$('links').append(a);
+}
+$('convert').onclick=async()=>{
+ if(!files.length||busy)return;
+ const o=opts();lock(true);cancelled=false;$('cancel').hidden=false;cleanup();txt('log','');
+ $('progress').max=files.length;$('progress').value=0;
+ let pack=new Pack(),converted=0,skipped=0,bytes=0,start=performance.now(),seen=new Set();
+ try{
+  for(let i=0;i<files.length&&!cancelled;i++){
+   const item=files[i];
+   try{
+    const result=await convertOne(item,o);
+    let ok=false;
+    for(let b of result.blobs){
+     const key=b.name.toLowerCase();
+     if(seen.has(key)){note('Destino repetido, se mantiene la primera copia · '+b.name);continue}
+     seen.add(key);
+     if(pack.offset+b.bytes.length+2048>64*1024*1024||pack.records.length>=20000){offer(pack);pack=new Pack()}
+     pack.add(b.name,b.bytes);ok=true;bytes+=b.bytes.length;
+    }
+    if(ok)converted++;else skipped++;
+   }catch(error){note(item.path+' · '+error.message);skipped++}
+   $('progress').value=i+1;
+   if(performance.now()-start>80){txt('status',(i+1)+' de '+files.length+' · '+item.file.name);await new Promise(r=>setTimeout(r,0));start=performance.now()}
+  }
+  if(pack.records.length)offer(pack);
+  txt('status',(cancelled?'Proceso detenido. ':'')+converted+' convertidas · '+skipped+' omitidas · '+sizeStr(bytes)+(urls.length>1?' · Extrae todos los ZIP en la misma carpeta.':''));
+ }catch(e){note('Interrumpido · '+e.message);txt('status','Comprueba el espacio disponible.')}
+ finally{lock(false);$('cancel').hidden=true}
+};
+// Local, explicit replacement. Directory selection and planning never create
+// entries. Only one PNG and its result are in memory during the write pass.
+const libretro=/^Named_(Boxarts|Snaps|Titles|Logos)$/i, videoDir=/^video(s|normalized)?$/i;
+const sd={root:null,items:[],busy:false,stop:false,page:0,stamp:0,done:false};
+const sameBytes=(x,y)=>x.length===y.length && x.every((v,i)=>y[i]===v);
+const fileBytes=async f=>new Uint8Array(await f.arrayBuffer());
+const folded=s=>s.normalize('NFC').toLowerCase();
+const supported=typeof window.showDirectoryPicker==='function';
+function method(card){
+ if(busy||sd.busy)return;
+ $('zipTab').setAttribute('aria-pressed',String(!card));$('cardTab').setAttribute('aria-pressed',String(card));
+ $('zipPanel').hidden=card;$('cardPanel').hidden=!card;
+ $('replacePNG').checked=false;refreshSD();
+}
+$('cardTab').onclick=()=>method(true);
+$('zipTab').onclick=()=>method(false);
+$('replacePNG').checked=$('keepPNG').checked=false;
+if(!supported)txt('support','Este navegador no permite escribir por carpetas. Abre el HTML descomprimido en Chrome o Edge de escritorio, o usa Preparar un ZIP.');
+function sdSettings(){
+ const mh=+$('sdSize').value;
+ return {format:'ci8',mw:mh===168?152:200,mh,n:256,mode:'no',cut:96,flat:false,strip:false};
+}
+function refreshSD(){
+ const keep=$('keepPNG').checked,n=sd.items.length,o=sdSettings();
+ $('scanSD').disabled=sd.busy||!supported;
+ for(let id of ['keepPNG','replacePNG','sdSize','zipTab','cardTab'])$(id).disabled=sd.busy;
+ $('applySD').disabled=!n||sd.busy||sd.done||!$('replacePNG').checked;
+ $('stopSD').hidden=!sd.busy;
+ txt('eraseHint',keep?'Se verificará la copia antes de retirar cada PNG.':'Sin copia. Los originales se eliminarán de la tarjeta.');
+ txt('freeSpace',!n||sd.done?'':('El espacio máximo para .lnra es de '+sizeStr((520+o.mw*o.mh)*n)+' sin contar la asignación del disco.'+(keep?' Los PNG también ocuparán espacio.':'')));
+}
+function planPage(reset){
+ if(reset){sd.page=0;txt('itinerary','')}
+ const a=sd.items.slice(sd.page,sd.page+50);sd.page+=a.length;
+ $('itinerary').append(document.createTextNode(a.map(x=>x.path+' → '+x.dst+($('keepPNG').checked?'\n  Copia → '+x.backup.join('/'):'')).join('\n')+'\n'));
+ $('moreFiles').hidden=sd.page>=sd.items.length;
+}
+$('moreFiles').onclick=()=>planPage(false);
+$('keepPNG').onchange=()=>{$('replacePNG').checked=false;planPage(true);refreshSD()};
+$('replacePNG').onchange=refreshSD;
+$('sdSize').onchange=()=>{$('replacePNG').checked=false;refreshSD();sampleSD()};
+function logSD(line){$('sdLog').append(document.createTextNode(line+'\n'))}
+function checkPNG(bytes){
+ if(bytes.length<45||![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))throw Error('PNG no válido');
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ for(let pos=8;pos+12<=bytes.length;){
+  const n=view.getUint32(pos),end=pos+8+n,tag=view.getUint32(pos+4);
+  if(end+4>bytes.length||crc(bytes.subarray(pos+4,end))!==view.getUint32(end))throw Error('PNG incompleto o dañado');
+  if(tag===0x6163544c)throw Error('PNG animado omitido');
+  if(pos===8&&(tag!==0x49484452||n!==13||view.getUint32(16)*view.getUint32(20)>32*1024*1024))throw Error('Cabecera o dimensiones no admitidas');
+  if(tag===0x49454e44 && !n && end+4===bytes.length)return;
+  pos=end+4;
+ }
+ throw Error('Fin de PNG no válido');
+}
+async function prepareSD(x,o){
+ const f=await x.handle.getFile();
+ if(!f.size || f.size>64*1024*1024)throw Error('PNG vacío o mayor de 64 MiB');
+ const bytes=await fileBytes(f);
+ checkPNG(bytes);
+ const result=await convertOne({file:new Blob([bytes],{type:'image/png'}),path:x.path},o);
+ const {w,h,blobs}=result,output=blobs[0].bytes;
+ if(!w||!h||w>200||h>240||output.length!==520+w*h||![76,78,82,50,0,w,0,h].every((v,i)=>output[i]===v))throw Error('Resultado CI8 no válido');
+ return {bytes,result,output};
+}
+async function sampleSD(){
+ const id=++sd.stamp,x=sd.items[0],cv=$('sample');
+ cv.width=200;cv.height=240;
+ txt('sampleName',x?x.handle.name:'Nativo CI8');txt('sampleSize',x?'Preparando la vista previa…':'256 colores y proporciones originales.');
+ txt('samplePath',x?x.dst:'Se mantiene la estructura de carpetas.');
+ if(!x)return;
+ try{
+  const {result:r,output}=await prepareSD(x,sdSettings());if(id!==sd.stamp)return;
+  const c=document.createElement('canvas');c.width=r.w;c.height=r.h;
+  c.getContext('2d').putImageData(new ImageData(r.preview,r.w,r.h),0,0);
+  cv.getContext('2d').drawImage(c,(200-r.w)/2,(240-r.h)/2);
+  txt('sampleSize',r.ow+' × '+r.oh+' → '+r.w+' × '+r.h+' px · '+sizeStr(output.length));
+ }catch(e){if(id===sd.stamp)txt('sampleSize','La primera imagen se omitirá. '+e.message)}
+}
+async function survey(dir,parts,backup,seen){
+ if(sd.stop)return;
+ const sub=[],pending=[],existing=new Set();
+ for await(const h of dir.values()){
+  if(sd.stop)return;
+  const name=h.name;
+  if(name.startsWith('.')||/^(media\.png|system volume information|\$recycle\.bin)$/i.test(name)||videoDir.test(name))continue;
+  if(h.kind==='directory'){
+   if(!/\.lnra$/i.test(name))sub.push(h);
+  }else if(backup && /\.png$/i.test(name))pending.push(h);
+  if(/\.lnra$/i.test(name))existing.add(folded(name));
+ }
+ for(const h of pending){
+  const path=[...parts,h.name].join('/'),out=h.name.slice(0,-4)+'.lnra',dst=[...parts,out].join('/');
+  if(existing.has(folded(out))||seen.has(folded(dst))||encode(out).length>255||encode(dst).length>780){
+   sd.skip++;logSD('Omitido por nombre o destino existente · '+path);continue;
+  }
+  seen.add(folded(dst));sd.items.push({dir,handle:h,path,out,dst,backup:[...backup,h.name]});
+ }
+ if(pending.length)txt('sdStatus','Analizando carpetas… '+sd.items.length+' PNG');
+ for(const d of sub){
+  if(sd.stop)return;
+  let next=backup?[...backup,d.name]:null;
+  if(!backup && /^media$/i.test(d.name))next=[...parts,'media.png'];
+  else if(!backup && libretro.test(d.name))next=[...parts,'media.png',d.name];
+  await survey(d,[...parts,d.name],next,seen);
+ }
+}
+$('scanSD').onclick=async()=>{
+ if(sd.busy||busy)return;
+ sd.busy=true;sd.stop=sd.done=false;sd.items=[];sd.root=null;sd.skip=0;
+ $('replacePNG').checked=false;$('checklist').hidden=true;txt('diskName','');txt('sdLog','');txt('itinerary','');
+ $('sdProgress').value=0;sampleSD();refreshSD();
+ try {
+  const d=await window.showDirectoryPicker({mode:'read',id:'lnr-games'});
+  if(/^media(\.png)?$/i.test(d.name)||libretro.test(d.name)||videoDir.test(d.name))throw Error('Elige la carpeta superior que contiene '+d.name+' para poder situar las copias a su lado.');
+  sd.root=d;txt('diskName',d.name);txt('sdStatus','Analizando carpetas…');
+  await survey(d,[],null,new Set());
+  if(sd.stop){sd.items=[];txt('sdStatus','Análisis detenido. No se ha escrito ningún archivo.');return}
+  const n=sd.items.length;
+  txt('totals',n+' PNG para convertir · '+sd.skip+(sd.skip===1?' omitido':' omitidos'));
+  $('checklist').hidden=!n;planPage(true);
+  txt('sdStatus',n?'Revisa los destinos y marca la casilla de sustitución.':'No se encontraron PNG pendientes en media ni en Named_*.');
+  await sampleSD();
+ } catch(e){sd.items=[];txt('sdStatus',e.name==='AbortError'?'Selección cancelada.':'No se ha completado el análisis. '+e.message)}
+ finally{sd.busy=false;refreshSD()}
+};
+function skipError(msg){return Object.assign(new Error(msg),{skip:true})}
+async function unused(dir,name){
+ try{await dir.getFileHandle(name)}catch(e){
+  if(e.name==='NotFoundError')return;
+  if(e.name!=='TypeMismatchError')throw e;
+ }
+ throw skipError('Ya existe '+name);
+}
+async function verifyFile(dir,name,h,bytes){
+ const current=await dir.getFileHandle(name);
+ if(!await h.isSameEntry(current))throw Error('Ha cambiado '+name);
+ const f=await current.getFile();
+ if(f.size!==bytes.length||!sameBytes(await fileBytes(f),bytes))throw Error('Falló la verificación de '+name);
+}
+async function storeNew(dir,name,bytes){
+ await unused(dir,name);
+ const h=await dir.getFileHandle(name,{create:true});
+ if((await h.getFile()).size)throw skipError('Destino ocupado · '+name);
+ let stream;
+ try{
+  stream=await h.createWritable({mode:'exclusive'});
+  await stream.write(bytes);await stream.close();stream=null;
+  await verifyFile(dir,name,h,bytes);
+ }catch(e){
+  if(stream)try{await stream.abort()}catch{}
+  // A failed write can leave an empty placeholder. Never remove populated files on error.
+  try{
+   const fresh=await dir.getFileHandle(name);
+   if(await h.isSameEntry(fresh)&&!(await fresh.getFile()).size)await dir.removeEntry(name);
+  }catch{}
+  throw e;
+ }
+}
+async function replaceOne(x,o,keep){
+ await unused(x.dir,x.out);
+ let target=sd.root;
+ if(keep){
+  for(const name of x.backup.slice(0,-1))target=await target.getDirectoryHandle(name,{create:true});
+  await unused(target,x.handle.name);
+ }
+ let job;
+ try{job=await prepareSD(x,o)}catch(e){
+  if(['NotAllowedError','NotReadableError','NotFoundError'].includes(e.name))throw e;
+  throw skipError(e.message);
+ }
+ if(sd.stop)return 0;
+ if(keep)await storeNew(target,x.handle.name,job.bytes);
+ await storeNew(x.dir,x.out,job.output);
+ await verifyFile(x.dir,x.handle.name,x.handle,job.bytes);
+ await x.dir.removeEntry(x.handle.name);
+ return job.output.length;
+}
+$('stopSD').onclick=()=>{sd.stop=true;txt('sdStatus','Deteniendo el proceso…')};
+$('applySD').onclick=async()=>{
+ if(sd.busy||busy||sd.done||!sd.root||!sd.items.length||!$('replacePNG').checked)return;
+ const keep=$('keepPNG').checked,opts=sdSettings();
+ sd.busy=true;sd.stop=false;refreshSD();
+ let done=0,skip=sd.skip,bytes=0,current='';
+ const p=$('sdProgress');p.max=sd.items.length;p.value=0;
+ try{
+  if(await sd.root.requestPermission({mode:'readwrite'})!=='granted')throw Error('Permiso de escritura denegado.');
+  for(let i=0;i<sd.items.length&&!sd.stop;i++){
+   const x=sd.items[i];current=x.path;
+   txt('sdStatus',(i+1)+' de '+sd.items.length+' · '+current);
+   try{
+    const n=await replaceOne(x,opts,keep);
+    if(n){done++;bytes+=n}
+   }catch(e){
+    if(!e.skip)throw e;
+    logSD('Omitido · '+current+' · '+e.message);skip++;
+   }
+   p.value=i+1;
+  }
+  txt('sdStatus',(sd.stop?'Detenido. ':'Proceso terminado. ')+done+(done===1?' convertido · ':' convertidos · ')+skip+(skip===1?' omitido · ':' omitidos · ')+sizeStr(bytes)+(keep?' · Copias en media.png':' · Sin copia'));
+ }catch(e){
+  txt('sdStatus','Interrumpido tras '+done+' conversiones. Revisa los permisos y el espacio disponible. Vuelve a analizar la carpeta.');
+  logSD(current+' · '+e.message);
+ }finally{
+  sd.busy=false;sd.done=true;$('replacePNG').checked=false;refreshSD();
+ }
+};
+window.addEventListener('beforeunload',event=>{if(sd.busy){event.preventDefault();event.returnValue=''}});
+refreshSD();
+
+
+changed();
+</script></html>

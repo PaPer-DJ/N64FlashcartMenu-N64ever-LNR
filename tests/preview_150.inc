@@ -29,6 +29,21 @@ static void load_raw(surface_t *s,const char *name) {
     fclose(p);
 }
 static void more_views(const char *out) {
+    /* Exercise the cartridge paragraph builder using both actual fonts. */
+    {
+        menu_t probe={0};
+        char text[3072]={0};
+        while(strlen(text)<2690)strcat(text,"Texto largo con región, acción y ñ. ");
+        for(int pass=0;pass<2;pass++) {
+            probe.actions.go_down=!pass;probe.actions.go_up=pass;
+            for(int i=0;i<350;i++)synopsis(&probe,text,305,156,246,170);
+            assert(desc_parts==4 && desc_part==(pass?0:3));
+        }
+        assert(!desc_y);
+        desc_parts=0;
+        memset(rgb,0,sizeof(rgb));
+        puts("Long synopsis: four UTF-8 parts, down to last and back to top OK.");
+    }
     if(!getenv("LNR_ES_SHOTS")) return;
     ui_spanish=true; ram_profile=4;players=2;states=6;libs=1;
     strcpy(lib[0].name,"Mis juegos");

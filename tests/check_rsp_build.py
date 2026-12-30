@@ -1,4 +1,4 @@
-"""Verify the FULL SC64 beta.14 build, comparing embedded assets with beta.3."""
+"""Verify the FULL SC64 beta.26 build, comparing embedded assets with beta.3."""
 import os
 from pathlib import Path
 import collections
@@ -31,12 +31,12 @@ def dfs(rom):
 
 import subprocess, re
 out,version,stamp,ref=sys.argv[1:]
-assert version=='14'
+assert version=='26'
 base=Path(ref).read_bytes()
 assert digest(base)=='4fad7234287b66d309657f4f8c4ef8563029c126fe8defcf2e2ff712df673cd1'
 os.chdir(out)
 new = Path('output/sc64menu.n64').read_bytes()
-assert len(new)==46481408 and digest(new)=='60da122ceb8ce777c3fca4c2d92c61f0b104862566941d01a698ed018d659c48'
+assert len(new)==46497792 and digest(new)=='57984099ec8c76d391ef029f15696d330b1bf54df08d1b8818fdcd25161657c4'
 after = dfs(new)
 assert len(after)==2782
 session=after['lnr_ss.dso']
@@ -68,13 +68,13 @@ assert base[:16]==new[:16] and base[24:64]==new[24:64]
 before=dfs(base)
 assert before.keys()==after.keys()
 assert {name for name in after if before[name]!=after[name]}=={'lnr_ss.dso','lnr_ss.dso.sym'}
-assert len(before['lnr_ss.dso'])==456860 and len(session)==468764
-assert digest(session)=='1d38226aa84f4f9ab29e0253882dd5b8c2c8d889274eb5cf18068a4deb0c320b'
-assert digest(after['lnr_ss.dso.sym'])=='4f71d8194a49f444a93fc66f2aa3c2b11936138a9a846e8f7077e321a381bf21'
-for label in ('Opciones','Activar Cruceta Digital','Asigna el control analógico a la cruceta.','Volver al menú (EXIT)','¿Salir del juego sin guardar?','/ START  Salir','Cámara libre','Borrar estado','Juego actual','Free camera','¿Sobrescribir este estado?','¿Borrar este estado para siempre?','L+R+C{','L+R+C}'):
+assert len(before['lnr_ss.dso'])==456860 and len(session)==468332
+assert digest(session)=='4d0a33be0d75aa4a5395898960296835bc058e29cbe5b4f519095a7869cd37c3'
+assert digest(after['lnr_ss.dso.sym'])=='d84484a493af6768418e15736da1f1fe74672ffba47f9407af7e93d526b5376f'
+for label in ('Opciones','Activar Cruceta Digital','Asigna el control analógico a la cruceta.','Volver al menú (EXIT)','¿Salir del juego sin guardar?','START','Salir','C der. borrar','C-right: Del','Cámara libre','Borrar estado','Juego actual','Free camera','¿Sobrescribir este estado?','¿Borrar este estado para siempre?','L+R+C{','L+R+C}'):
     assert label.encode() in session,label
 print("2780 other resources match beta.3. Rebuilt IGR session module and symbol file verified.")
-assert digest(Path("build/N64FlashcartMenu.dfs").read_bytes())=="774f4cb9390cd23ba492309cadb566699affe03ca54824299f0326f2bb68e337"
+assert digest(Path("build/N64FlashcartMenu.dfs").read_bytes())=="abeb5af465c244fb2350e6a508fda7cbbda159d0f591d7fb29a895b816fad42f"
 assert digest(after['LNRAccess-Bold.font64'])=='20cb3456339b628440c1b9fae6348116fb5e32ed5a7154a1ae38d3ef3cf28843'
 catalog=after['descriptions.bin']
 assert catalog[:4]==b'GD03'
@@ -121,7 +121,7 @@ for m in ('Sinopsis','Synopsis','Género','Genre','Lanzamiento','USA','EUR','JAP
           'config-lnr.ini','Desfijar biblioteca','Quita solo la pestaña.','Revisar biblioteca',
           'Cruceta o stick','Cargando juego','Sin conectar','Sin accesorio','Loading game','FPS del menú',
           'B: Añadir *','B: Quitar *','A: Ver','+ Biblioteca','+ Library','A: View',
-          'N64ever-LNR v2.0.0-beta.14-FULL','Pestaña Historial','history_tab','lnra','Nitidez mejorada','Nitidez máxima','Savestates y menú IGR','rom:/lnr_ss.dso','lnr_session','Controller Pak virtual','Guardado instantáneo','Game sharpness','Nitidez en juegos','Nitidez del juego','Máxima','Mejorada','game_sharpness',stamp,'show_clock','Indicador superior derecho','Top right indicator','1 Player','2 Players Max.','3 Players Max.','4 Players Max.','8 MB obligatorios','8 MB recomendados',
+          'N64ever-LNR v2.0.0-beta.26-FULL','Named_Boxarts','Named_Snaps','Named_Titles','Named_Logos','videonormalized','marquees','media.png','boxes','wheels','mix1','box3d','screenshots','images','Refrescar juegos','Refresh games','Pestaña Historial','history_tab','lnra','lnrs','No se pudo leer la carátula LNRA.','A   Ampliar','Nitidez mejorada','Nitidez máxima','Savestates y menú IGR','rom:/lnr_ss.dso','lnr_session','Memoria virtual (Controller Pak)','Reserva para capturas PNG','screenshot_buffer_mb','Guardado instantáneo','Game sharpness','Nitidez en juegos','Nitidez del juego','Máxima','Mejorada','game_sharpness',stamp,'show_clock','Indicador superior derecho','Top right indicator','1 Player','2 Players Max.','3 Players Max.','4 Players Max.','8 MB obligatorios','8 MB recomendados',
           '8 MB opcionales','Rumble Pak','Controller Pak','Ini/Fin','Expansion Pak ?',
           'B: Cancelar','B: Cancel','A: Colocar','S: Colocar','rom:/Firple-Bold.font64','rom:/LNRAccess-Bold.font64',
           'Atkinson Hyperlegible','Braille Institute','Firple','PaPer-DJ / LaNaveRETRO',
@@ -157,15 +157,15 @@ for label in ('B: Colocar','B: Place','pad / Max','pads / Max','mando / Máx.', 
     assert label.encode() not in elf,label
 print("B cancel, A/START place and absence of obsolete player counts and library prompts verified.")
 
-for label in ("Fijar en Archivos","Crear galería N64","Dos formas de fijar una carpeta","Añadir juegos a Favoritos","Quitar juegos de Favoritos","Gestionar archivos","Desfijar carpeta","Desfijar esta pestaña","Carpeta no disponible","Carátulas de emuladores","Wheel","Una imagen en la vista previa y en la ficha.","Perfiles de imagen","Buscar juego","Sorpréndeme","gamelist.xml","Gestionar favoritos","Iniciar emulador","Diagnóstico de galería"):
+for label in ("Fijar en Archivos","Crear galería N64","Dos formas de fijar una carpeta","Añadir juegos a Favoritos","Quitar juegos de Favoritos","Gestionar archivos","Desfijar carpeta","Desfijar esta pestaña","Carpeta no disponible","Carátulas de emuladores","Wheel","Tipos de imagen de esta carpeta.","Perfiles de imagen","Buscar juego","Sorpréndeme","gamelist.xml","Gestionar favoritos","Iniciar emulador","Diagnóstico de galería"):
     assert label.encode() in elf,label
 sizes=list(map(int,tool("size").splitlines()[1].split()[:3]))
 assert sum(sizes)<1250000 and "siscanf" in nm and "bbfs_" not in nm.lower()
 print("SC64 code + data + BSS",sizes,"total",sum(sizes),"byte delta compared with beta.2:",sum(sizes)-1234808)
 assert b"Sharpness: Off" not in elf and b"Nitidez: No" not in elf
 for label in ("Save states and IGR","Solo consulta","Se necesita el Expansion Pak de 8 MB","C: ◀▶ De-Blur", "L+R+C ▼ Guardar   L+R+C ▲ Cargar",
-              "AA + Tramado","Cargar estado guardado","Inicio directo a juego","Último jugado","Aleatorio",
-              "Z+START+C abajo","Vuelve al juego cargado al pulsar RESET","C: ◀▶ De-Blur  ▲ Saves","C: ▼ Texto","C: ▲ Saves","C: ◀▶ De-Blur ▼Texto ▲Saves","◀▶ A/Z","Renombrar pestaña","Rename tab","L: Vaciar","L: Clear","No se pudo guardar el nombre de la pestaña."):
+              "AA + Tramado","Gestionar estados","Inicio directo a juego","Último jugado","Aleatorio",
+              "Z+START+C abajo","Vuelve al juego cargado al pulsar RESET","C: ◀▶ De-Blur  ▲ Saves","C: ▼ Texto","C: ▲ Saves","C: ◀▶ De-Blur ▼Texto ▲Saves","◀▶ A/Z","Renombrar pestaña","Rename tab","L: / R  Cursor","Borrar","Intro","Vaciar","Clear","PCE64 ","No se pudo guardar el nombre de la pestaña."):
     assert label.encode() in elf,label
 assert 'Ver ficha'.encode() not in elf
 for label in ("C: ▲▼ Pág. ◀▶ A/Z","Quitar de favoritos","Añadir a favoritos"):
@@ -177,9 +177,9 @@ for label in ("De-Blur disponible","De-Blur available","Esta carpeta","Juego fij
     assert label.encode() in elf,label
 assert 'EXTERN(f_getfree)' in Path('build/N64FlashcartMenu.externs').read_text()
 
-for label in ("Ranuras iniciales","Al llenarlas, +2 al reiniciar si caben.","Slot Inactivo","Slot Disponible","Usados %u / %u%s","A: Ir al libre","A: Activar","Cargar estado guardado","Load save state"):
+for label in ("Ranuras iniciales","Al llenarlas, +2 al reiniciar si caben.","Slot Inactivo","Slot Disponible","Usados %u / %u%s","A: Ir al libre","A: Activar","Gestionar estados","Manage save states","S: Borrar","S: Delete","S: Confirmar","B: Cancelar","¿Borrar estado %u? No se puede deshacer.","C: ◀ Mantén para ampliar","C: ◀ Suelta para volver","C: ◀ Hold to zoom"):
     assert label.encode() in elf,label
-for label in ("Slot Inactivo","Slot Disponible","Inactive slot","Available slot","Activar dos slots","Entra de nuevo en este juego.","8 MB por slot. Deja espacio libre.","Guardado. +2 al reiniciar si hay espacio.","GUARDADO. +2 AL VOLVER SI CABEN"):
+for label in ("Memoria virtual","Sin vibración","Mantén C izq.","Slot Inactivo","Slot Disponible","Inactive slot","Available slot","Activar dos slots","Entra de nuevo en este juego.","8 MB por slot. Deja espacio libre.","Guardado. +2 al reiniciar si hay espacio.","GUARDADO. +2 AL VOLVER SI CABEN"):
     assert session.count(label.encode())>=2,label
 assert b"Guardar +2" not in session and b"Save only" not in session
 print("Six-row selector, paired slots, automatic restart and quick-save notices in both IGR images verified.")

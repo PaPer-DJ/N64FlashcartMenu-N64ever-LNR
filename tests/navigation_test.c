@@ -16,7 +16,8 @@ static uint8_t library_mark[LIBRARY_ITEMS_MAX/4];
 static grid_entry_t fav_entry_cache[FAVORITES_COUNT];
 static component_boxart_t *boxart_cache[FAVORITES_COUNT];
 static int grid_tab,sel_fav,prev_sel_fav,move_tick,move_r_held,fav_count,errors,pulses,signatures;
-static int xof[FAVORITES_COUNT],wof[FAVORITES_COUNT],row_of[FAVORITES_COUNT];
+#include "grid_cells.h"
+static int row_of[FAVORITES_COUNT];
 static int16_t fav_indices[FAVORITES_COUNT];
 static float sel_enter_t;
 #include "az_nav.h"
@@ -78,7 +79,7 @@ int main(void) {
     grid_items_cap=FAVORITES_COUNT;
     refresh_grid(&m);
     for(int i=0;i<fav_count;i++){
-        xof[i]=i%5; row_of[i]=i/5;
+        grid_pos[i].x=i%5; row_of[i]=i/5;
         fav_entry_cache[i].special=i;
         boxart_cache[i]=&covers[i];
         fav_entry_cache[i].art_attempted=i%2;

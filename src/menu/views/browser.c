@@ -1,6 +1,8 @@
 #include "menu/ui_language.h"
 #include "../az_nav.h"
+#include "../actions.h"
 #include <errno.h>
+#include <malloc.h>
 #include <fatfs/ff.h>   /* f_rename: libdragon doesn't hook libc rename(), so Move uses fatfs directly */
 #include <miniz.h>
 #include <miniz_zip.h>
@@ -29,6 +31,7 @@ static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
 static const char *emulator_extensions[] = { "nes", "sfc", "smc", "gb", "gbc", "sms", "gg", "sg", "chf", "rzx", "mx1", "mx2", "emu", NULL };
 static const char *image_extensions[] = { "png", NULL };
+static const char *lnra_extensions[] = { "lnra", "lnrs", NULL };
 static const char *music_extensions[] = { "mp3", "flac", NULL };
 static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", NULL };
 static const char *save_extensions[] = { "sav", "eep", "sra", "srm", "fla", NULL };
@@ -65,6 +68,10 @@ static int compare_entry (const void *pa, const void *pb) {
         } else if (a->type == ENTRY_TYPE_EMULATOR) {
             return -1;
         } else if (b->type == ENTRY_TYPE_EMULATOR) {
+            return 1;
+        } else if (a->type == ENTRY_TYPE_LNRA) {
+            return -1;
+        } else if (b->type == ENTRY_TYPE_LNRA) {
             return 1;
         } else if (a->type == ENTRY_TYPE_IMAGE) {
             return -1;
@@ -107,6 +114,8 @@ static int compare_entry (const void *pa, const void *pb) {
 static void preview_reset(void);
 static void browser_list_free (menu_t *menu) {
     preview_reset();
+    es_catalog_bind(NULL,0);
+    es_reset_sources(false);
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
     }
@@ -174,10 +183,10 @@ static bool load_archive (menu_t *menu) {
     return false;
 }
 
-static bool media_dir;
+static int media_dir; /* ES_ROMS, ES_MEDIA and the four local Named_* bits */
 static bool load_directory (menu_t *menu) {
     int result, capacity=0, serviced=0;
-    media_dir=false;
+    media_dir=0;
     dir_t info;
 
     browser_list_free(menu);
@@ -189,41 +198,23 @@ static bool load_directory (menu_t *menu) {
 
     while (result == 0) {
         if((++serviced & 15)==0) sound_checkpoint();
+        /* See media before filtering the list. fat.c exposes name and type
+           even with AM_HID. No extra stat/open for cover discovery. */
+        bool media=info.d_type==DT_DIR && !strcasecmp(info.d_name,"media");
+        unsigned named=info.d_type==DT_DIR?es_sibling(info.d_name):0;
+        if(media)media_dir|=ES_MEDIA;
+        media_dir|=named;
+        bool auxiliary=named || (info.d_type==DT_DIR && !strcasecmp(info.d_name,"media.png"));
         bool hide=!strcmp(info.d_name,".") || !strcmp(info.d_name,"..");
-        if(info.d_type==DT_DIR && !strcasecmp(info.d_name,"media")) media_dir=true;
-
-        if (!hide && !menu->settings.show_protected_entries) {
-            path_push(path, info.d_name);
-            hide = path_is_hidden(path);
+        if(!hide && !menu->settings.show_protected_entries) {
+            path_push(path,info.d_name);
+            hide=media || auxiliary || path_is_hidden(path);
             path_pop(path);
         }
-
-        if (!menu->settings.show_saves_folder) {
-            path_push(path, info.d_name);
-            // Skip the "saves" directory if it is hidden (this is case sensitive)
-            if (strcmp(info.d_name, SAVE_DIRECTORY_NAME) == 0) {
-                hide = true;
-            }
-            path_pop(path);
-        }
-
-        if (!menu->settings.show_save_files) {
-            path_push(path, info.d_name);
-            // Skip save files if they are hidden (this is case sensitive)
-            if (file_has_extensions(info.d_name, save_extensions)) {
-                hide = true;
-            }
-            path_pop(path);
-        }
-
-        if (!menu->settings.show_cheat_files) {
-            path_push(path, info.d_name);
-            // Skip cheat files if they are hidden (this is case sensitive)
-            if (file_has_extensions(info.d_name, cheat_extensions)) {
-                hide = true;
-            }
-            path_pop(path);
-        }
+        /* The rest of the filters inspect basenames only. No path churn. */
+        if(!menu->settings.show_saves_folder && !strcmp(info.d_name,SAVE_DIRECTORY_NAME)) hide=true;
+        if(!menu->settings.show_save_files && file_has_extensions(info.d_name,save_extensions)) hide=true;
+        if(!menu->settings.show_cheat_files && file_has_extensions(info.d_name,cheat_extensions)) hide=true;
 
         if (!hide) {
             if(menu->browser.entries==capacity) {
@@ -258,8 +249,11 @@ static bool load_directory (menu_t *menu) {
                 entry->type = ENTRY_TYPE_ROM_CHEAT;
             } else if (file_has_extensions(entry->name, emulator_extensions)) {
                 entry->type = ENTRY_TYPE_EMULATOR;
+                media_dir|=ES_ROMS;
             } else if (file_has_extensions(entry->name, save_extensions)) {
                 entry->type = ENTRY_TYPE_SAVE;
+            } else if (file_has_extensions(entry->name, lnra_extensions)) {
+                entry->type = ENTRY_TYPE_LNRA;
             } else if (file_has_extensions(entry->name, image_extensions)) {
                 entry->type = ENTRY_TYPE_IMAGE;
             } else if (file_has_extensions(entry->name, text_extensions)) {
@@ -296,6 +290,10 @@ static bool load_directory (menu_t *menu) {
 
     if(menu->browser.entries>1) qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
 
+    if(media_dir&ES_ROMS) {
+        es_reset_sources(media_dir);
+        es_catalog_bind(menu->browser.list,menu->browser.entries);
+    }
     /* The old popup never consumed these overrides but opened up to two
        INIs for every ROM. Resolve the selected file after the dwell only. */
     return false;
@@ -623,19 +621,17 @@ static void cycle_rom_boot_countdown (menu_t *menu, void *arg) {
    A small modal text-entry widget driven from File management. While active it owns input and
    the screen: process()/draw() early-return into it. Buttons follow the standard action bar --
    A = type the highlighted key, B = backspace, START = OK, Z = cancel; the D-pad/stick move the
-   cursor, and the bottom row holds Shift (case) and Space. */
+    highlight. L/R edit the insertion point independently. */
 enum { KB_LIBRARY=3, KB_FOLDER_TAB=4 };
 static int kb_mode, kb_tab_index;
 static bool kb_changed;
 static char kb_text[256] = "";
-static int  kb_len = 0;
+static int  kb_len, kb_pos;  /* UTF-8 byte offsets, always at character boundaries */
 static int  kb_sel = 0;             /* index into kb_layout of the highlighted key */
 static bool kb_caps = true;
 
-/* QWERTY layout on a 10-column grid (rows 0..4). Letters are stored uppercase; case is applied
-   on insert/draw. Rows: 0=numbers, 1=QWERTYUIOP, 2=ASDFGHJKL (9), 3=ZXCVBNM (shifted right one)
-   plus '-', 4=function (Shift / Space / '.' / '_'). '-' sits above '_'; '.' is left of '_'. */
-enum { KK_CHAR, KK_SHIFT, KK_SPACE };
+/* Ten columns, with a separate action row reachable from the D-pad. */
+enum { KK_CHAR, KK_SHIFT, KK_SPACE, KK_DEL, KK_CLEAR, KK_OK };
 typedef struct { uint8_t row, col, wcols, kind; char ch; } kb_key_t;
 static const kb_key_t kb_layout[] = {
     {0,0,1,KK_CHAR,'1'},{0,1,1,KK_CHAR,'2'},{0,2,1,KK_CHAR,'3'},{0,3,1,KK_CHAR,'4'},{0,4,1,KK_CHAR,'5'},
@@ -647,10 +643,11 @@ static const kb_key_t kb_layout[] = {
     {3,1,1,KK_CHAR,'Z'},{3,2,1,KK_CHAR,'X'},{3,3,1,KK_CHAR,'C'},{3,4,1,KK_CHAR,'V'},{3,5,1,KK_CHAR,'B'},
     {3,6,1,KK_CHAR,'N'},{3,7,1,KK_CHAR,'M'},{3,9,1,KK_CHAR,'-'},
     {4,0,2,KK_SHIFT,0},{4,2,6,KK_SPACE,' '},{4,8,1,KK_CHAR,'.'},{4,9,1,KK_CHAR,'_'},
+    {5,0,3,KK_DEL,0},{5,3,4,KK_CLEAR,0},{5,7,3,KK_OK,0},
 };
 #define KB_NKEYS  ((int)(sizeof(kb_layout) / sizeof(kb_layout[0])))
 #define KB_COLS   10
-#define KB_NROWS  5
+#define KB_NROWS  6
 
 static void kb_open (menu_t *menu, int mode) {
     kb_mode = mode;
@@ -662,7 +659,12 @@ static void kb_open (menu_t *menu, int mode) {
     } else {
         kb_text[0] = '\0';
     }
-    kb_len = (int)strlen(kb_text);
+    kb_changed=false;
+    kb_pos=kb_len=(int)strlen(kb_text);
+    if(mode==1 && menu->browser.entry && menu->browser.entry->type!=ENTRY_TYPE_DIR) {
+        char *dot=strrchr(kb_text,'.');
+        if(dot && dot!=kb_text)kb_pos=(int)(dot-kb_text);
+    }
     sound_play_effect(SFX_SETTING);
 }
 
@@ -670,7 +672,7 @@ static void kb_open_tab(int mode,int index,const char *label) {
     kb_mode=mode; kb_tab_index=index;
     kb_caps=true; kb_sel=0; kb_changed=false;
     hub_literal(kb_text,TAB_NAME_BYTES,label);
-    kb_len=strlen(kb_text);
+    kb_pos=kb_len=strlen(kb_text);
     sound_play_effect(SFX_SETTING);
 }
 void view_edit_library_title(menu_t *menu,int index) {
@@ -680,14 +682,23 @@ void view_edit_library_title(menu_t *menu,int index) {
 }
 bool view_library_editor_active(void) { return kb_mode==KB_LIBRARY; }
 
-static void kb_insert (char c) {
-    if (kb_len < (kb_mode>=KB_LIBRARY ? TAB_NAME_BYTES : (int)sizeof(kb_text)) - 1) {
-        kb_changed=true;
-        kb_text[kb_len++] = c;
-        kb_text[kb_len] = '\0';
-    }
+static int kb_prev(int p) {
+    if(p) do { --p; } while(p && (kb_text[p]&0xc0)==0x80);
+    return p;
 }
 
+static void kb_insert (char c) {
+    if(kb_len >= (kb_mode>=KB_LIBRARY ? TAB_NAME_BYTES : (int)sizeof(kb_text))-1) return;
+    memmove(kb_text+kb_pos+1,kb_text+kb_pos,kb_len-kb_pos+1);
+    kb_text[kb_pos++]=c;
+    kb_len++; kb_changed=true;
+}
+static void kb_delete(void) {
+    if(!kb_pos) return;
+    int a=kb_prev(kb_pos);
+    memmove(kb_text+a,kb_text+kb_pos,kb_len-kb_pos+1);
+    kb_len-=kb_pos-a; kb_pos=a; kb_changed=true;
+}
 static void kb_commit (menu_t *menu) {
     int mode = kb_mode;
     while (kb_len > 0 && kb_text[kb_len - 1] == ' ') kb_text[--kb_len] = '\0';   /* trim trailing spaces */
@@ -705,7 +716,8 @@ static void kb_commit (menu_t *menu) {
         } else sound_play_effect(SFX_ENTER);
         return;
     }
-    if (kb_len == 0) { kb_mode = 0; sound_play_effect(SFX_EXIT); return; }       /* empty -> cancel */
+    if (!kb_len || (mode==1 && menu->browser.entry &&
+        !strcmp(kb_text,menu->browser.entry->name))) { kb_mode = 0; sound_play_effect(SFX_EXIT); return; }       /* empty -> cancel */
 
     path_t *dst = path_clone_push(menu->browser.directory, kb_text);
     bool exists = file_exists(path_get(dst));
@@ -728,72 +740,64 @@ static void kb_commit (menu_t *menu) {
     sound_play_effect(SFX_ENTER);
 }
 
-/* Visual centre column of a key (handles wide Shift/Space) for nearest-column up/down nav. */
-static float kb_center (const kb_key_t *k) { return k->col + (k->wcols - 1) / 2.0f; }
-
-/* Move the cursor. dcol = -1/+1 steps within the row; drow = -1/+1 jumps to the nearest key
-   (by visual column) in the adjacent row -- so the staggered rows + punctuation cluster all
-   navigate sensibly. */
-static void kb_nav (int drow, int dcol) {
-    const kb_key_t *cur = &kb_layout[kb_sel];
-    int best = -1;
-    if (dcol != 0) {
-        int bestd = 9999;
-        for (int i = 0; i < KB_NKEYS; i++) {
-            if (kb_layout[i].row != cur->row) continue;
-            int d = (int)kb_layout[i].col - (int)cur->col;
-            if (dcol > 0 && d > 0 && d < bestd)  { bestd = d;  best = i; }
-            if (dcol < 0 && d < 0 && -d < bestd) { bestd = -d; best = i; }
-        }
-    } else if (drow != 0) {
-        int trow = (int)cur->row + drow;
-        if (trow < 0 || trow >= KB_NROWS) return;
-        float cc = kb_center(cur), bestd = 1e9f;
-        for (int i = 0; i < KB_NKEYS; i++) {
-            if (kb_layout[i].row != trow) continue;
-            float d = kb_center(&kb_layout[i]) - cc; if (d < 0) d = -d;
-            if (d < bestd) { bestd = d; best = i; }
-        }
+/* Twice the column centre keeps staggered vertical navigation integral. */
+static int kb_center(const kb_key_t *k) {return 2*k->col+k->wcols;}
+static void kb_nav(int dy,int dx) {
+    const kb_key_t *cur=&kb_layout[kb_sel];
+    int best=kb_sel,dist=100;
+    for(int i=0;i<KB_NKEYS;i++){
+        const kb_key_t *k=&kb_layout[i];
+        if(k->row!=cur->row+dy)continue;
+        int d=kb_center(k)-kb_center(cur);
+        if(dx && dx*d<=0)continue;
+        if(d<0)d=-d;
+        if(d<dist){best=i;dist=d;}
     }
-    if (best >= 0) { kb_sel = best; sound_play_effect(SFX_CURSOR); }
+    if(best!=kb_sel){kb_sel=best;sound_play_effect(SFX_CURSOR);}
 }
-
+static char kb_char(const kb_key_t *k) {
+    char c=k->ch;
+    return !kb_caps && c>='A' && c<='Z' ? c-'A'+'a' : c;
+}
 static void kb_process (menu_t *menu) {
+    if(menu->actions.options){kb_mode=0;sound_play_effect(SFX_EXIT);return;}
+    if(menu->actions.tab_prev || menu->actions.tab_next){
+        int p=kb_pos;
+        if(menu->actions.tab_prev)p=kb_prev(p);
+        else if(p<kb_len)do {p++;} while((kb_text[p]&0xc0)==0x80);
+        if(kb_pos!=p){kb_pos=p;sound_play_effect(SFX_CURSOR);}
+        return;
+    }
     if      (menu->actions.go_up)    kb_nav(-1, 0);
     else if (menu->actions.go_down)  kb_nav(+1, 0);
     else if (menu->actions.go_left)  kb_nav(0, -1);
     else if (menu->actions.go_right) kb_nav(0, +1);
-
-    if (menu->actions.enter) {                          /* A: type / activate */
-        const kb_key_t *k = &kb_layout[kb_sel];
-        if      (k->kind == KK_SHIFT) { kb_caps = !kb_caps; sound_play_effect(SFX_SETTING); }
-        else if (k->kind == KK_SPACE) { kb_insert(' ');     sound_play_effect(SFX_CURSOR);  }
-        else {
-            char c = k->ch;
-            if (c >= 'A' && c <= 'Z' && !kb_caps) c = (char)(c - 'A' + 'a');
-            kb_insert(c); sound_play_effect(SFX_CURSOR);
-        }
-    } else if (menu->actions.back) {                    /* B: backspace */
-        if (kb_len > 0) {
-            do { --kb_len; } while(kb_len && (kb_text[kb_len]&0xc0)==0x80);
-            kb_text[kb_len]=0; kb_changed=true; sound_play_effect(SFX_CURSOR);
-        }
-    } else if (kb_mode>=KB_LIBRARY && menu->actions.tab_prev) {
-        kb_text[0]=0; kb_len=0; kb_changed=true;
-        sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.settings) {                /* START: OK */
-        kb_commit(menu);
-    } else if (menu->actions.options) {                 /* Z: cancel */
-        kb_mode = 0; sound_play_effect(SFX_EXIT);
+    const kb_key_t *k=&kb_layout[kb_sel];
+    if(menu->actions.settings || (menu->actions.enter && k->kind==KK_OK)){
+        kb_commit(menu);return;
     }
+    if(menu->actions.back || (menu->actions.enter && k->kind==KK_DEL))kb_delete();
+    else if(!menu->actions.enter)return;
+    else if(k->kind==KK_SHIFT){kb_caps=!kb_caps;sound_play_effect(SFX_SETTING);return;}
+    else if(k->kind==KK_CLEAR){kb_len=kb_pos=kb_text[0]=0;kb_changed=true;}
+    else kb_insert(kb_char(k));
+    sound_play_effect(SFX_CURSOR);
+}
+/* Show enough context on either side while keeping the caret on screen.
+ * Sanitize RDPQ escape characters only in the display copy. */
+static void kb_display_text(char *dst,int cap) {
+    int a=kb_pos;
+    for(int i=0;i<15 && a;i++)a=kb_prev(a);
+    snprintf(dst,cap,"%s%.*s|%s",a?"...":"",kb_pos-a,kb_text+a,kb_text+kb_pos);
+    hub_literal(dst,cap,dst);
 }
 
 static void kb_popup_draw (void) {
-    const int KW = 30, KH = 26, GX = 5, GY = 6, PAD = 18;
-    int grid_w     = KB_COLS * KW + (KB_COLS - 1) * GX;       /* 345 */
-    int grid_total = KB_NROWS * KH + (KB_NROWS - 1) * GY;    /* 5 rows incl. function row */
-    int box_w = grid_w + PAD * 2;                            /* 381 */
-    int box_h = PAD + 22 + 8 + 28 + 14 + grid_total + PAD;   /* 262 */
+    const int KW = 35, KH = 26, GX = 5, GY = 6, PAD = 18;
+    int grid_w     = KB_COLS * KW + (KB_COLS - 1) * GX;
+    int grid_total = KB_NROWS * KH + (KB_NROWS - 1) * GY;
+    int box_w = grid_w + PAD * 2;
+    int box_h = PAD + 22 + 8 + 28 + 14 + grid_total + PAD;
     ui_components_dialog_draw(box_w, box_h);
 
     int bx0 = DISPLAY_CENTER_X - box_w / 2;
@@ -811,7 +815,7 @@ static void kb_popup_draw (void) {
     char disp[260];
     if(kb_mode>=KB_LIBRARY && !kb_len)
         strcpy(disp,UI("Automatic name","Nombre automático"));
-    else snprintf(disp, sizeof disp, "%s|", kb_text);
+    else kb_display_text(disp,sizeof disp);
     rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = interior_w - 12, .align = ALIGN_LEFT, .wrap = WRAP_ELLIPSES },
                     FNT_DEFAULT, cx0 + 6, fy0 + 19, disp);
 
@@ -824,16 +828,14 @@ static void kb_popup_draw (void) {
         int ky = gy0 + k->row * (KH + GY);
         if (i == kb_sel)
             ui_components_box_draw(kx, ky, kx + kw, ky + KH, CONTEXT_MENU_HIGHLIGHT_COLOR);
-        char label[8];
-        if      (k->kind == KK_SHIFT) snprintf(label, sizeof label, UI("Shift", "Mayús."));
-        else if (k->kind == KK_SPACE) snprintf(label, sizeof label, UI("Space", "Espacio"));
-        else {
-            char c = k->ch;
-            if (c >= 'A' && c <= 'Z' && !kb_caps) c = (char)(c - 'A' + 'a');
-            label[0] = c; label[1] = '\0';
-        }
-        rdpq_text_print(&(rdpq_textparms_t){ .style_id = STL_DEFAULT, .width = kw, .align = ALIGN_CENTER },
-                        FNT_DEFAULT, kx, ky + 18, label);
+        char key[2]={kb_char(k),0};
+        const char *label=k->kind==KK_SHIFT ? UI("Shift","Mayús.") :
+            k->kind==KK_SPACE ? UI("Space","Espacio") :
+            k->kind==KK_DEL ? UI("Delete","Borrar") :
+            k->kind==KK_CLEAR ? UI("Clear","Vaciar") :
+            k->kind==KK_OK ? UI("Enter","Intro") : key;
+        rdpq_text_print(&(rdpq_textparms_t){.style_id=k->kind==KK_OK?STL_YELLOW:STL_DEFAULT,
+            .width=kw,.align=ALIGN_CENTER}, FNT_DEFAULT,kx,ky+18,label);
     }
 }
 
@@ -845,7 +847,7 @@ void view_library_editor_draw(menu_t *menu,surface_t *display) {
     else view_games_grid_draw_background(menu,display);
     kb_popup_draw();
     ui_components_actions_bar_buttons_draw(UI("A: Select","A: Elegir"), UI("B: Delete","B: Borrar"),
-        UI("S: OK","S: Aceptar"), kb_mode>=KB_LIBRARY ? UI("L: Clear","L: Vaciar") : "", UI("Z: Cancel","Z: Cancelar"));
+        UI("S: OK","S: Aceptar"), "L: / R  Cursor", UI("Z: Cancel","Z: Cancelar"));
     rdpq_detach_show();
 }
 
@@ -1467,18 +1469,16 @@ static void fmt_size_compact(int64_t b, char *out, size_t n) {
     else                            snprintf(out, n, "%lldB", (long long)b);
 }
 
-/* Reuse the two idle lanes only in a live emulator directory. Never retain a list
-   pointer, never decode while the cursor is travelling, and never retry
-   a missing image on every frame. */
+/* Visible preview state. The cache and speculative reader follow below. */
 static struct {
     int index,step,variant;
-    int keys[2],last,lane,mode;
-    surface_t recent[2];
+    int mode;
     uint32_t since;
     char code[5],title[21];
     surface_t image;
     file_image_type_t type;
 } preview;
+static bool art_zoom;
 static struct { int key; bool marked; } file_marks[POPUP_MAX_VIS];
 /* A-Z within the selected file type. A folder, a save and a ROM may
    all have the same initial without stealing each other's targets. */
@@ -1508,9 +1508,20 @@ static void files_jump(menu_t *m,int dir) {
     files_tick=get_ticks_ms();
     sound_play_effect(SFX_CURSOR);
 }
+#ifdef __mips__
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
+#include "../es_window.h"
+#ifdef __mips__
+#pragma GCC pop_options
+#endif
 static void preview_reset(void) {
+    art_zoom=false;
     files_az.ready=false; files_letter=0;
     es_cancel();
+    es_catalog_pause();
+    window_drop();
     if(preview.image.buffer) rspq_wait();
     memset(&preview,0,sizeof(preview));
     preview.index=-1;
@@ -1530,47 +1541,46 @@ static bool file_star(menu_t *m,int index) {
 static void preview_step(menu_t *m) {
     entry_t *e=m->browser.entry;
     if(preview.index!=m->browser.selected) {
-        es_cancel();
+        window_move(m->browser.selected,e && e->type==ENTRY_TYPE_EMULATOR &&
+                    preview.mode==m->settings.emu_art);
         preview.index=m->browser.selected;
         preview.step=preview.variant=0;
         preview.since=get_ticks_ms();
         preview.code[0]=preview.code[3]=preview.title[0]=0;
         preview.image=(surface_t){0};
-        if(!e || e->type!=ENTRY_TYPE_EMULATOR || preview.mode!=m->settings.emu_art)
-            preview.keys[0]=preview.keys[1]=0;
+        /* Folders, saves, XML and other plain rows borrow neither lane.
+         * Do not release the same-directory window on cursor movement. */
+        if(!e || preview.mode!=m->settings.emu_art)window_drop();
     }
-    if(e && e->type==ENTRY_TYPE_EMULATOR) {
-        if(!media_dir || !m->settings.emu_art || preview.step<0 || b_hold || pop_multi) return;
+    if(e && e->type==ENTRY_TYPE_LNRA) {
+        /* Standalone image, including while inside media or outside a ROM
+         * directory. Opening it explicitly bypasses the idle timer only. */
+        if(preview.step<0 || b_hold || pop_multi) return;
         if(!preview.step) {
-            /* The directory list owns the indices. preview_reset clears both keys
-             * on reload, copy, modal UI, folder changes and view transitions. */
-            for(int i=0;i<2;i++) if(preview.keys[i]==preview.index+1) {
-                preview.image=preview.recent[i];
-                preview.last=i; preview.step=-1;
-                return;
-            }
-            if(az_wait(files_letter,files_target,preview.index,get_ticks_ms(),files_tick))return;
-            if((uint32_t)(get_ticks_ms()-preview.since)<100u || !sound_before_art()) return;
-            preview.mode=m->settings.emu_art;
-            preview.lane=1-preview.last;
-            preview.keys[preview.lane]=0;
-            es_preview_begin(path_get(m->browser.directory),e->name,preview.mode,
-                             view_grid_preview_work(),preview.lane);
+            if((!art_zoom && (uint32_t)(get_ticks_ms()-preview.since)<500u) || !sound_before_art())return;
+            window_drop(); /* Direct viewer takes both shared lanes. */
+            es_native_begin(path_get(m->browser.directory),e->name,view_grid_preview_work());
             preview.step=1;
         }
         const es_view_t *v=es_step();
-        if(v && v->art.buffer) {
-            preview.image=preview.recent[preview.lane]=v->art;
-            preview.keys[preview.lane]=preview.index+1;
-            preview.last=preview.lane;
+        if(!v || !v->busy) {
+            if(v)preview.image=v->art;
+            preview.step=-1;
         }
-        if(!v || !v->busy) preview.step=-1;
         return;
     }
+    if(e && e->type==ENTRY_TYPE_EMULATOR) {window_view(m,e);return;}
+    /* The default selection can be the saves folder. Use a quiet dwell
+     * there too, without starting a preview or changing the window. */
+    if(e && e->type==ENTRY_TYPE_DIR && !window.idle && !b_hold && !pop_multi &&
+       !actions_direction_held() && (uint32_t)(get_ticks_ms()-preview.since)>=500u &&
+       sound_allow_prefetch() && sound_before_art())
+        window.idle=es_catalog_idle(path_get(m->browser.directory));
     if(!e || e->type!=ENTRY_TYPE_ROM || preview.step<0 || b_hold || pop_multi ||
        az_wait(files_letter,files_target,preview.index,get_ticks_ms(),files_tick) ||
-       (uint32_t)(get_ticks_ms()-preview.since)<240 || !sound_before_art()) return;
+       (uint32_t)(get_ticks_ms()-preview.since)<500u || !sound_before_art()) return;
     if(!preview.step) {
+        window_drop(); /* N64 preview owns the focus lane from here. */
         path_t *p=path_clone_push(m->browser.directory,e->name);
         rom_info_t info={0};
         preview.step=-1;
@@ -1623,7 +1633,7 @@ static int file_glyph(entry_type_t type) {
         case ENTRY_TYPE_SAVE:case ENTRY_TYPE_DISK:return GL_DISK;
         case ENTRY_TYPE_ARCHIVE:case ENTRY_TYPE_ARCHIVED:return GL_ARCHIVE;
         case ENTRY_TYPE_MUSIC:return GL_NOTE;
-        case ENTRY_TYPE_IMAGE:return GL_PHOTO;
+        case ENTRY_TYPE_LNRA:case ENTRY_TYPE_IMAGE:return GL_PHOTO;
         default:return GL_DOC;
     }
 }
@@ -1635,6 +1645,7 @@ static const char *file_kind(entry_t *e) {
         case ENTRY_TYPE_MUSIC:return "Audio";
         case ENTRY_TYPE_ARCHIVE:return "ZIP";
         case ENTRY_TYPE_SAVE:return UI("Save data","Partida");
+        case ENTRY_TYPE_LNRA:return "LNRA";
         case ENTRY_TYPE_IMAGE:return UI("Image","Imagen");
         case ENTRY_TYPE_EMULATOR: {
             char *ext=strrchr(e->name,'.');
@@ -1660,26 +1671,16 @@ static void preview_draw(menu_t *m,int x,int y,int w,int h) {
     entry_t *e=m->browser.entry;
     if(!e) return;
     bool fav=file_star(m,m->browser.selected);
-    shelf_label(x,y+17,w,ALIGN_CENTER,STL_BLUE,file_kind(e));
+    /* The list carries the size, the footer carries name and region.
+       Keep the cartridge's internal title when available. */
+    shelf_label(x,y+17,w,ALIGN_CENTER,STL_BLUE,preview.title[0]?preview.title:file_kind(e));
     if(preview.image.buffer && preview.index==m->browser.selected) {
-        surface_t *src=&preview.image;
-        cover_fit_t fit=cover_fit(src->width,src->height,w-14,h-128);
-        rdpq_mode_push();
-        rdpq_set_mode_standard();
-        rdpq_mode_filter(FILTER_BILINEAR);
-        rdpq_mode_alphacompare(1);
-        rdpq_tex_blit(src,x+7+fit.x,y+32+fit.y,&(rdpq_blitparms_t){.scale_x=fit.scale,.scale_y=fit.scale});
-        rdpq_mode_pop();
-    } else shelf_icon(file_glyph(e->type),x+w/2-8,y+h/2-39,shelf->accent);
-    char name[96],size[20]="",info[64];
-    hub_literal(name,sizeof(name),preview.title[0]?preview.title:e->name);
-    shelf_label(x+3,y+h-78,w-6,ALIGN_CENTER,STL_YELLOW,name);
-    if(e->type!=ENTRY_TYPE_DIR && m->settings.show_file_size) fmt_size_compact(e->size,size,sizeof(size));
-    const char *region=shelf_region(preview.code[3]);
-    snprintf(info,sizeof(info),"%s%s%s",region,*region && *size?" / ":"",size);
-    shelf_label(x,y+h-53,w,ALIGN_CENTER,STL_GRAY,info);
+        es_art_draw(&preview.image,x+7,y+30,w-14,h-74);
+    } else shelf_icon(file_glyph(e->type),x+w/2-8,y+h/2-15,shelf->accent);
     ui_components_box_draw(x+12,y+h-37,x+w-12,y+h-36,shelf->edge);
-    if(e->type==ENTRY_TYPE_EMULATOR)
+    if(e->type==ENTRY_TYPE_LNRA)
+        shelf_label(x,y+h-18,w,ALIGN_CENTER,STL_BLUE,UI("A   Enlarge","A   Ampliar"));
+    else if(e->type==ENTRY_TYPE_EMULATOR)
         shelf_label(x,y+h-18,w,ALIGN_CENTER,STL_BLUE,UI("A   Emulator","A   Emulador"));
     else if(fav) {
         shelf_icon(GL_STAR,x+20,y+h-27,RGBA32(255,215,58,255));
@@ -2013,7 +2014,7 @@ static void sd_process(menu_t *m) {
         m->load.load_return_mode=MENU_MODE_BROWSER;
         set_menu_next_mode(m,(void*)(intptr_t)sd_hub.mode);
         break;
-    case HC_HISTORY: case HC_FAVORITES: case HC_LIBRARY: case HC_SORT: case HC_AUTO: case HC_SCAN:
+    case HC_HISTORY: case HC_FAVORITES: case HC_LIBRARY: case HC_SORT: case HC_AUTO: case HC_SCAN: case HC_REFRESH:
         sd_close(m);
         view_grid_from_browser(cmd);
         m->next_mode=MENU_MODE_GAMES_GRID;
@@ -2069,13 +2070,21 @@ static void sd_draw(menu_t *m,surface_t *display) {
 }
 
 bool view_browser_paging(void) {
-    return !kb_mode && !sd_open && !fcopy_phase && !folder_fav_working &&
+    return !art_zoom && !kb_mode && !sd_open && !fcopy_phase && !folder_fav_working &&
            !b_hold && !pop_multi && !link_pick_active;
 }
 #if defined(__GNUC__) && defined(__mips__)
 #pragma GCC pop_options
 #endif
 static void process (menu_t *menu) {
+    if(art_zoom) {
+        if(menu->actions.back || menu->actions.enter) {
+            art_zoom=false;
+            b_skip_release=true;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
     /* On-screen keyboard (Rename / Create folder): when open it owns all input. */
     if (kb_mode) { kb_process(menu); return; }
 
@@ -2098,7 +2107,7 @@ static void process (menu_t *menu) {
     if (!link_pick_active && !b_hold && !pop_multi &&
         (menu->actions.settings || menu->actions.tab_prev || menu->actions.tab_next)) {
         if(menu->actions.tab_prev || menu->actions.tab_next)
-            browse_adjacent_tab(menu,menu->actions.tab_next?1:-1);
+            view_tab_begin(folder_tab_index(&menu->settings.folders,library_count(),menu->browser.folder_slot));
         else {
             view_grid_from_browser(HC_NONE);
             menu->next_mode=MENU_MODE_GAMES_GRID;
@@ -2185,6 +2194,7 @@ static void process (menu_t *menu) {
         joypad_buttons_t bh = {0};
         JOYPAD_PORT_FOREACH(port) { bh = joypad_get_buttons_held(port); if (bh.raw) break; }
         if (bh.b) {
+            if(b_skip_release && !b_hold)return; /* B cancelled the pending tab. */
             if (b_hold == 0) {   /* first frame of the hold — remember the start */
                 pop_start_fav = can_fav && popup_entry_is_fav(menu, menu->browser.entry);
             }
@@ -2261,6 +2271,9 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_ROM:      launch_game(menu, NULL); sound_play_effect(SFX_LAUNCH); break;
             case ENTRY_TYPE_DISK:     launch_disk(menu); break;
             case ENTRY_TYPE_EMULATOR: menu->next_mode = MENU_MODE_LOAD_EMULATOR; sound_play_effect(SFX_ENTER); break;
+            case ENTRY_TYPE_LNRA:
+                art_zoom=true;
+                sound_play_effect(SFX_ENTER); break;
             case ENTRY_TYPE_IMAGE:    menu->next_mode = MENU_MODE_IMAGE_VIEWER;  sound_play_effect(SFX_ENTER); break;
             case ENTRY_TYPE_MUSIC:    menu->next_mode = MENU_MODE_MUSIC_PLAYER;  sound_play_effect(SFX_ENTER); break;
             case ENTRY_TYPE_TEXT:     menu->next_mode = MENU_MODE_TEXT_VIEWER;   sound_play_effect(SFX_ENTER); break;
@@ -2271,13 +2284,29 @@ static void process (menu_t *menu) {
 
 }
 
+static void art_zoom_draw(void) {
+    int l=VISIBLE_AREA_X0,t=VISIBLE_AREA_Y0,w=VISIBLE_AREA_WIDTH,h=VISIBLE_AREA_HEIGHT;
+    const surface_t *s=&preview.image;
+    if(s->buffer) {
+        char label[48];
+        snprintf(label,sizeof(label),"LNRA   /   %s   /   %d x %d",
+                 surface_get_format(s)==FMT_CI8?"CI8":"RGBA16",s->width,s->height);
+        shelf_label(l,t+18,w,ALIGN_CENTER,STL_BLUE,label);
+        es_art_draw(s,l+4,t+28,w-8,h-67);
+    } else shelf_label(l,t+h/2,w,ALIGN_CENTER,STL_YELLOW,preview.step<0?
+        UI("Cannot read LNRA. Check the file.","No se pudo leer la carátula LNRA."):
+        UI("Loading image...","Cargando imagen..."));
+    ui_components_actions_bar_buttons_draw(NULL,UI("B: Back","B: Volver"),NULL,NULL,NULL);
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     if(sd_open) { sd_draw(menu,d); return; }
     if(kb_mode) { view_library_editor_draw(menu,d); return; }
     rdpq_attach(d,NULL);
 
     ui_components_box_draw(0,0,640,480,RGBA32(0,0,0,255));
-    draw_file_popup(menu);
+    if(art_zoom)art_zoom_draw();
+    else draw_file_popup(menu);
 
     if (folder_fav_working) folder_fav_popup_draw();
     if(fcopy_phase) fcopy_popup_draw();
@@ -2295,8 +2324,12 @@ void view_browser_open_folder_tab(menu_t *menu,int slot) {
     root_b_primed=false;
     menu->next_mode=MENU_MODE_BROWSER;
 }
+void view_browser_release_art(void) {window_drop();}
 void view_browser_init (menu_t *menu) {
-    preview_reset();
+    if(window.parked && menu->browser.valid && !menu->browser.reload &&
+       requested_folder<0 && !menu->browser.select_file && preview.mode==menu->settings.emu_art)
+        window.parked=false;
+    else preview_reset();
     if(menu->browser.select_file || lp_pending) leave_folder(menu);
     else if(requested_folder>=0) change_file_tab(menu,requested_folder);
     else ensure_folder_visible(menu);
@@ -2411,7 +2444,13 @@ void view_browser_open_file_management(menu_t *menu, path_t *rom_path) {
 }
 
 void view_browser_display (menu_t *menu, surface_t *display) {
-    process(menu);
+    if(!view_tab_pending())process(menu);
+    if(view_tab_pending()) {
+        int tab=view_tab_tick(menu,display);
+        if(tab==TAB_WAIT)return;
+        if(tab!=TAB_KEEP)browse_to_tab(menu,tab);
+        else if(menu->actions.back)b_skip_release=true;
+    }
 
     /* Flush pending favorite toggles ONCE on the way out of the browser (any next_mode change),
        instead of rewriting the whole favorites.ini on every toggle. Covers R-to-grid, launch,
@@ -2421,7 +2460,23 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         fav_unsaved = false;
     }
 
-    if(sd_open || kb_mode || fcopy_phase || folder_fav_pending || menu->next_mode!=MENU_MODE_BROWSER) preview_reset();
+    if(menu->next_mode==MENU_MODE_LOAD_EMULATOR && menu->browser.entry &&
+       preview.mode==menu->settings.emu_art) {
+        es_tile_t *s=window_find(menu->browser.selected);
+        if(s && s->kind==2) {
+            surface_t copy=es_reuse_ci8(menu->browser.entry->name,s->image,view_grid_preview_work());
+            if(copy.buffer)window_park(s,copy);
+        }
+    }
+    if(window.parked) {
+        es_cancel();es_catalog_pause();
+        preview.index=-1;preview.image=(surface_t){0};
+    } else if(sd_open || kb_mode || fcopy_phase || folder_fav_pending || menu->next_mode!=MENU_MODE_BROWSER) preview_reset();
     else preview_step(menu);
+    if(es_options&ES_PENDING) {
+        if(menu->next_mode!=MENU_MODE_BROWSER) es_reset_sources(media_dir);
+        else if(sd_open && (sd_hub.emulator || sd_hub.page==H_FILES))
+            es_discover(path_get(menu->browser.directory));
+    }
     draw(menu, display);
 }

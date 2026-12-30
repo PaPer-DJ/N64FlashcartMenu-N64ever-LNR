@@ -1,461 +1,320 @@
-﻿N64ever-LNR   |   v2.0.0-beta.14 PÚBLICA   |   FULL para SummerCart64
-LaNaveRETRO   ·   24 de diciembre de 2026
-
-INSTALACIÓN EN UNA MICROSD QUE YA FUNCIONA
-
-1. Apaga la consola y guarda una copia de la microSD en el PC. Como
-   mínimo conserva sc64menu.n64, /menu, /saves, /savestates-lnr con
-   su subcarpeta paks, /screenshots-lnr y las carpetas /lnr-* que tengas.
-2. Sustituye únicamente sc64menu.n64 en la raíz. Deja las carpetas donde
-   están. No hace falta formatear ni actualizar el firmware.
-3. Expulsa la tarjeta de forma segura e insértala antes de encender la N64.
-   La reorganización es automática. Espera al final de las operaciones
-   antes de apagar. No retires la microSD con la consola encendida.
-4. Si necesitas volver a una versión anterior, conserva aparte los progresos nuevos
-   y recupera la copia de las carpetas antiguas junto con el menú anterior.
-   Las versiones anteriores solo buscan los estados y los Paks en sus rutas antiguas.
-
-NOVEDADES DESDE LA BETA PÚBLICA .7
-
-• La cruceta del mando 1 puede sustituir al stick durante la partida.
-• En el IGR, Opciones abre siempre en Volver al menú (EXIT).
-• El disquete de las galerías identifica ROM con estados guardados.
-• C arriba en la ficha abre Saves para reanudar desde la miniatura.
-• Se crean dos ranuras iniciales por defecto. Se amplían por parejas.
-• Hay carpetas por juego para estados, Pak virtual y capturas PNG.
-• Los ajustes incluyen inicio directo y nuevas opciones de navegación.
-
-Con Capturas PNG activadas, pending.bin puede reservar hasta 64 MB en
-la microSD para todos los juegos. No lo borres con capturas pendientes.
-Las miniaturas de los estados se guardan por separado y funcionan sin PNG.
-
-GUÍA RÁPIDA DE LA BETA.14
-
-OPCIONES DEL IGR
-
-Durante una partida, abre el IGR en el mando 1 con R + Z + START si
-usas Clásicos o L + Z + START si usas Alternativos. Pulsa L o R para
-pasar de Estados a Opciones. Cada vez que entres, quedará seleccionado
-«Volver al menú (EXIT)». Debajo están «Guardar y salir», «Borrar estado»
-y «Activar Cruceta Digital». Para elegir la ranura de las dos acciones
-centrales, selecciónala primero en Estados.
-
-Con «Cámara lenta y avance» desactivado en la configuración del juego,
-Velocidad y Sonido desaparecen de la lista. Son los controles del modo
-lento y dependen de la misma opción. El volumen del menú es independiente.
-El Pak virtual aparece cuando corresponde. Cámara libre queda al final.
-
-CRUCETA DIGITAL    ·    EXPERIMENTAL, MANDO 1
-
-Pulsa A o izquierda y derecha sobre «Activar Cruceta Digital». Con ON,
-vuelve al juego con B y pulsa la cruceta para simular el stick. Mientras
-la mantienes pulsada, el juego recibe el movimiento analógico en lugar de
-las direcciones digitales. Hay ocho direcciones, con diagonales ajustadas.
-Al soltarla se recupera el valor real del stick. El IGR conserva el uso
-normal de la cruceta. Vuelve a Opciones y elige OFF cuando necesites las
-acciones digitales propias del juego. Empieza en OFF al lanzar la ROM.
-
-La conversión usa las respuestas de mando que puede interceptar el IGR.
-Los títulos con lecturas síncronas o propias pueden ignorarla. Si un juego
-usa L + R y la cruceta durante la partida, elige los atajos Alternativos
-para dejar el guardado y la carga rápidos en los botones C. No uses una
-combinación de carga para probar el movimiento si tienes progreso sin guardar.
-
-CARPETAS POR JUEGO
-
-  /lnr-savestates/    Estados, reservas y auxiliares de cada ROM.
-  /lnr-paks/          Pak virtual y etiqueta de cada ROM.
-  /lnr-screenshots/   PNG de cada ROM y un pending.bin compartido.
-
-Ejemplo de estructura para una ROM con título interno MARIOKART64
-
-  /lnr-savestates/MARIOKART64 [3E5055B62E92DA52]/3E5055B62E92DA52.st0
-  /lnr-paks/MARIOKART64 [3E5055B62E92DA52]/3E5055B62E92DA52.pak
-  /lnr-screenshots/MARIOKART64 [3E5055B62E92DA52]/
-
-El título procede de la cabecera de la ROM. Puede estar abreviado. Si no
-es legible se usa N64. El código entre corchetes es el identificador que
-ya utiliza el guardado. Distingue las revisiones con códigos distintos.
-Puedes cambiar el nombre del archivo de la ROM sin perder la asociación.
-Mantén el nombre de la subcarpeta y los archivos que contiene.
-
-La galería y la ficha siguen detectando los estados antiguos. Al iniciar
-cada juego con el guardado instantáneo activo, se trasladan sus archivos
-desde /savestates-lnr. Al usar el Pak virtual se hace lo mismo desde
-/savestates-lnr/paks. Los demás juegos se quedan donde están hasta que
-los uses. El traslado aprovecha los archivos existentes sin copiar cada
-ranura de 8 MB. Las reservas siguen sujetas al espacio libre disponible.
-
-Si una operación se interrumpe puede quedar una carpeta ~ID.tmp. Haz
-una copia antes de reintentar el inicio del mismo juego con la función
-activa. No borres la carpeta temporal. Si existen guardados antiguos y
-una carpeta final para la misma ROM, el menú detiene esa preparación.
-Guarda las dos versiones por separado en el PC y conserva en la tarjeta
-solo el conjunto que quieras utilizar. No mezcles las ranuras a ciegas.
-
-El menú aprovecha /screenshots-lnr al procesar capturas si todavía no
-existe la carpeta nueva. Los álbumes antiguos conservan sus nombres. Si
-las dos carpetas ya existen, se mantienen separadas y se revisan las
-capturas pendientes en ambas. El archivo temporal de capturas se comparte
-entre juegos. Vuelve al menú para que exporte los PNG antes de copiarlos.
-
-PARA LLEVARTE UN JUEGO A OTRO SUMMERCART64
-
-Usa la misma ROM, la misma versión de LNR y ajustes compatibles. Con la
-consola apagada, copia la subcarpeta completa del juego en cada una de
-las rutas que quieras trasladar. Guarda aparte cualquier carpeta de destino
-ya existente antes de sustituirla. No copies pending.bin ni una carpeta
-temporal. Los guardados normales del juego en /saves se copian aparte.
-Los estados requieren Expansion Pak de 8 MB y un juego compatible.
-
-DÓNDE ENCONTRAR TUS ESTADOS
-
-El disquete celeste indica que el menú encontró al menos un estado
-con cabecera válida para esa ROM. Las ranuras vacías y las partidas
-normales del juego no activan el icono.
-
-  Galería      Busca el disquete en la esquina superior derecha de la
-               carátula. En los favoritos va a la izquierda de la estrella.
-  Ficha        Pulsa A para abrir la ficha y C arriba para entrar en
-               «Saves». Verás el mismo disquete a la derecha del texto.
-  Selector     El disquete precede a «Cargar estado guardado». Elige una
-               ranura, comprueba la fecha y la imagen y pulsa A o START.
-
-ÍNDICE DE LA GALERÍA
-
-El disquete se consulta en RAM. Al preparar la primera galería, el menú
-comprueba por turnos las carpetas nuevas y la ruta antigua. Reutiliza el
-identificador de cada ROM y recuerda también los juegos sin estados.
-Al volver a una pestaña conserva las marcas aunque recargue las imágenes.
-
-En el primer arranque, una colección grande puede tardar en completar los
-iconos. Si un favorito solo tiene el código de carátula, el menú obtiene
-su identificador en segundo plano. La selección tiene prioridad. Las ROM
-sin identificador en su cabecera se comprueban con la galería en reposo.
-
-El índice se reconstruye al reiniciar el menú o tras copiar, borrar, mover
-o renombrar archivos desde el explorador. No crea archivos en la microSD,
-no cambia las reservas y no modifica los estados. Abrir la ficha sigue
-comprobando los archivos antes de permitir la carga. Con el Jumper Pak
-puedes ver los disquetes. Para cargar hace falta el Expansion Pak de 8 MB
-y un juego compatible.
-
-SEIS FILAS Y DOS RANURAS INICIALES
-
-Con la configuración predeterminada, al abrir Estados en el IGR verás
-los slots 01 y 02 disponibles y del 03 al 06 en gris. La ficha de la
-galería muestra «Saves» al detectar el primer estado guardado. Pulsa
-C arriba en la ficha para ver esa misma distribución, con un contador
-que distingue los slots usados de los preparados en la tarjeta.
-
-  Fecha y hora      Hay un estado guardado. Comprueba la captura.
-  Slot Disponible   Ya tiene espacio en la microSD. Pulsa Z en el IGR
-                    para guardar aquí. La ficha solo permite cargar.
-  Slot Inactivo     Es una fila informativa. No ocupa espacio en la
-                    microSD. No admite guardar, cargar ni borrar.
-
-Si hay un slot libre, al colocarte sobre 03 o 04 pulsa A para ir al
-primer hueco. Los slots 05 y 06 esperan a que se complete la pareja
-anterior. Puedes llenar las ranuras activas en cualquier orden.
-
-AMPLIACIÓN AUTOMÁTICA AL VOLVER A ENTRAR
-
-Guarda en el último hueco libre. El IGR avisa de que se activarán dos
-más al reiniciar si hay espacio. Desde la beta.12, guardar en el último
-hueco incluye la solicitud de ampliación. Se ha retirado la pregunta
-«Guardar +2» o «Solo guardar» de la beta.11. También se aplica al atajo
-de guardado y a «Guardar y salir». Sobrescribir un estado no solicita
-otra pareja.
-
-Desde la primera pareja gris puedes pulsar A en «Activar» para ver los
-pasos. Vuelve al menú de la consola y abre de nuevo el mismo juego con
-los estados habilitados. Antes de salir, el IGR pide confirmación. B
-permite quedarse en el juego. Guarda cualquier progreso nuevo antes de
-confirmar la salida.
-
-El cartucho reserva las dos ranuras al lanzar el juego, cuando puede
-preparar los archivos de la microSD. Si 01 y 02 están ocupadas, se
-habilitan 03 y 04. Cuando se llenen, se ofrecerán 05 y 06. El proceso
-se repite hasta un máximo de 256. Reiniciar repetidamente no añade
-más parejas ni duplica las solicitudes.
-
-Si ya habías llenado todas las ranuras en una beta anterior sin pedir
-más, abre «Saves» desde la ficha. En la primera pareja gris pulsa A
-en «Activar». Elige un estado guardado y cárgalo con A o START. La
-solicitud se aplica solo a ese arranque. B vuelve a la ficha y cancela
-la selección manual. Si el guardado ya lleva una solicitud automática,
-verás «Elegir» y bastará con cargarlo o volver a entrar en el juego.
-
-Se mantiene el mínimo por juego en Z > Juego > Savestates y menú IGR
-> Ranuras iniciales (2, 4, 6 u 8). Para probar la distribución de dos
-disponibles y cuatro inactivas, usa el valor 2 con un juego nuevo.
-Se respetan las partidas anteriores y sus números de ranura.
-
-ESPACIO EN LA MICROSD
-
-El IGR indica 8 MB por archivo. Cada ranura ocupa aproximadamente
-8,02 MiB y cada pareja unos 16,05 MiB antes del redondeo por clúster.
-Para ampliar, la microSD debe tener espacio para ambas ranuras y un
-margen de 16 MiB más un clúster por archivo. Conviene
-disponer de al menos 33 MiB libres para esa operación. Las capturas y
-los archivos auxiliares .stx y .stash de las ROM de 64 MB en modo flash
-pueden necesitar más espacio.
-
-Si falta espacio para la pareja, el estado que guardaste en la ranura
-ya preparada se conserva. Libera espacio en el PC y vuelve a arrancar
-el juego. Mientras la solicitud siga en el guardado y todas las ranuras
-sigan ocupadas, se volverá a intentar. Si el primer arranque de un juego
-se hace con muy poco espacio, puede haber menos ranuras disponibles.
-
-Guarda una copia de ambas rutas antes de probar la beta. Evita borrar
-los archivos .stN a mano. El tamaño y la fecha no indican si contienen
-una partida. Al preparar el juego, el menú puede retirar reservas vacías
-sobrantes de versiones anteriores tras comprobar su tamaño, la marca de
-reserva, la ROM y la ranura. Conserva los números de los estados usados.
-
-MENÚ Z Y NAVEGACIÓN
-
-Desde una galería pulsa Z para abrir Juego, Colección y Ajustes.
-
-  Juego         Jugar, favoritos, estados, carátulas y opciones de ROM.
-  Colección     Favoritos, Biblioteca, Historial, explorador y búsqueda.
-  Ajustes       Pantalla y tema, Sonido y vibración, Inicio y salvapantallas,
-                Galería y carátulas, Idioma y texto, Archivos y partidas,
-                Sistema y créditos.
-
-En una galería abre Colección > Buscar juego. R alterna entre la pestaña
-actual y una búsqueda que añade Favoritos y las bibliotecas ya abiertas.
-Para incluir otra biblioteca, ábrela una vez. L borra una letra. Z alterna
-entre teclado y resultados. START salta a la coincidencia elegida.
-
-En el explorador, selecciona una ROM y pulsa Z > Juego > Esta carpeta.
-«Fijar en Archivos» crea una pestaña de archivos y «Crear galería N64»
-crea una biblioteca con carátulas. Al seleccionar una carpeta verás esas
-acciones directamente. «Gestionar archivos» agrupa las operaciones de SD.
-
-Los ajustes nuevos de cada ROM distinguen rutas diferentes aunque los
-archivos se llamen igual. Se siguen leyendo los ajustes antiguos como
-base. Si mueves o renombras un juego, revisa sus preferencias. Se conservan
-las rutas de las partidas y los estados.
-
-Si una biblioteca queda incompleta, comprueba el motivo del aviso. El
-límite es de 1024 juegos por biblioteca. Puedes repartir las ROM entre
-varias carpetas y repetir la lectura en Colección > Revisar biblioteca.
-Si falla el guardado de ajustes de música, B reintenta y Z cierra sin
-guardar. Los cambios en memoria pueden durar hasta que reinicies.
-
-«Copia de ajustes y colección» incluye ajustes, favoritos y bibliotecas.
-Guarda las partidas, los estados y las ROM por separado en el PC.
-
-ATAJOS DE LA PARTIDA
-
-Con «Atajos del mando» en Alternativos, mantén L + R + C abajo para
-guardar y L + R + C arriba para cargar. Se conserva el comportamiento
-de la beta.9. Con Clásicos se utiliza la cruceta.
-
-Durante el juego
-
-  Z + START + C abajo    Pregunta si quieres salir sin guardar
-  A o START              Confirma y vuelve al menú de la consola
-  B                      Cancela y abre el IGR para que puedas guardar
-
-Con «Guardado instantáneo» activo, mantén los tres botones a la vez
-en el mando 1. Suéltalos antes de confirmar. Se conserva el acceso normal
-al IGR mediante R + Z + START o L + Z + START según los atajos elegidos.
-L + R + START queda libre para la recalibración del mando original.
-
-Para guardar antes de salir, pulsa B en la pregunta, cambia de pestaña
-con L o R y selecciona la ranura en Estados. Z guarda. También puedes
-elegir «Guardar y salir» en Opciones para reanudar en el siguiente inicio.
-
-Ajustes por juego
-
-Selecciona una ROM de N64 en una galería o en el explorador y entra en
-Z > Juego > Savestates y menú IGR, o en Z > Ajustes > Sistema y créditos
-> Savestates y menú IGR. Ambas rutas editan el mismo juego.
-
-Ficha de la galería
-
-Pulsa A para abrir la ficha. Región reúne el destino de la ROM y su
-formato de vídeo original cuando es conocido, por ejemplo USA / NTSC,
-EUR / PAL, JAP / NTSC-J o BRA / PAL-M. No cambia al forzar la salida
-de vídeo de la consola. Con un perfil compatible, De-Blur ocupa la antigua
-fila de Vídeo. En fichas con datos personalizados se conservan esos campos
-y el estado de De-Blur se reduce a una línea bajo la sinopsis.
-
-  C derecha    Desactivado > Activado > AA + Tramado > Desactivado
-  C izquierda  Recorre los mismos modos en sentido inverso
-  C arriba     Saves. Abre los estados válidos de ese juego
-  C abajo      Texto. Avanza por la sinopsis si no cabe y vuelve al inicio
-  A o START    Inicia el juego de la forma habitual
-  B            Cierra la ficha
-
-Un toque de C horizontal guarda la elección solo para ese juego. Para
-volver a heredar el ajuste general, usa Z > Opciones del juego > Nitidez
-del juego. Se respetan los bloqueos por memoria, trucos y parches.
-Las ediciones sin perfil de nitidez no muestran ese control.
-
-Si la sinopsis cabe entera, C abajo no aparece ni realiza acciones.
-La indicación de C arriba aparece cuando se detecta el primer guardado
-válido en /savestates-lnr. Dale un momento al abrir la ficha. Las ranuras
-vacías que se reservan al activar IGR no cuentan. El selector requiere
-SummerCart64, Expansion Pak y una ROM compatible. Con ROM de 64 MB
-se sigue necesitando el permiso de flash en los ajustes de ese juego.
-
-  Arriba o abajo     Recorre las ranuras, incluidas las inactivas
-  Izquierda/derecha  Salta hasta seis posiciones si hay más de una página
-  A o START          Con un guardado, arranca el juego y carga ese estado
-  B                  Regresa a la ficha sin cargar nada
-
-La lista indica ranura, fecha y hora. La captura se muestra a la derecha.
-El signo + indica que aún se están comprobando las demás ranuras.
-Si el estado carece de imagen o fecha, se indica en el selector.
-La carga se realiza al inicializarse el juego. Puede tardar unos segundos.
-La ranura elegida tiene prioridad sobre una suspensión automática.
-Para esta carga se habilitan los estados y, si el guardado lo necesita,
-el modo residente asociado a cámara lenta. El cambio es temporal.
-El selector no activa por sí solo la escritura en la flash.
-
-Inicio directo a juego
-
-En Z > Ajustes > Inicio y salvapantallas elige uno de estos modos.
-
-  Menú             Abre el menú. Es el valor inicial.
-  Último jugado    Recupera la última ROM de N64 del historial.
-  Aleatorio        Busca primero en Favoritos y después en el historial.
-  Juego fijo       Inicia el juego elegido en Archivos. Solo se ofrece
-                   si ya has elegido una ROM de inicio.
-
-Para elegir un juego fijo, selecciona una ROM en el explorador y utiliza
-Z > Juego > Fijar juego de inicio. Al cambiar de modo se conserva la
-ruta, para que puedas recuperar el juego fijo más adelante.
-
-Último jugado y Aleatorio admiten .z64, .v64, .n64 y .rom. Si faltan el
-último juego o los candidatos, se abre el menú. Pulsa B al encender o
-durante la cuenta atrás para cancelar una vez. START durante la cuenta
-atrás adelanta el inicio. Mantener START desde el encendido desactiva el
-inicio directo. La salida por IGR omite el inicio directo.
-
-Salvapantallas
-
-El Slideshow conserva los 18 píxeles por segundo de la beta.9. Calcula
-el avance con el tiempo transcurrido y dibuja en posiciones enteras.
-No añade búferes ni cargas de carátulas. Tras una pausa de más de 100 ms
-el avance interno queda limitado a 1,8 píxeles en ese paso.
-
-GALERÍAS Y EXPLORADOR    ·    SALTOS A/Z
-
-C izquierda o derecha salta a la primera coincidencia de la inicial
-anterior o siguiente. Se omiten los grupos vacíos y el salto se detiene
-en los extremos. Verás la inicial y la posición durante un segundo.
-C arriba o abajo pasa de página. Mantén C para acelerar.
-
-En Favoritos puedes saltar incluso si has colocado cada juego a mano.
-Al volver, cada uno conserva su sitio. En Historial se respeta la fecha.
-La inicial sale de la clave de ordenación o del título conocido. Si falta,
-se toma el nombre del archivo. En las bibliotecas ancladas se agrupan
-los nombres por inicial aunque procedan de subcarpetas distintas.
-Se usan las cifras 0–9, las letras A–Z y el grupo # para los demás.
-
-En el Explorador el salto recorre entradas del mismo tipo. Para recorrer
-las ROM selecciona una de ellas. Con una carpeta seleccionada saltarás
-entre carpetas. El stick y la cruceta permiten leer nombres largos.
-La selección múltiple y el enlace de discos conservan sus controles.
-
-Cada salto efectivo reinicia una espera de medio segundo para la carga
-de carátulas nuevas. Las que ya están disponibles se pueden mostrar.
-Si pulsas A, Z o START en la galería puedes seguir sin esperar.
-
-MENÚ Z    ·    JUEGO
-
-1. Jugar
-2. Quitar de favoritos o Añadir a favoritos
-3. Savestates y menú IGR, en juegos de N64
-4. Carátulas del juego
-5. Opciones del juego
-
-Desde la galería, A abre la ficha y START inicia el juego.
-
-SAVESTATES Y MENÚ IGR    ·    AJUSTES POR JUEGO
-
-Selecciona una ROM de N64 en la galería, en una ficha o en el explorador.
-Pulsa Z, baja a «Savestates y menú IGR» y pulsa A.
-
-Con el Expansion Pak de 8 MB en el SummerCart64 puedes cambiar las
-opciones con A o con izquierda y derecha. B o Z cierra el panel.
-Activa «Guardado instantáneo» para habilitar el menú IGR dentro del juego.
-El panel muestra la combinación que corresponde a «Atajos del mando».
-
-                    Panel IGR       Guardar              Cargar
-  Clásicos          R + Z + START   L + R + cruceta ↑    L + R + cruceta ↓
-  Alternativos      L + Z + START   L + R + C ↓          L + R + C ↑
-
-Los atajos de guardado y carga se usan con el menú IGR cerrado.
-Dentro de Estados se mantienen Z para guardar y A para cargar.
-
-El primer inicio reserva espacio para los estados. Cada ranura ocupa
-unos 8 MB. Revisa antes el espacio libre. El panel también contiene
-Controller Pak virtual, capturas PNG, cámara lenta y avance, atajos,
-ranuras iniciales y el modo para ROM de 64 MB. Este último escribe
-en la memoria flash del cartucho. Déjalo desactivado salvo que lo necesites.
-Se mantienen las restricciones de compatibilidad por juego.
-
-Con el Jumper Pak de 4 MB la entrada se ve en gris. Puedes abrirla y
-recorrer las siete opciones. «Solo consulta» y el aviso del Expansion
-Pak indican que no puedes cambiar ni usar los ajustes de sesión.
-Si ya había valores guardados con 8 MB, se conservan.
-
-DENTRO DEL JUEGO    ·    ESTADOS Y OPCIONES
-
-Usa L o R para cambiar de pestaña. La barra inferior explica la selección.
-El panel utiliza el idioma configurado en el menú. Las imágenes de
-Ejemplos se han generado en PC con el mismo código del IGR y una escena
-de prueba. Las fichas de ejemplo simulan los modos y la presencia de
-guardados con las dos fuentes. Son referencias de distribución en PC.
-
-ESTADOS
-  Arriba y abajo eligen ranura. C arriba y C abajo cambian de página.
-  A carga un estado. Z guarda en una ranura activa. En las filas grises
-  consulta la acción de A en la leyenda inferior.
-  C derecha carga un estado y abre la cámara en esa escena.
-  B o START vuelve al juego cuando no hay una confirmación pendiente.
-
-La marca * identifica un estado creado con la cámara lenta habilitada.
-Si el IGR lo pide, activa esa opción en los ajustes del juego para cargarlo.
-La vista previa muestra la captura, la falta de imagen o la ranura libre.
-Si está inactiva, indica la pareja y su coste. Los atajos bajo la captura son para usar durante
-la partida. Aparecen si hay espacio suficiente.
-
-OPCIONES
-  A o izquierda y derecha permiten activar o desactivar la cruceta,
-  cambiar de puerto y ajustar velocidad y sonido si usas cámara lenta.
-  Cámara libre abre la escena actual. B sale de la cámara. START hace
-  una captura si se habilitó esa opción y se pudo reservar espacio.
-  Para borrar un estado o guardar y salir, elige primero la ranura en
-  Estados. Comprueba el número y la captura antes de confirmar con A.
-  B cancela la confirmación. «Volver al menú (EXIT)» pide confirmación.
-
-NITIDEZ AL INICIAR UN JUEGO
-
-«Activado» corresponde a Mejorada y «AA + Tramado» a Máxima.
-La pantalla de carga muestra «Nitidez mejorada» o «Nitidez máxima»
-solo cuando el menú ha preparado los códigos automáticos de esa carga.
-En Original, con 4 MB o si hay trucos manuales o parches activos, ese
-aviso no aparece. El aviso confirma qué se envía al arranque. El efecto
-visual depende de la escena y del juego.
-
-AUDIO
-
-Se conserva la corrección del RSP de la beta.4. Al entrar en el panel
-de sesión se mantiene la pausa de música propia de los ajustes de ROM.
-La música vuelve al regresar a la galería o al explorador.
-
-ARCHIVO
-
-sc64menu.n64    ·    46.481.408 bytes
-SHA-256
-60da122ceb8ce777c3fca4c2d92c61f0b104862566941d01a698ed018d659c48
-
-PRUEBAS.txt incluye las comprobaciones realizadas y las pendientes.
-El paquete de fuentes incluye COMPILAR-BETA14.txt y los recursos de compilación.
-https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.14/N64ever-LNR-v2.0.0-beta.14-source.tar.gz
+﻿N64ever-LNR   |   v2.0.0-beta.26   |   FULL para SummerCart64
+LaNaveRETRO   ·   PaPer-DJ   ·   Beta pública para pruebas   ·   30/12/2026
+=========================================================================
+CASTELLANO                                          English guide below
+
+¿Os acordáis de elegir un juego por la caja? Pues ahora enciendes la
+Nintendo 64, buscas esa misma caja, ves una foto de la partida que dejaste
+ayer y vuelves a la curva donde te quedaste. Todo desde el mando. ¡Y en
+la consola de siempre!
+
+LO ÚNICO QUE NECESITAS COPIAR ES sc64menu.n64 EN LA RAÍZ DE LA MICROSD.
+
+Si ya usabas el menú, conserva tus ajustes y guarda una copia del menú
+anterior y de tus partidas antes de sustituirlo. Esta edición es de prueba.
+
+sc64menu.n64    46.497.792 bytes    SHA-256
+57984099ec8c76d391ef029f15696d330b1bf54df08d1b8818fdcd25161657c4
+
+Código fuente de esta beta con instrucciones en BUILD-SOURCE.txt
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/N64ever-LNR-v2.0.0-beta.26-source.tar.gz
+
+PRUEBA OPCIONAL DEL VISOR   /   Sin juegos ni emuladores
+
+Copia la carpeta Extras/Prueba-LNRA a la raíz de la tarjeta. En Archivos
+elige cada .lnra. Tras medio segundo verás su miniatura. A amplía la
+imagen y B vuelve al listado. Ambas muestran las mismas montañas azules.
+Si falla alguna, anota si pone CI8 o RGBA16. El conversor genera .lnra.
+El menú acepta también .lnrs con cabecera y datos LNR1 o LNR2 válidos.
+
+LA NOVEDAD DE LA BETA.26   /   Tu colección al volver a encender
+
+En Archivos, abre con A una ficha de NES y deja que aparezca la sinopsis.
+Cuando termine la actividad de la tarjeta, apaga y vuelve a encender.
+Abre otra ficha del mismo sistema. El menú puede ir directo a la entrada
+del juego gracias al índice que guardó en /menu/cache/gamelists/.
+
+El índice ocupa 24 bytes más 4 por ROM. Se comprueba antes de reutilizarlo
+y se reconstruye cuando cambia la colección o se detecta un fallo.
+En RAM caben hasta 6 índices con 4 MB o 12 con 8 MB, según el tamaño de
+las listas. Sin espacio para escribir, puedes seguir consultando fichas.
+
+Si avanzas hasta una portada que ya se estaba leyendo, el menú aprovecha
+lo leído. Prueba también a volver con B desde una ficha que hayas abierto
+con la carátula CI8 ya visible. Las imágenes se conservan solo en RAM.
+
+Con L y R elige una pestaña. A abre antes de medio segundo y B cancela.
+
+FICHAS DE EMULADORES
+
+Deja gamelist.xml junto a las ROM de cada sistema. Si el campo path dice
+./Demo (USA).zip y tienes Demo (USA).nes, pulsa A en Archivos. También
+sirve .7z para una ROM como Demo.sfc o Demo.smc. Conserva los puntos,
+espacios y etiquetas de región o revisión. Puedes dejar el XML como está.
+El juego se ejecuta desde la ROM descomprimida.
+
+Si el nombre nativo figura en la lista, tiene prioridad. Si hay dudas
+entre dos referencias de igual prioridad, se omite la ficha externa.
+Comprueba que haya texto en desc. Usa C arriba y abajo para leerlo.
+La primera consulta puede tardar mientras se crea el índice.
+
+En Archivos, detente medio segundo para iniciar la carga de una portada
+nueva. Con 8 MB el menú puede recordar hasta 16 carátulas CI8, incluidas
+las cuatro que prepara por delante. Con 4 MB reduce la reserva. Prueba a
+retroceder varios juegos. Las imágenes en memoria aparecen sin la espera.
+
+Para Demo.nes sirve media/boxes/Demo.lnra. Pulsa Z sobre la ROM y elige
+Carátulas de emuladores. Con A pasas entre los tipos que se encontraron
+y No. Para entrar en media activa Mostrar ocultos en Archivos y partidas.
+También se reconocen las carpetas Named_* de Libretro, junto a las ROM,
+dentro de media o en /thumbnails/Sistema y /RetroArch/thumbnails/Sistema.
+Sistema debe coincidir con el nombre de la carpeta de las ROM.
+Wheel agrupa wheel, wheels y Named_Logos. Marquesina agrupa marquee,
+marquees y Named_Titles. El menú recupera las preferencias Logo y
+Título de la beta.22. No hace falta mover ni reconvertir las imágenes.
+
+En el PC abre Tools/LNR-Cover-Converter/LNR-Caratulas.html. Preparar un
+ZIP conserva los originales. Actualizar la microSD puede sustituir los
+PNG directamente. Revisa los destinos y marca la copia en media.png
+si quieres conservarlos. Ambas casillas empiezan desmarcadas.
+Consulta el LEEME.txt del conversor y las páginas 32 a 36 del manual.
+
+Al renombrar, L y R mueven el cursor. B o Borrar quitan una letra.
+Vaciar limpia el campo. Intro o START confirman y Z cancela.
+Las galerías omiten subcarpetas media y conversiones .z64 reconocidas de
+PCE64 v0.1. Esos juegos se abren en Archivos. Actualiza la biblioteca
+como se indica en el apartado 02. Tus favoritos se mantienen.
+
+01    INSTALACIÓN Y ACTUALIZACIÓN
+-------------------------------------------------------------------------
+
+1. Con la N64 apagada haz una copia de la tarjeta al PC. Incluye la ROM
+   del menú anterior, /menu, /saves, las partidas junto a tus juegos y
+   /lnr-savestates, /lnr-paks, /lnr-screenshots. Conserva también las
+   rutas antiguas /savestates-lnr, su subcarpeta paks y /screenshots-lnr.
+2. Descomprime el ZIP en el ordenador. Sustituye solo sc64menu.n64 en la
+   raíz de la microSD. Si la tarjeta funciona, conserva formato, carpetas
+   y firmware. En una nueva, usa MBR con FAT32 o exFAT compatible.
+3. Añade tus juegos propios descomprimidos. ROMS/N64 es un ejemplo. Si
+   ya los tienes organizados, déjalos donde están. El menú integra el
+   catálogo gráfico de N64. Juegos, emuladores e IPL se aportan aparte.
+4. Expulsa la microSD con seguridad, colócala en el SummerCart64 y arranca.
+   En Ajustes > Sistema y créditos > Información y créditos comprueba la
+   versión. Espera al final de las escrituras antes de apagar.
+5. Para volver a otra versión, conserva los avances nuevos por separado.
+   Recupera el menú anterior junto a su copia de partidas. Una versión
+   antigua podría rechazar un estado creado por la rama actual.
+
+02    EL PRIMER JUEGO
+-------------------------------------------------------------------------
+
+  L / R            Cambia de pestaña. Busca Archivos.
+  A / B            Entra en una carpeta o sube un nivel.
+  Mantén B         En Archivos, sobre una ROM N64, añádela a Favoritos.
+  START            En Archivos vuelve a la galería. En la galería juega.
+  A                En la galería abre la ficha. Otra pulsación juega.
+  Z                Acciones de Juego, Colección y Ajustes.
+
+En Favoritos con orden manual pulsa B para mover una caja. A o START
+confirma y B cancela. En una biblioteca, B cambia la marca de favorito.
+C izquierda y derecha saltan por inicial. C arriba y abajo pasan páginas.
+Al saltar de letra, las carátulas que faltan esperan medio segundo.
+
+Sobre una carpeta pulsa Z. Crear galería N64 reúne juegos y subcarpetas.
+Fijar en Archivos conserva la navegación por directorios. Puedes cambiar
+el nombre de la pestaña sin mover los archivos.
+
+Si has borrado o añadido juegos desde el PC, entra en Z > Ajustes >
+Sistema y créditos > Mantenimiento > Refrescar juegos. B conserva los
+accesos perdidos de Favoritos e Historial si solo habías movido archivos.
+
+03    QUÉ PUEDO HACER CON CADA PAK
+-------------------------------------------------------------------------
+
+  4 MB   Jumper Pak. Galería FULL, fichas, música, Archivos y opciones de
+         imagen del menú. El panel del IGR se puede consultar. Se conserva
+         la imagen original del juego. Cada ROM mantiene sus requisitos.
+  8 MB   Expansion Pak. Añade los ajustes de sesión en títulos compatibles
+         y los perfiles De-Blur para ediciones reconocidas. Algunas ROM
+         requieren los ajustes originales o excluyen ciertos accesorios.
+
+En una ficha, C izquierda y derecha cambian De-Blur si aparece en amarillo.
+Desactivado, Activado y AA + Tramado equivalen a Original, Mejorada y
+Máxima. Si eliges General en Opciones del juego heredas el valor común.
+Comprueba tu edición sin subir nada en Docs/Galeria.html. La opción de
+vídeo 480i Suavizado solo trata la presentación del menú.
+
+04    GUARDA UN MOMENTO Y VUELVE A ÉL
+-------------------------------------------------------------------------
+
+Con 8 MB, selecciona una ROM N64 compatible. Pulsa Z > Juego > Savestates
+y menú IGR. Activa Guardado instantáneo y empieza con dos ranuras.
+Prueba sin parches ni trucos, con nitidez Original. Deja ROM de 64 MB /
+flash desactivado salvo que necesites ese modo especial. Escribe en la
+flash de datos del cartucho y excluye la memoria virtual.
+
+DURANTE LA PARTIDA, CON EL MANDO 1 Y EL IGR CERRADO
+
+  Acción           Clásicos                     Alternativos
+  Abrir el IGR     R + Z + START                L + Z + START
+  Guardar          L + R + cruceta arriba       L + R + C abajo
+  Cargar           L + R + cruceta abajo        L + R + C arriba
+  Salir            Z + START + C abajo          Z + START + C abajo
+
+Suelta los botones antes de confirmar la salida. A o START vuelve al menú
+sin guardar un estado nuevo. B abre el IGR por si quieres guardar antes.
+
+8BitDo 64 de 2,4 GHz. Prueba Alternativos. Si mantienes L + R + cruceta
+arriba unos cinco segundos, el receptor cambia entre memoria y vibración.
+
+DENTRO DEL IGR
+
+  L / R            Estados y Opciones.
+  Z / A            Guarda en una ranura activa o carga la partida elegida.
+  C izquierda      Mantén para ampliar. Suelta para regresar a la lista.
+  C derecha        En Estados, pide borrar. A confirma y B cancela.
+  B / START        Vuelve al juego si no hay una confirmación abierta.
+
+En Opciones tienes EXIT, Guardar y salir, Borrar estado, Cruceta Digital y
+Cámara libre. Velocidad y Sonido dependen de Cámara lenta y avance. Puedes
+mover el Pak virtual si lo preparaste antes del arranque. Para Guardar y
+salir elige primero la ranura. Reanuda con la misma versión y la misma ROM.
+
+DE VUELTA EN LA GALERÍA
+
+Busca el disquete de la caja. Pulsa A para abrir la ficha y C arriba en
+Saves. Elige por fecha y captura. Mantén C izquierda para ampliar.
+
+  A                Inicia desde el estado elegido.
+  START            Solo aquí solicita borrar. Suelta el botón.
+  A o START        Durante la pregunta, borra definitivamente la ranura.
+  B                Cancela. Sin pregunta pendiente, vuelve a la ficha.
+
+Espera a que termine el recuento para borrar. Una ranura gris está
+inactiva. Una disponible ya tiene espacio y se llena desde el IGR.
+Cada archivo reserva unos 8,02 MiB. Dos ranuras ocupan unos 16,05 MiB.
+Al llenar la última se piden dos más para el próximo arranque. Deja al
+menos 33 MiB libres para esa ampliación, más margen para fotos y extras.
+Al borrar se revisan las reservas finales sin renumerar las partidas.
+No borres archivos .stN a mano. Una reserva puede parecer una partida.
+
+05    TRES IDEAS PARA ESTRENARLO
+-------------------------------------------------------------------------
+
+  • Prueba en Mario Kart 64 la opción Activar Cruceta Digital. Si el juego
+    necesita sus funciones originales, vuelve a ponerla en OFF en el IGR.
+  • Para una foto activa Capturas PNG en la ROM. Pulsa L + R + Z en el
+    juego o START en Cámara libre. Vuelve al menú y deja que exporte los
+    PNG. pending.bin es una reserva común de 8 MB de origen. Consérvala.
+  • Activa Inicio directo a juego si sueles jugar al mismo título. B al
+    encender lo cancela una vez. Mantén START desde el encendido para
+    desactivar el inicio directo. En una prueba de vídeo sin señal, espera
+    cinco segundos sin confirmar y se recuperará el modo anterior.
+
+06    LECTURAS Y EXTRAS EN EL ORDENADOR
+-------------------------------------------------------------------------
+
+  GUIA-RAPIDA.pdf                De la instalación a la primera partida.
+  Manual-N64everLNR.pdf          112 páginas. Mandos y combos en 71-74.
+  Docs/Galeria.html              Visor local y consulta de perfiles De-Blur.
+  Docs/README.md                 Atajos por tarea y mapa de la documentación.
+  Docs/Estados.md                Uso, recuperación y traslado de partidas.
+  Docs/Nitidez.md                Modos, procedencia y límites de De-Blur.
+  Docs/Compatibilidad.md         112 ediciones con perfil de imagen.
+  Docs/CHANGELOG.txt             Historia del proyecto y recorrido de betas.
+  Docs/SHA256SUMS.txt            Huellas de los demás archivos del paquete.
+  Tools/                         Conversores de música y carátulas para PC.
+  Extras/                        Fuente japonesa, ejemplo de medios e INI.
+  Licenses/CREDITOS.txt          Autoría, licencias y referencias.
+
+Conserva Docs/Screenshots junto a Galeria.html. Las vistas de PC incluyen
+escenas de ejemplo. La foto del CRT y las referencias históricas llevan
+su procedencia en el manual.
+
+Gracias a quienes dieron vida a N64FlashcartMenu, N64ever, SummerCart64,
+libdragon y SC64SS. También a quienes han probado cada cambio delante de
+una N64 de verdad. Una cosa es que compile. Otra es que te apetezca
+quedarte jugando. ¡Nos vemos en la siguiente carrera!
+
+PaPer-DJ   /   LaNaveRETRO
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR
+
+=========================================================================
+ENGLISH    /    FULL for SummerCart64    /    Public pre-release beta.26
+=========================================================================
+
+Use L/R to highlight a tab. Only the last one opens after 0.5 seconds.
+A opens it now and B cancels. Highlighting a subfolder in Files preserves
+recent previews. In Files, moving onto a cover being prefetched lets the
+reader finish the same job. Open a visible CI8 cover with A. B returns
+to the cached preview.
+
+To check the viewer, copy Extras/Prueba-LNRA to the card root. In Files,
+select either .lnra file for a preview. Press A to enlarge and B to return.
+Both samples show the same blue mountains. No emulator or game is needed.
+
+Keep gamelist.xml next to your emulator ROMs. A path such as ./Demo.zip
+can identify Demo.nes. A .7z reference also works. Native names take
+priority and ambiguous matches are skipped. Launch the extracted ROM.
+The first scan saves offsets under /menu/cache/gamelists/ when possible.
+A valid index survives a restart. XML files stay untouched. Files can
+remember up to 6 lists in RAM on 4 MB or 12 on 8 MB, within 32 or 64 KiB
+respectively. Use C up/down to scroll the synopsis.
+With 8 MB, Files can cache up to 16 CI8 previews including four ahead.
+
+Files waits 0.5 seconds before loading a new preview. Recent emulator
+artwork can still appear immediately. Keep media beside your games.
+Show hidden items reveals the folder. Its Windows hidden flag is fine.
+Press Z on an emulator ROM. A cycles through detected types and Off.
+Libretro Named_* folders work under media, beside ROMs or in the matching
+system folder under /thumbnails or /RetroArch/thumbnails.
+Wheel includes Named_Logos. Marquee includes Named_Titles. Existing
+Logo and Title preferences are mapped automatically on load.
+The converter can now replace PNG files locally. Both checkboxes start
+off. Enable the media.png backup before confirming replacement to keep
+the PNG originals. Use ZIP mode to leave the source untouched.
+When renaming, L/R move the cursor. B or Delete removes one character.
+Clear empties the field. START or Enter accepts. Z cancels.
+Gallery scans skip media folders and recognized PCE64 v0.1 .z64 files.
+These games are still available in Files. Refresh existing libraries.
+
+Open Manual-N64everLNR.pdf in the ZIP root. See pages 71-74 for controls.
+On the 8BitDo 64 2.4G, holding L + R + D-pad up for about five seconds
+changes receiver mode. Choose the alternative shortcuts to avoid this.
+
+1. With the console off, back up your whole card. Include the old menu,
+   /menu, /saves, saves next to ROMs, all /lnr-* folders, /savestates-lnr
+   including paks, and /screenshots-lnr. Keep your current folders.
+2. Extract on your computer. Copy ONLY sc64menu.n64 to the card root.
+   Eject safely and insert the card before turning on the console. Do not
+   interrupt writes. Restore older software together with matching backups.
+3. Supply your own uncompressed games. Use L/R to open Files. Hold B over
+   an N64 game to add it to Favorites. START in Files returns to the gallery.
+   A opens a game card and START in the gallery starts the game.
+4. Press Z on a folder to pin it in Files or create an N64 gallery.
+   Use C left/right for letter jumps and C up/down to change pages.
+   After editing the card on a PC, refresh games under System and credits,
+   Maintenance. Keep missing shortcuts if you only moved games.
+5. The FULL gallery works with 4 or 8 MB. In-game features require an
+   Expansion Pak and a compatible game on SummerCart64. Enable instant
+   saving under the game's Z menu. Start with two slots and no patches,
+   cheats, sharpness override or flash staging. Leave room on the card.
+6. On controller 1, use R + Z + START for Classic shortcuts or L + Z +
+   START for Alternate shortcuts. In the IGR use Z to save, A to load
+   and hold C left to zoom. C right asks to delete. Only A confirms.
+   B cancels. Z + START + C down in the game opens the exit prompt.
+   Release the buttons. A or START exits without saving. B opens the IGR.
+7. Look for the disk icon, open the card with A and press C up for Saves.
+   A loads the selected state. Hold C left for zoom. Once scanning ends,
+   START asks to delete. Release it and press A or START again to delete.
+   B cancels. The game's own saves and virtual Pak are separate.
+8. Keep pending.bin until screenshots have been exported. Do not delete
+   .stN files by hand. A reserved slot can look like a used one. Each slot
+   costs about 8.02 MiB. Keep a backup of your normal game saves as well.
+
+For art, code, data and licensing details see Licenses/CREDITOS.txt.
+Complete build sources, including submodules and BUILD-SOURCE.txt
+https://github.com/PaPer-DJ/N64FlashcartMenu-N64ever-LNR/releases/download/v2.0.0-beta.26/N64ever-LNR-v2.0.0-beta.26-source.tar.gz
+
+sc64menu.n64    46,497,792 bytes    SHA-256
+57984099ec8c76d391ef029f15696d330b1bf54df08d1b8818fdcd25161657c4

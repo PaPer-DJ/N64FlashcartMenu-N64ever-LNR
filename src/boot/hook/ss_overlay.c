@@ -28,14 +28,17 @@ struct ov_screen {
                             * borrowed mode reads those from the stash; the panel never draws there) */
 };
 
-static uint32_t thumb_buf[THUMB_BYTES / 4u] __attribute__((aligned(16))) = {0};
-static uint32_t thumb_ready = 0;               /* thumb_buf holds the frame the next save belongs to */
+#if SC64SS_CARD_DIRECT
+static uint32_t thumb_buf[THUMB_SECTOR_BYTES / 4u] __attribute__((aligned(16))) = {0};
+#else
+_Static_assert(sizeof(bounce)>=THUMB_W*24u,"capture block");
+#endif
+static uint32_t thumb_ready = 0;               /* the live thumbnail belongs to the next save */
 /* (fb_origins, the last few displayed buffers, is defined ahead of ov_field_base below) */
 static uint32_t fb_expect_width = 0;             /* the loaded world's VI_WIDTH: draw only once the live VI agrees */
 static const char *msg_text = 0;
 static uint32_t msg_ticks = 0;
 static uint32_t menu_saves = 0, menu_loads = 0, menu_opens = 0;
-#define MENU_VIEW_KEY   0x0001u                     /* C-right on a state row: the frozen frame */
 #define MENU_CAM_ROW    1u                          /* the Game page's FREECAM HERE row */
 
 
@@ -278,69 +281,113 @@ static void ov_stamp_now(uint32_t *date, uint32_t *time) {
 }
 
 /* ---- thumbnails --------------------------------------------------------------- */
-/* the displayed frame, sampled down to 80x60 RGBA5551 into thumb_buf */
+/* 128 sample offsets, 96 row starts. One RGB332 conversion per pixel,
+ * no quantizer or heap. Four aligned strips in the normal path. In direct
+ * mode use the idle transfer lane for the columns, not the image tail. */
 static void thumb_capture(void) {
     struct ov_screen s;
     ov_screen_read(&s);
-    thumb_ready = 0;
-    if (!ov_screen_ok(&s)) return;
-    /* Sample the whole frame even when its dimensions are not exact multiples. */
-    vu16 *dst = (vu16 *)thumb_buf;
-    for (uint32_t y = 0; y < THUMB_H; y++) {
+    thumb_ready=0;
+    if(!ov_screen_ok(&s))return;
+    _Static_assert(THUMB_H==4u*24u && THUMB_W*(24u+2u)<=sizeof(bounce_buf),"strip and offsets");
+#if SC64SS_CARD_DIRECT
+    uint8_t *dst=(uint8_t *)thumb_buf;
+    uint8_t *tail=(uint8_t *)bounce_buf;
+#else
+    uint8_t *dst=(uint8_t *)bounce_buf;
+    uint8_t *tail=dst+24u*THUMB_W;
+#endif
+    typedef uint16_t thumb_col_t __attribute__((may_alias));
+    thumb_col_t *col=(thumb_col_t *)tail;
+    for(unsigned x=0;x<THUMB_W;x++)col[x]=(x*s.vis+s.vis/2u)/THUMB_W;
+    for(unsigned y=0;y<THUMB_H;y++) {
         vi_frz_service();
-        for (uint32_t x = 0; x < THUMB_W; x++) {
-            uint32_t px = (x*s.vis+s.vis/2u)/THUMB_W, py = (y*s.height+s.height/2u)/THUMB_H, v;
-            if (s.bpp == 2u) {
-                v = *(vu16 *)(s.fb + (py * s.width + px) * 2u);
-            } else {
-                uint32_t c = *(vu32 *)(s.fb + (py * s.width + px) * 4u);
-                v = (((c >> 27) & 31u) << 11) | (((c >> 19) & 31u) << 6) | (((c >> 11) & 31u) << 1) | 1u;
-            }
-            dst[y * THUMB_W + x] = (uint16_t)v;
+        unsigned row=(y*s.height+s.height/2u)/THUMB_H*s.width;
+        if(s.bpp==2u){
+            const vu16 *p=(const vu16 *)s.fb+row;
+            for(unsigned x=0;x<THUMB_W;x++) *dst++=thumb_pack16(p[col[x]]);
+        }else{
+            const vu32 *p=(const vu32 *)s.fb+row;
+            for(unsigned x=0;x<THUMB_W;x++) *dst++=thumb_pack32(p[col[x]]);
+        }
+#if !SC64SS_CARD_DIRECT
+        if(dst==(uint8_t *)bounce_buf+24u*THUMB_W) {
+            dst=(uint8_t *)bounce_buf;
+            dcache_writeback_all();
+            if(!pi_dma((uint32_t)(uintptr_t)dst,THUMB_LIVE_PI+(y-23u)*THUMB_W,24u*THUMB_W,1u))return;
+        }
+#endif
+    }
+    thumb_ready=1;
+}
+static void thumb_store(uint32_t slot_base) {
+#if SC64SS_CARD_DIRECT
+    (void)slot_base;
+#else
+    if(!thumb_ready)return;
+    dcache_writeback_all();
+    for(unsigned b=0;b<THUMB_BYTES;b+=sizeof(bounce_buf)){
+        unsigned n=THUMB_BYTES-b;
+        if(n>sizeof(bounce_buf))n=sizeof(bounce_buf);
+        if(!pi_dma((uint32_t)(uintptr_t)bounce_buf,THUMB_LIVE_PI+b,n,0u) ||
+           !pi_dma((uint32_t)(uintptr_t)bounce_buf,slot_base+STATE_THUMB_OFF+b,n,1u)){
+            st_hdr.flags&=~2u; /* the machine image can still be saved */
+            return;
         }
     }
-    thumb_ready = 1;
+#endif
 }
 
-/* the captured thumbnail into the slot (after a successful save) */
-static void thumb_store(uint32_t slot_base) {
-    if (!thumb_ready) return;
-    dcache_writeback_all();
-    pi_dma((uint32_t)(uintptr_t)thumb_buf, slot_base + STATE_THUMB_OFF, THUMB_BYTES, 1u);
-}
-
-/* Direct saves read their image in two pieces. The current frame is already
- * in thumb_buf, and must stay there until a pending save finishes. */
-static unsigned thumb_draw(const struct ov_screen *s,uint32_t slot,uint32_t x0,uint32_t y0,uint32_t sy){
-    uint32_t sc=s->scale;
-#if SC64SS_CARD_DIRECT
+/* Stream each tile once in source order. The 3:2 and 2:1 magnifications
+ * only replicate pixels at draw time. No zoom texture, no RDP calls. */
+static unsigned thumb_draw(const struct ov_screen *s,uint32_t slot,uint32_t x0,uint32_t y0,uint32_t sy,unsigned out,unsigned ci) {
+    unsigned width=ci==SLX_RGB332?THUMB_W:ci==SLX_V15?120u:80u;
+    unsigned bytes=ci==SLX_RGB332?THUMB_BYTES:ci==SLX_V15?THUMB_V15_BYTES:THUMB_OLD_BYTES;
+    if(out*s->scale+x0>s->vis || (out*3u/4u)*sy+y0>s->height)return 0;
     const vu32 *src=(const vu32 *)(0xA0000000u|((uint32_t)(uintptr_t)bounce_buf&0x1FFFFFFFu));
-    if(slot && !cd_begin(cd_thumb_slot,0)) return 0;
-#endif
-    for(unsigned y=0;y<THUMB_H;y++){
-        vi_frz_service();
-        for(unsigned x=0;x<THUMB_W;x+=2){
-            uint32_t b=(y*THUMB_W+x)*2u,w;
-            if(!slot)w=thumb_buf[b/4];
-            else {
+    dcache_writeback_all();
 #if SC64SS_CARD_DIRECT
-                if(!(b%sizeof(bounce_buf))){
-                    unsigned n=THUMB_BYTES-b;
-                    if(n>sizeof(bounce_buf))n=sizeof(bounce_buf);
-                    dcache_writeback_all();
-                    if(!cd_xfer((STATE_THUMB_OFF+b)/512u,(uint32_t)(uintptr_t)bounce_buf,(n+511u)/512u,0))return 0;
-                }
-                w=src[(b%sizeof(bounce_buf))/4];
+    if(slot && !cd_begin(cd_thumb_slot,0))return 0;
+#endif
+    unsigned b=0,dy=0,ay=width/2;
+    for(unsigned y=0;y<width*3u/4u;y++){
+        vi_frz_service();
+        unsigned dx=0,ax=width/2,ny=dy;
+        ay+=out;
+        while(ay>=width){ay-=width;ny+=sy;}
+        for(unsigned x=0;x<width;x++,b+=(ci?1:2)){
+            unsigned idx=b%sizeof(bounce_buf);
+            if(!idx) {
+                unsigned n=bytes-b;
+                if(n>sizeof(bounce_buf))n=sizeof(bounce_buf);
+#if SC64SS_CARD_DIRECT
+                if(slot && !cd_xfer((STATE_THUMB_OFF+b)/512u,(uint32_t)(uintptr_t)bounce_buf,(n+511u)/512u,0))return 0;
 #else
-                if(!pio_read(0xA0000000u|(slot+STATE_THUMB_OFF+b),&w))return 0;
+                if(!pi_dma((uint32_t)(uintptr_t)bounce_buf,(slot?slot+STATE_THUMB_OFF:THUMB_LIVE_PI)+b,n,0u))return 0;
 #endif
             }
-            for(unsigned j=0;j<2;j++){
-                unsigned p=j?(w&65535u):w>>16;
-                if(s->bpp==4u) p=ov_rgb(s,(p>>11)*255/31,((p>>6)&31)*255/31,((p>>1)&31)*255/31);
-                ov_rect(s,x0+(x+j)*sc,y0+y*sy,sc,sy,p);
+            unsigned nx=dx;
+            ax+=out;
+            while(ax>=width){ax-=width;nx+=s->scale;}
+            if(nx!=dx && ny!=dy){
+                const volatile uint8_t *base=(const volatile uint8_t *)src+idx;
+#if SC64SS_CARD_DIRECT
+                if(!slot)base=(const uint8_t *)thumb_buf+b;
+#endif
+                unsigned p=ci?thumb_5551(*base):((unsigned)base[0]<<8)|base[1];
+                if(s->bpp==4u) {
+                    unsigned rgb=((p&0xf800u)<<16)|((p&0x7c0u)<<13)|((p&0x3eu)<<10);
+                    p=rgb|((rgb>>5)&0x07070700u)|255u;
+                }
+                if(nx==dx+1 && ny==dy+1) {
+                    unsigned pos=(y0+dy)*s->width+x0+dx;
+                    if(s->bpp==2u)((vu16 *)s->fb)[pos]=(uint16_t)p;
+                    else ((vu32 *)s->fb)[pos]=p;
+                } else ov_rect(s,x0+dx,y0+dy,nx-dx,ny-dy,p);
             }
+            dx=nx;
         }
+        dy=ny;
     }
     return 1;
 }
@@ -419,6 +466,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     uint32_t cst = 0;                             /* the highlighted row's state word */
     if (pak_on && !borrowed_mode()) pak_live_from_cfg();
     if(st_pending==STATE_OP_EXIT){page=1;confirm=2;}
+    unsigned zooming=0;
     uint32_t last_move = c0_count();
     const char *note = 0;
     crumb(0x71u, cur, n);                         /* about to draw */
@@ -458,7 +506,18 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
         if (up || down || left || right) {
             last_move = c0_count();
         }
-        if (!confirm && (pressed & 0x0030u)) {   /* L or R: the other page */
+        /* Hold C-left to inspect the saved image. Do not redraw or poll
+           storage on held frames, and never let a zoom chord act on a slot. */
+        if(zooming){
+            if(!(b&2u)){
+                zooming=0;ig_begin(&ui,&s);redraw=1;
+            }
+        }else if(!confirm && !page && (cst&2u) && (pressed&2u)){
+            zooming=1;
+            unsigned w=(cst&SLX_RGB332) && ui.w>=260 && ui.h>=196?256:
+                       ui.w>=244 && ui.h>=184?240:ui.h>=154?200:176;
+            ig_preview(&ui,cur,cst,0,&thumb_n,w,1);
+        }else if (!confirm && (pressed & 0x0030u)) {   /* L or R: the other page */
             page ^= 1u;
             grow=0;
             redraw = 1;
@@ -485,10 +544,13 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 redraw = 1;
             }
         } else if (confirm == 5u) {              /* deleting: yes or no */
-            if (pressed & 0x8000u) {
+            /* A must be a fresh press after releasing C. B always wins. */
+            if ((b & 0xF00Fu)==0x8000u && (pressed & 0x8000u)) {
                 confirm = 0;
                 ig_progress(&ui,IG("Deleting...","Borrando..."));
-                note = card_delete(cur) ? IG("State deleted","Estado borrado") : IG("Delete failed","Error al borrar");
+                note = cur<n && (cst&1u) && sd_state!=1u && card_delete(cur) ?
+                    IG("State deleted","Estado borrado") :
+                    IG("Delete failed","Error al borrar");
                 ui.shown=thumb_n=SLX_NONE;
                 redraw = 1;
             } else if (pressed & 0x4000u) {
@@ -505,10 +567,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 *digital_switch()^=1;
                 redraw=1;
             } else if (pak_on && grow==4u && (left || right || (pressed & 0x8000u))) {
-                uint32_t st = vpak_in ? (vpak_ch + 1u) : 0u;
-                st = left ? ((st + 4u) % 5u) : ((st + 1u) % 5u);
-                pak_live_change(st);
-                if (!pak_live_store()) note = IG("Cart busy","Cartucho ocupado");
+                if(!pak_try_move(left))note=IG("Busy. Resume and retry.","Ocupado. Reanuda y reintenta.");
                 redraw = 1;
             } else if ((grow<3u || grow==gcam) && (left || right)) {   /* no value here: the other page */
                 page = 0;
@@ -588,7 +647,14 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     else confirm=7u;
                     redraw=1;
                 }
-            } else if ((pressed & (0x8000u | MENU_VIEW_KEY)) && (cst & 0xFFu)) {   /* A: load (C-right: load and view the frame) */
+            } else if(b&1u) {
+                /* C-right never loads or saves, even in a chord. */
+                if((pressed&1u) && !(b&0xF03Eu) && (cst&1u)) {
+                    if(sd_state==1u) note=IG("Card busy","Tarjeta ocupada");
+                    else confirm=5u;
+                    redraw=1;
+                }
+            } else if ((pressed & 0x8000u) && (cst & 0xFFu)) {   /* A: load */
                 if (borrowed_mode() && (cst & SLX_RESIDENT)) { confirm = 6u; redraw = 1; continue; }   /* saved with Slow motion on: it needs it */
                 if (sd_state == 1u) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
                 ig_progress(&ui,(cst & 0xFF00u) ? IG("Loading...","Cargando...") : IG("Reading card...","Leyendo tarjeta..."));
@@ -599,7 +665,6 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 hook_cfg.cur_slot = cur;
                 result = 1;
                 menu_loads++;
-                if (pressed & 0x0001u) st_view = 1u;   /* the frozen frame first, the game after B */
                 ig_progress(&ui,IG("Loading...","Cargando..."));
                 /* the press must be over before the load starts: the loaded game's first
                  * poll found the A that picked the slot and acted on it (Episode I Racer);
@@ -607,13 +672,13 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 {
                     uint32_t t1 = c0_count();
                     while ((c0_count() - t1) < (46875u * 1000u)) {
-                        if (!pad_dma_poll(&b) || !(b & (0x8000u | MENU_VIEW_KEY))) break;
+                        if (!pad_dma_poll(&b) || !(b & 0x8000u)) break;
                         vi_frz_service();
                     }
                 }
                 break;
             }
-            if (cur<n && (pressed & 0x2000u)) {       /* Z: save */
+            if (cur<n && !(b&1u) && (pressed & 0x2000u)) {       /* Z: save */
                 if (sd_state == 1u) { note = IG("Card busy","Tarjeta ocupada"); redraw = 1; continue; }
                 if (cst & 0xFFu) { confirm = 1; redraw = 1; continue; }
                 if ((n<2 || n>254) && card_gap(n,cur)>=n) { confirm=4u; redraw=1; continue; }

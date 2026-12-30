@@ -87,6 +87,7 @@ static void migrate_legacy_layout (const char *prefix) {
  * @param boot_params Pointer to the boot parameters structure.
  */
 extern void lnr_finalize_shots(menu_t *menu);
+extern void lnr_trim_last_game(menu_t *menu);
 static void menu_init (boot_params_t *boot_params) {
     menu = calloc(1, sizeof(menu_t));
     assert(menu != NULL);
@@ -211,6 +212,7 @@ static void menu_init (boot_params_t *boot_params) {
     }
     bookkeeping_init(favorites_bk_path, history_bk_path, menu->fresh_reset ? NULL : legacy_bk_path);
     bookkeeping_load(&menu->bookkeeping);
+    if(menu->flashcart_err==FLASHCART_OK && get_memory_size()>=(8<<20))lnr_trim_last_game(menu);
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
     free(legacy_bk_path);
@@ -294,6 +296,8 @@ static void menu_deinit (menu_t *menu) {
     for (int i = 0; i < menu->browser.entries; i++) {
         free(menu->browser.list[i].name);
     }
+    es_catalog_bind(NULL,0);
+    es_catalog_clear();
     free(menu->browser.list);
     path_free(menu->browser.directory);
     for(int k=0;k<6;k++) free(menu->settings.shortcuts[k]);
@@ -397,6 +401,7 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             while (menu->mode != menu->next_mode) {
+                if(menu->mode==MENU_MODE_LOAD_EMULATOR && menu->next_mode!=MENU_MODE_BROWSER) view_browser_release_art();
                 if(menu->mode==MENU_MODE_LOAD_EMULATOR || menu->mode==MENU_MODE_BROWSER) es_cancel();
                 /* Even an unexpected view change must release the marquee. */
                 if (menu->mode == MENU_MODE_GAMES_GRID || menu->mode == MENU_MODE_CREDITS ||

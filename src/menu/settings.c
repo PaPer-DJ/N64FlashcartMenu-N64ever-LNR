@@ -8,6 +8,9 @@
 #include "lnr_store.h"
 
 
+#if defined(__GNUC__) && defined(__mips__)
+#pragma GCC optimize ("Os")
+#endif
 static char *settings_path = NULL;
 bool ui_spanish;
 static bool lnr_file, recovering, blocked, failed, reset_pending;
@@ -38,6 +41,7 @@ static settings_t init = {
     .rom_autoload_filename = "",
     .loading_progress_bar_enabled = true,
 #else
+    .shot_mib = 8,
     .rom_fast_reboot_enabled = false,
 #endif    
     /* Beta feature flags (should always init to default) */
@@ -194,9 +198,13 @@ void settings_load (settings_t *settings) {
     settings->show_clock=!settings->show_fps && ini_get_bool(ini,"menu","show_clock",true);
     settings->offset_x=crt_limit(ini_get_int(ini,"menu","offset_x",0),-settings->margin_x,settings->margin_x,0);
     settings->offset_y=crt_limit(ini_get_int(ini,"menu","offset_y",0),-settings->margin_y,settings->margin_y,0);
+    settings->shot_mib=lnr_shot_mib(ini_get_int(ini,"menu","screenshot_buffer_mb",8));
     settings->game_sharpness=sharp_global(ini_get_int(ini,"menu","game_sharpness",0));
-    settings->emu_art=crt_limit(ini_get_int(ini,"menu","emu_art",EMU_ART_FRONT),
-                                 EMU_ART_OFF,EMU_ART_COUNT-1,EMU_ART_FRONT);
+    /* Beta.22 stored Named_Titles (10) and Named_Logos (11) separately. */
+    int art=ini_get_int(ini,"menu","emu_art",EMU_ART_FRONT);
+    if(art==10) art=EMU_ART_MARQUEE;
+    if(art==11) art=EMU_ART_WHEEL;
+    settings->emu_art=crt_limit(art,EMU_ART_OFF,EMU_ART_COUNT-1,EMU_ART_FRONT);
     for(int i=0;i<3;i++) settings->video_presets[i]=ini_get_int(ini,"profiles",(const char*[]){"crt","lcd","custom"}[i],0);
     for(int i=0;i<6;i++) {
         char key[2]={'1'+i,0};
@@ -300,6 +308,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini,"menu","show_audio",settings->show_audio);
     ini_set_bool(ini,"menu","show_clock",settings->show_clock);
     ini_set_bool(ini,"menu","show_fps",settings->show_fps);
+    ini_set_int(ini,"menu","screenshot_buffer_mb",lnr_shot_mib(settings->shot_mib));
     ini_set_int(ini,"menu","game_sharpness",sharp_global(settings->game_sharpness));
     ini_set_int(ini,"menu","emu_art",settings->emu_art);
     ini_set_bool(ini,"menu","history_tab",settings->folders.history);
